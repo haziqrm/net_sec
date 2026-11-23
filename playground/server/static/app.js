@@ -77,7 +77,7 @@ function renderStatus(snap) {
     text = snap.goal.met
       ? "Status: Goal reached, victim's traffic captured (not forwarded)"
       : "Status: Victim's traffic captured (not forwarded)";
-    cls = "state-intercepted";
+    cls = "state-goal";
   } else if (toAttacker === "poisoned") {
     text = "Status: Victim poisoned, its gateway traffic now comes to you";
     cls = "state-poisoned";
@@ -176,57 +176,76 @@ function stamp() {
   return `T+${mm}:${ss}`;
 }
 
-// Oldest first: new entries go at the bottom and the log follows them.
-function appendLog(li) {
+// Oldest first: new lines go at the bottom and the log follows them. The scroll
+// position is snapped to the top of a whole line, so the first visible line is
+// never cut in half; a little padding at the bottom makes that possible.
+function snapLogToEnd() {
   const log = $("log");
-  log.appendChild(li);
-  log.scrollTop = log.scrollHeight;
+  log.style.paddingBottom = "0px";
+  const max = log.scrollHeight - log.clientHeight;
+  if (max <= 0) return;
+  const first = [...log.children].find((li) => li.offsetTop >= max);
+  const top = first ? first.offsetTop : max;
+  log.style.paddingBottom = `${top - max}px`;
+  log.scrollTop = top;
 }
 
-function logHead(message, extra) {
-  const head = el("div", "log-head");
-  head.appendChild(el("span", "log-time", stamp()));
-  if (extra) head.appendChild(extra);
-  head.appendChild(el("span", "log-msg", message));
-  return head;
+function appendLog(li) {
+  $("log").appendChild(li);
+  snapLogToEnd();
+}
+
+// One log line: time, optional tag and command, then the main text. If there are
+// details (the "why" and the checks), the line is the summary of a <details>.
+function logLine({ level, text, tag, cmd, details, open, cls }) {
+  const li = el("li", [level, cls].filter(Boolean).join(" "));
+  const line = el(details && details.length ? "summary" : "div", "log-line");
+  line.appendChild(el("span", "log-time", stamp()));
+  if (tag) line.appendChild(el("span", "ev-kind", tag));
+  if (cmd) line.appendChild(el("span", "log-cmd", cmd));
+  line.appendChild(el("span", "log-text", text));
+  if (details && details.length) {
+    const box = el("details");
+    box.open = !!open;
+    box.appendChild(line);
+    const body = el("div", "log-details");
+    body.append(...details);
+    box.appendChild(body);
+    li.appendChild(box);
+  } else {
+    li.appendChild(line);
+  }
+  return li;
 }
 
 function logEntry(line, resp, replay = false) {
   const fb = resp.feedback;
-  const li = el("li", fb.level + (replay ? " replay" : ""));
-  const cmd = el("span", "log-cmd");
-  if (replay) cmd.appendChild(el("span", "replay-tag", "REPLAY"));
-  cmd.appendChild(document.createTextNode(`${PROMPT} ${line}`));
-  li.appendChild(logHead(fb.message, cmd));
-  if (fb.hint) li.appendChild(el("div", "log-hint", fb.hint));
-
-  if (resp.events.length) {
-    const ul = el("ul", "log-events");
-    for (const ev of resp.events) {
-      const item = el("li");
-      item.appendChild(el("span", "ev-kind", ev.kind));
-      item.appendChild(document.createTextNode(ev.text));
-      if (ev.why) item.appendChild(el("div", "ev-why", ev.why));
-      if (ev.trace.length) {
-        const details = el("details");
-        // In the replay, open the checks behind a rejection: they are the point of it.
-        if (replay && ev.kind === "rejected") details.open = true;
-        details.appendChild(el("summary", null, "Why? Show the checks"));
-        details.appendChild(traceList(ev.trace));
-        item.appendChild(details);
-      }
-      ul.appendChild(item);
-    }
-    li.appendChild(ul);
+  const prefix = replay ? "REPLAY " : "";
+  appendLog(logLine({
+    level: fb.level,
+    cls: replay ? "replay" : "",
+    cmd: `${prefix}${PROMPT} ${line}`,
+    text: fb.message,
+    details: fb.hint ? [el("div", "log-hint", fb.hint)] : [],
+  }));
+  for (const ev of resp.events) {
+    const details = [];
+    if (ev.why) details.push(el("div", "ev-why", ev.why));
+    if (ev.trace.length) details.push(traceList(ev.trace));
+    appendLog(logLine({
+      level: "event",
+      cls: replay ? "replay" : "",
+      tag: ev.kind,
+      text: ev.text,
+      details,
+      // In the replay, open the checks behind a rejection: they are the point of it.
+      open: replay && ev.kind === "rejected",
+    }));
   }
-  appendLog(li);
 }
 
 function logNote(message, level, detail) {
-  const li = el("li", level);
-  li.appendChild(logHead(message));
-  if (detail) li.appendChild(el("div", null, detail));
-  appendLog(li);
+  appendLog(logLine({ level, text: message, details: detail ? [el("div", null, detail)] : [] }));
 }
 
 // ----- actions --------------------------------------------------------------
@@ -350,11 +369,19 @@ function currentTheme() {
   return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 }
 
+// The button names the mode it switches to.
 function showTheme() {
-  const theme = currentTheme();
-  $("theme-label").textContent = theme === "light" ? "Light" : "Dark";
-  $("theme-btn").setAttribute("aria-pressed", String(theme === "light"));
+  const target = currentTheme() === "light" ? "dark" : "light";
+  const label = target === "light" ? "Light mode" : "Dark mode";
+  $("theme-label").textContent = label;
+  $("theme-btn").setAttribute("aria-label", `Switch to ${target} mode`);
+  $("theme-btn").title = `Switch to ${target} mode`;
 }
+
+// Pause the background animation while the tab is hidden.
+document.addEventListener("visibilitychange", () => {
+  document.documentElement.classList.toggle("paused", document.hidden);
+});
 
 function toggleTheme() {
   const next = currentTheme() === "light" ? "dark" : "light";
