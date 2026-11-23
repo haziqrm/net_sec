@@ -7,9 +7,12 @@ Run with ``python -m playground.server`` (binds to 127.0.0.1 only).
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from playground.levels.arp_level1 import ARP_LEVEL_1, Level
@@ -17,6 +20,7 @@ from playground.server.view import run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 class CommandIn(BaseModel):
@@ -63,6 +67,11 @@ def create_app(level: Level = ARP_LEVEL_1) -> FastAPI:
     def command(body: CommandIn) -> Dict[str, Any]:
         return game.command(body.line)
 
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app
 
 

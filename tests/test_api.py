@@ -111,6 +111,23 @@ def test_server_binds_to_localhost_only():
     assert HOST == "127.0.0.1"
 
 
+def test_index_page_is_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert 'id="term-input"' in r.text and 'id="map"' in r.text
+
+
+@pytest.mark.parametrize("path, kind", [("/static/app.js", "javascript"), ("/static/app.css", "css")])
+def test_static_assets_are_served(client, path, kind):
+    r = client.get(path)
+    assert r.status_code == 200 and kind in r.headers["content-type"]
+
+
+@pytest.mark.parametrize("path", ["/static/../app.py", "/static/%2e%2e/app.py", "/static/nope.js"])
+def test_static_does_not_leave_its_folder(client, path):
+    assert client.get(path).status_code == 404
+
+
 def test_api_docs_are_off(client):
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ARP Playground</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="level-title">Loading level…</h1>
+    <div class="topbar-right">
+      <span id="goal-pill" class="pill pill-todo">Goal: not done</span>
+      <button id="reset-btn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel briefing">
+      <h2>Briefing</h2>
+      <div id="briefing"></div>
+      <h2>Goal</h2>
+      <p id="goal-text"></p>
+      <ul id="goal-steps" class="goal-steps"></ul>
+      <p class="sim-note">Simulation only. Nothing here touches a real network.</p>
+    </aside>
+
+    <section class="centre">
+      <div class="panel map-panel">
+        <div class="panel-head">
+          <h2>Network</h2>
+          <span class="teaching">[teaching view] ARP tables are shown for every host</span>
+        </div>
+        <svg id="map" viewBox="0 0 700 420" role="img" aria-label="Network map">
+          <text x="350" y="210" text-anchor="middle" class="map-placeholder">Network map</text>
+        </svg>
+      </div>
+      <div class="panel log-panel">
+        <div class="panel-head"><h2>Event log</h2><span class="muted">newest first</span></div>
+        <ol id="log" class="log"></ol>
+      </div>
+    </section>
+
+    <section class="panel terminal-panel">
+      <div class="panel-head"><h2>Terminal</h2><span class="muted">type help</span></div>
+      <div id="term" class="terminal" aria-live="polite">
+        <div id="term-out"></div>
+        <form id="term-form" class="term-line" autocomplete="off">
+          <label for="term-input" class="prompt">attacker#</label>
+          <input id="term-input" type="text" maxlength="200" spellcheck="false" autocapitalize="off">
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
