@@ -45,6 +45,11 @@ button:disabled { opacity: .55; cursor: default; }
 .level-sub { font-size: 13px; font-weight: 400; color: var(--ink-dim); margin-left: 6px; }
 .topbar-right { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .goal-line { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); text-align: right; }
+.topbar button { white-space: nowrap; }
+@media (max-width: 1440px) {
+  .level-sub { display: none; }
+  .goal-line { font-size: 14px; }
+}
 .goal-line.met { color: var(--accent); }
 
 /* theme toggle */
@@ -58,7 +63,7 @@ button:disabled { opacity: .55; cursor: default; }
 .stage {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
-  grid-template-rows: minmax(0, 1fr) minmax(140px, 26vh);
+  grid-template-rows: minmax(0, 1fr) clamp(120px, 24vh, 280px);
   grid-template-areas:
     "map  term"
     "log  log";
@@ -69,6 +74,15 @@ button:disabled { opacity: .55; cursor: default; }
   height: 0; /* fill the space under the top bar without overflowing it */
 }
 @media (min-width: 1001px) { body { height: 100vh; } }
+/* short screens (e.g. 1280x720): tighter spacing so the map keeps its height */
+@media (max-height: 800px) and (min-width: 1001px) {
+  .topbar { margin-top: 8px; padding: 6px 12px; }
+  .stage { gap: 10px; padding: 10px 16px 12px; grid-template-rows: minmax(0, 1fr) clamp(110px, 21vh, 200px); }
+  .panel { padding: 10px; }
+  .map-caption { margin: 0 0 2px; padding: 2px 8px; }
+  .map-foot { padding-top: 4px; }
+  .key { padding: 8px 12px; }
+}
 
 .panel {
   background: var(--panel);
