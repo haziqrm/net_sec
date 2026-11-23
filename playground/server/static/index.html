@@ -11,6 +11,7 @@
     <h1 id="level-title">Loading level…</h1>
     <div class="topbar-right">
       <span id="goal-pill" class="pill pill-todo">Goal: not done</span>
+      <button id="replay-btn" type="button" class="replay-btn" hidden>Replay with static ARP entry</button>
       <button id="reset-btn" type="button">Reset</button>
     </div>
   </header>
@@ -30,6 +31,13 @@
         <div class="panel-head">
           <h2>Network</h2>
           <span class="teaching">[teaching view] ARP tables are shown for every host</span>
+        </div>
+        <div id="replay-banner" class="replay-banner" hidden>
+          <div>
+            <strong>Replay: defended network.</strong>
+            <span id="replay-text"></span>
+          </div>
+          <button id="replay-back" type="button">Back to your game</button>
         </div>
         <div id="map-caption" class="map-caption" aria-live="polite"></div>
         <svg id="map" viewBox="0 0 700 410" role="img" aria-label="Network map"></svg>

@@ -63,12 +63,14 @@ The page has four parts:
 
 You still have to find your own IP and MAC (`ip addr`) and type them into `arpspoof` yourself.
 
+Once the goal is met, a **Replay with static ARP entry** button appears. It re-runs your winning commands (or the level's recorded solution, if yours can't be used) against a copy of the network where the victim has a locked (static) ARP entry for the gateway. You see the forged reply rejected on the map, the checks behind the rejection in the event log, and the login going to the real gateway. Your own game is not changed: press **Back to your game**, or type a command, to return to it.
+
 ## Known limitations
 
 - **Captured traffic is not forwarded.** When the victim's traffic reaches you, it stops there. The map labels this as "captured (not forwarded)". A real man-in-the-middle would pass the traffic on to the gateway so the victim does not notice; the engine does not model forwarding yet.
 - **Victim traffic only happens on `wait`.** Time does not pass on its own.
 - **One shared session.** Everyone who opens the page uses the same game, and two browser tabs will see each other's moves. Nothing is saved: restarting the server starts a fresh game.
-- **No defended replay in the browser yet.** Use `python -m playground.shell --defence` to try the static ARP entry defence (see [The defended replay](#the-defended-replay)).
+- **The browser replay is watch-only.** It plays back your commands against the defended network; to type commands against the defence yourself, use `python -m playground.shell --defence` (see [The defended replay](#the-defended-replay)).
 - **Simulation only.** No packets are sent and no real commands are run. Commands are parsed by the playground's own code against the commands allowed in the level.
 
 ## Try it

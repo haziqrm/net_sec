@@ -51,6 +51,7 @@ function renderGoal(snap) {
   $("goal-steps").replaceChildren(
     ...goal.steps.map((s) => el("li", s.met ? "met" : "", s.text)),
   );
+  $("replay-btn").hidden = !goal.met;
 }
 
 // One line above the map saying what the last command changed, or that nothing did.
@@ -89,9 +90,9 @@ function termWrite(text, className) {
   $("term-out").appendChild(el("div", className, text));
 }
 
-function termEcho(line) {
-  const row = el("div", "term-echo");
-  row.appendChild(el("span", "prompt", PROMPT));
+function termEcho(line, prompt = PROMPT, className = "term-echo") {
+  const row = el("div", className);
+  row.appendChild(el("span", "prompt", prompt));
   row.appendChild(document.createTextNode(line));
   $("term-out").appendChild(row);
 }
@@ -123,10 +124,13 @@ function traceList(trace) {
   return ol;
 }
 
-function logEntry(line, resp) {
+function logEntry(line, resp, replay = false) {
   const fb = resp.feedback;
-  const li = el("li", fb.level);
-  li.appendChild(el("div", "log-cmd", `${PROMPT} ${line}`));
+  const li = el("li", fb.level + (replay ? " replay" : ""));
+  const cmd = el("div", "log-cmd");
+  if (replay) cmd.appendChild(el("span", "replay-tag", "REPLAY"));
+  cmd.appendChild(document.createTextNode(`${PROMPT} ${line}`));
+  li.appendChild(cmd);
   li.appendChild(el("div", "log-msg", fb.message));
   if (fb.hint) li.appendChild(el("div", "log-hint", fb.hint));
 
@@ -139,6 +143,8 @@ function logEntry(line, resp) {
       if (ev.why) item.appendChild(el("div", "ev-why", ev.why));
       if (ev.trace.length) {
         const details = el("details");
+        // In the replay, open the checks behind a rejection: they are the point of it.
+        if (replay && ev.kind === "rejected") details.open = true;
         details.appendChild(el("summary", null, "Why? Show the checks"));
         details.appendChild(traceList(ev.trace));
         item.appendChild(details);
@@ -159,6 +165,7 @@ function logNote(message, level) {
 // ----- actions --------------------------------------------------------------
 
 async function runCommand(line) {
+  if (replaying) await backToGame();
   termEcho(line);
   if (line.trim()) {
     history.push(line);
@@ -183,6 +190,7 @@ async function runCommand(line) {
 async function reset() {
   try {
     const { snapshot } = await api("POST", "/api/reset");
+    showReplayView(false);
     $("term-out").replaceChildren();
     $("log").replaceChildren();
     $("term-input").value = "";
@@ -198,6 +206,76 @@ async function reset() {
     logNote(err.message, "error");
   }
   $("term-input").focus();
+}
+
+// ----- defended replay ------------------------------------------------------
+// Re-runs the winning commands against a network where the victim has a static
+// ARP entry for the gateway. The live game on the server is not changed.
+
+const REPLAY_PROMPT = "[replay] attacker#";
+const FRAME_PAUSE_MS = 600;
+let replaying = false;
+
+function showReplayView(on, text) {
+  replaying = on;
+  $("replay-banner").hidden = !on;
+  $("replay-text").textContent = text || "";
+  document.querySelector(".map-panel").classList.toggle("replaying", on);
+  $("replay-btn").disabled = on;
+}
+
+async function replay() {
+  let data;
+  try {
+    data = await api("POST", "/api/replay");
+  } catch (err) {
+    logNote(err.message, "error");
+    return;
+  }
+  const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
+  showReplayView(true, `The victim now has a locked entry for the gateway. Re-running ${whose}…`);
+  termWrite("--- replay with a static ARP entry (your game is unchanged) ---", "term-replay");
+  logNote(`Replay started: ${whose} against the defended network.`, "info");
+
+  window.renderMap(data.start);
+  $("map-caption").textContent = "Replay start: the victim's entry for the gateway is locked 🔒.";
+  $("map-caption").className = "map-caption caption-changed";
+  await wait(FRAME_PAUSE_MS);
+
+  for (const frame of data.frames) {
+    termEcho(frame.line, REPLAY_PROMPT, "term-replay");
+    for (const out of frame.output) termWrite(out, outputClass(out));
+    scrollTerminal();
+    logEntry(frame.line, frame, true);
+    await window.animatePackets(frame.animations);
+    window.renderMap(frame.snapshot);
+    renderCaption(frame);
+    await wait(FRAME_PAUSE_MS);
+  }
+
+  termWrite("--- end of replay ---", "term-replay");
+  scrollTerminal();
+  const li = el("li", "summary");
+  li.appendChild(el("div", "log-msg", data.goal_met ? "The defence did not stop the attack." : "Why the attack failed"));
+  li.appendChild(el("div", null, data.summary));
+  $("log").prepend(li);
+  $("replay-text").textContent = data.summary;
+}
+
+async function backToGame() {
+  try {
+    const { snapshot } = await api("GET", "/api/state");
+    showReplayView(false);
+    render(snapshot);
+    $("map-caption").textContent = "Back to your game.";
+    termWrite("--- back to your game ---", "term-replay");
+  } catch (err) {
+    logNote(err.message, "error");
+  }
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // ----- wiring ---------------------------------------------------------------
@@ -229,5 +307,7 @@ $("term").addEventListener("click", () => {
 });
 
 $("reset-btn").addEventListener("click", () => { queue = queue.then(reset); });
+$("replay-btn").addEventListener("click", () => { queue = queue.then(replay); });
+$("replay-back").addEventListener("click", () => { queue = queue.then(backToGame); });
 
 queue = queue.then(reset);

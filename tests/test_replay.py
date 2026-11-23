@@ -1,0 +1,99 @@
+"""Tests for the defended replay: the student's winning lines re-run with a static ARP entry."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
+from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
+from playground.server.app import create_app
+from playground.server.view import build_replay, winning_lines
+
+SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
+BAD_SPOOF = f"arpspoof -t {VICTIM_IP} --mac zz {GATEWAY_IP}"
+
+
+def victim_row(snap):
+    victim = next(h for h in snap["hosts"] if h["name"] == "victim")
+    return next(r for r in victim["arp"] if r["ip"] == GATEWAY_IP)
+
+
+# ----- choosing the lines --------------------------------------------------
+
+def test_winning_lines_keep_only_clean_state_changes_until_the_goal():
+    history = ("ip addr", "nmap", BAD_SPOOF, "wait", SPOOF, "show-arp victim", "wait", "wait", "tcpdump")
+    assert winning_lines(LEVEL, history) == ["wait", SPOOF, "wait"]
+
+
+def test_winning_lines_empty_when_history_never_wins():
+    assert winning_lines(LEVEL, ("ip addr", SPOOF)) == []
+    assert winning_lines(LEVEL, ()) == []
+
+
+def test_replay_uses_students_lines_when_they_won():
+    r = build_replay(LEVEL, ("ip addr", SPOOF, "wait"))
+    assert r["source"] == "yours"
+    assert r["lines"] == [SPOOF, "wait", "tcpdump"]
+
+
+def test_replay_falls_back_to_recorded_solution():
+    r = build_replay(LEVEL, ("ip addr",))
+    assert r["source"] == "recorded"
+    assert r["lines"] == [SPOOF, "wait", "tcpdump"]
+
+
+# ----- what the replay shows -----------------------------------------------
+
+def test_replay_shows_the_defence_blocking_the_attack():
+    r = build_replay(LEVEL, (SPOOF, "wait"))
+    assert r["goal_met"] is False
+    assert r["start"]["defence"] is True
+    assert victim_row(r["start"]) == {
+        "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "locked": True, "changed": False,
+    }
+
+    spoof, wait, tcpdump = r["frames"]
+    assert spoof["line"] == SPOOF
+    assert spoof["animations"][0]["outcome"] == "rejected"
+    assert spoof["changes"] == []
+    assert [s["check"] for s in spoof["events"][1]["trace"]] == [
+        "packet is an ARP reply (op=2)",
+        f"{GATEWAY_IP} has a static (locked) entry",
+        f"claimed MAC {ATTACKER_MAC} equals locked MAC {GATEWAY_MAC}",
+        "decision",
+    ]
+    assert spoof["events"][1]["trace"][-1]["result"] == "REJECT"
+
+    assert wait["animations"][0]["to"] == "gateway"
+    assert wait["animations"][0]["outcome"] == "delivered"
+    assert tcpdump["output"] == ["no packets captured"]
+    assert all(f["snapshot"]["defence"] is True for f in r["frames"])
+    assert "static" in r["summary"] and "rejected" in r["summary"]
+
+
+# ----- through the API -----------------------------------------------------
+
+@pytest.fixture
+def client():
+    return TestClient(create_app())
+
+
+def test_replay_endpoint_does_not_touch_the_live_game(client):
+    client.post("/api/command", json={"line": SPOOF})
+    client.post("/api/command", json={"line": "wait"})
+    before = client.get("/api/state").json()["snapshot"]
+
+    r = client.post("/api/replay")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"] == "yours" and body["goal_met"] is False
+
+    after = client.get("/api/state").json()["snapshot"]
+    assert after == before
+    assert after["goal"]["met"] is True
+    assert client.post("/api/command", json={"line": "tcpdump"}).json()["output"] != [
+        "no packets captured"
+    ]
+
+
+def test_replay_endpoint_before_winning_uses_recorded_solution(client):
+    assert client.post("/api/replay").json()["source"] == "recorded"

@@ -93,6 +93,21 @@ button:hover { background: #eef0f3; }
 .map-caption.caption-changed { background: #fef3c7; color: #78350f; font-weight: 600; }
 .map-caption.caption-none { background: #eef0f3; color: var(--muted); }
 
+/* defended replay */
+.replay-btn { background: #1d4ed8; color: #fff; border-color: #1d4ed8; font-weight: 600; }
+.replay-btn:hover { background: #1e40af; }
+.replay-btn:disabled { opacity: .6; cursor: default; }
+.replay-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #dbeafe; color: #1e3a8a; border: 1px solid #93c5fd; border-radius: 6px; padding: 6px 10px; font-size: 13px; margin: 2px 0 4px; }
+.replay-banner[hidden] { display: none; }
+.replay-banner button { flex-shrink: 0; }
+.map-panel.replaying { border-color: #3b82f6; box-shadow: 0 0 0 2px #bfdbfe; }
+.log > li.replay { background: #eff6ff; }
+.replay-tag { font-family: var(--mono); font-size: 11px; font-weight: 700; color: #1d4ed8; margin-right: 6px; }
+.log > li.summary .log-msg { color: #1e3a8a; }
+.log > li.summary { border-color: #1d4ed8; background: #eff6ff; }
+.term-replay { color: #93c5fd; }
+.term-replay .prompt { color: #93c5fd; }
+
 /* map: links */
 .link { stroke-linecap: round; fill: none; }
 .link-normal { stroke: #22a05a; stroke-width: 4; }
@@ -174,7 +189,7 @@ button:hover { background: #eef0f3; }
   cursor: text;
 }
 #term-out div { white-space: pre-wrap; word-break: break-word; }
-.term-echo .prompt { margin-right: 8px; }
+.term-echo .prompt, .term-replay .prompt { margin-right: 8px; }
 .term-sim { color: #93c5fd; }
 .term-teach { color: #fcd34d; }
 .term-dim { color: var(--term-dim); }

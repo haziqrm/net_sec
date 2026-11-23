@@ -265,6 +265,79 @@ def wait_feedback(events: Tuple[Event, ...]) -> Json:
     return _fb("info", "Time passed.", NOTHING_CHANGED)
 
 
+# ----- defended replay -----------------------------------------------------
+
+REPLAY_COMMANDS = ("arpspoof", "wait")
+
+
+def _command_name(line: str) -> str:
+    try:
+        words = shlex.split(line)
+    except ValueError:
+        return ""
+    return words[0] if words else ""
+
+
+def winning_lines(level: Level, history: Tuple[str, ...]) -> List[str]:
+    """The student's state-changing lines that won the level, in order.
+
+    ``history`` is re-run on a fresh, undefended session (the simulation is
+    deterministic). Only ``arpspoof`` and ``wait`` lines that ran cleanly are kept,
+    stopping as soon as the goal is met. Returns [] if the history never wins.
+    """
+    session = level.new_session()
+    kept: List[str] = []
+    for line in history:
+        session, _, status = session.step_with_status(line)
+        if status == STATUS_OK and _command_name(line) in REPLAY_COMMANDS:
+            kept.append(line)
+            if goal_json(session.network, level)["met"]:
+                return kept
+    return []
+
+
+def build_replay(level: Level, history: Tuple[str, ...]) -> Json:
+    """Re-run the winning lines against the defended network, one frame per line.
+
+    Uses the student's own lines when they won the level, otherwise the level's
+    recorded solution. A final ``tcpdump`` frame shows what was captured.
+    """
+    lines = winning_lines(level, history)
+    source = "yours"
+    if not lines:
+        lines = [l for l in level.solution if _command_name(l) in REPLAY_COMMANDS]
+        source = "recorded"
+    lines = [*lines, "tcpdump"]
+
+    session = level.new_session(defence=True)
+    start = snapshot(session, level, defence=True)
+    frames = []
+    for line in lines:
+        session, response = run_line(level, session, line, defence=True)
+        frames.append({"line": line, **response})
+
+    met = goal_json(session.network, level)["met"]
+    rejected = [e for f in frames for e in f["events"] if e["kind"] == "rejected"]
+    if rejected:
+        victim, ip, _ = _goal_parts(level)
+        summary = (
+            f"The {victim} has a static (locked) ARP entry for {ip}, so it rejected the forged "
+            f"reply. Its traffic kept going to the real gateway and nothing was captured."
+        )
+    elif met:
+        summary = "The defence did not stop this attack."
+    else:
+        summary = "Nothing was captured with the defence on."
+    return {
+        "source": source,
+        "lines": lines,
+        "start": start,
+        "frames": frames,
+        "goal_met": met,
+        "summary": summary,
+    }
+
+
 # ----- one command, end to end ---------------------------------------------
 
 def run_line(level: Level, session: Session, line: str, defence: bool = False) -> Tuple[Session, Json]:

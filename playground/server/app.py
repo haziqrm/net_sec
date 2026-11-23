@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from playground.levels.arp_level1 import ARP_LEVEL_1, Level
-from playground.server.view import run_line, snapshot
+from playground.server.view import build_replay, run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
@@ -49,6 +49,12 @@ class Game:
             self.session, response = run_line(self.level, self.session, line)
             return response
 
+    def replay(self) -> Dict[str, Any]:
+        """Replay against the defended network. The live session is not changed."""
+        with self.lock:
+            history = self.session.history
+        return build_replay(self.level, history)
+
 
 def create_app(level: Level = ARP_LEVEL_1) -> FastAPI:
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
@@ -66,6 +72,10 @@ def create_app(level: Level = ARP_LEVEL_1) -> FastAPI:
     @app.post("/api/command")
     def command(body: CommandIn) -> Dict[str, Any]:
         return game.command(body.line)
+
+    @app.post("/api/replay")
+    def replay() -> Dict[str, Any]:
+        return game.replay()
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
