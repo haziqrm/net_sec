@@ -1,14 +1,20 @@
 """Guards the promise that the shell never touches the real system.
 
 Every .py file under playground/shell is parsed (not imported) and checked for
-imports or uses of subprocess, os.system, socket, ctypes and open().
+imports or uses of subprocess, os.system, socket, ctypes and open(). The same
+check runs over the engine, the level data and the web layer, since a typed
+command passes through all of them.
 """
 
 import ast
 from pathlib import Path
 from typing import List
 
-SHELL_DIR = Path(__file__).resolve().parents[1] / "playground" / "shell"
+import pytest
+
+PLAYGROUND = Path(__file__).resolve().parents[1] / "playground"
+SHELL_DIR = PLAYGROUND / "shell"
+OTHER_DIRS = ["engine", "levels", "server"]
 BANNED_MODULES = {"subprocess", "socket", "ctypes"}
 
 
@@ -65,6 +71,19 @@ def test_shell_never_touches_the_real_system():
     problems = {
         str(path.relative_to(SHELL_DIR)): found
         for path in shell_files()
+        if (found := violations(path.read_text(encoding="utf-8")))
+    }
+    assert problems == {}
+
+
+@pytest.mark.parametrize("name", OTHER_DIRS)
+def test_engine_levels_and_server_never_touch_the_real_system(name):
+    folder = PLAYGROUND / name
+    files = sorted(folder.rglob("*.py"))
+    assert files, f"no python files found under {folder}"
+    problems = {
+        str(path.relative_to(folder)): found
+        for path in files
         if (found := violations(path.read_text(encoding="utf-8")))
     }
     assert problems == {}
