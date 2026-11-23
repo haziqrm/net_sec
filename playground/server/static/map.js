@@ -1,16 +1,35 @@
-// Network map: draws hosts, links and ARP-table badges from a snapshot.
-// Exposes window.renderMap(snapshot) and window.mapGeometry (host centres, for animation).
+// Network map: draws hosts, cables and ARP-table cards from a snapshot.
+// Exposes window.renderMap(snapshot, reveal) and window.animatePackets(animations).
+//
+// The hosts share one cable (a bus): the victim and the gateway sit on it, and the
+// attacker's drop cable joins it at a junction between them. Every text size here is
+// in SVG units; the viewBox is small enough that the smallest text (21 units) is at
+// least 13px on screen at 1280x720, even with the briefing drawer open.
+//
+// MACs on the map are always short ("..:09"). Full MACs appear only in the terminal.
 "use strict";
 
 (function () {
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const VIEW_H = 410;
-  const NODE_W = 140;
-  const NODE_H = 60;
-  const BADGE_W = 300;
-  const ROW_H = 18;
-  const BADGE_HEAD = 22;
-  const GAP = 8;
+  const VIEW_W = 820;
+  const VIEW_H = 390;
+
+  const NODE_W = 196;
+  const NODE_H = 92;
+  const BADGE_W = 350;
+  const ROW_H = 30;
+  const BADGE_HEAD = 32;
+  const CH = 12.6; // width of one character of 21-unit monospace text
+
+  // Plate centres for the level's hosts. Victim left, gateway right, attacker below.
+  const PLACES = {
+    victim: { x: 118, y: 166, badge: "above-left" },
+    gateway: { x: 702, y: 166, badge: "above-right" },
+    attacker: { x: 318, y: 300, badge: "right" },
+  };
+  const BUS_Y = 166;
+
+  const ICON = { victim: "icon-laptop", gateway: "icon-router", attacker: "icon-hood" };
 
   function svg(tag, attrs, text) {
     const node = document.createElementNS(SVG_NS, tag);
@@ -19,117 +38,225 @@
     return node;
   }
 
-  function drawLink(root, link, pos) {
-    const a = pos[link.a];
-    const b = pos[link.b];
-    const g = svg("g", { id: `link-${link.a}-${link.b}`, class: `link-group state-${link.state}` });
-    g.appendChild(svg("line", {
-      x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: `link link-${link.state}`,
-    }));
-    if (link.label) {
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      const w = link.label.length * 7.2 + 16;
-      g.appendChild(svg("rect", {
-        x: mx - w / 2, y: my - 12, width: w, height: 22, rx: 11, class: `link-label-bg link-label-${link.state}`,
-      }));
-      g.appendChild(svg("text", { x: mx, y: my + 3, class: "link-label", "text-anchor": "middle" }, link.label));
+  function use(id, x, y, size, cls) {
+    return svg("use", { href: `#${id}`, x, y, width: size, height: size, class: cls || "" });
+  }
+
+  // "aa:aa:aa:aa:aa:09" -> "..:09", also inside longer text.
+  const MAC_RE = /\b(?:[0-9a-f]{2}:){5}([0-9a-f]{2})\b/gi;
+  function shortMacs(text) {
+    return String(text).replace(MAC_RE, "..:$1");
+  }
+
+  // ----- icons (drawn once, used by reference) --------------------------------
+
+  function defs() {
+    const d = svg("defs");
+    const sym = (id, paths) => {
+      const s = svg("symbol", { id, viewBox: "0 0 24 24" });
+      for (const p of paths) s.appendChild(svg("path", { d: p }));
+      d.appendChild(s);
+    };
+    sym("icon-laptop", ["M4 5h16v10H4z", "M2 18h20l-2 2H4z", "M7 8h6"]);
+    sym("icon-router", [
+      "M3 13h18v6H3z", "M7 16h.01M11 16h.01", "M8 13l-2-6M16 13l2-6",
+      "M9 5a5 5 0 0 1 6 0M7 3a8 8 0 0 1 10 0",
+    ]);
+    sym("icon-hood", [
+      "M12 2C7 2 4 6 4 11v9h16v-9c0-5-3-9-8-9z",
+      "M8 12c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5v3H8z",
+      "M10 12.5h.01M14 12.5h.01",
+    ]);
+    sym("icon-lock", ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3", "M12 15v2"]);
+    sym("icon-eye", ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z"]);
+    return d;
+  }
+
+  // ----- geometry -------------------------------------------------------------
+
+  let geo = null; // set by renderMap, used by the packet animation
+
+  function geometry(hosts) {
+    const pos = {};
+    for (const h of hosts) {
+      const p = PLACES[h.name] || { x: h.x, y: h.y, badge: "right" };
+      pos[h.name] = { ...p };
     }
+    const att = pos.attacker || { x: VIEW_W / 2, y: VIEW_H - 60 };
+    const junction = { x: att.x, y: BUS_Y };
+    // Where each host's cable meets its plate.
+    const port = {};
+    for (const [name, p] of Object.entries(pos)) {
+      if (name === "attacker") port[name] = { x: p.x, y: p.y - NODE_H / 2 };
+      else if (p.x < junction.x) port[name] = { x: p.x + NODE_W / 2, y: BUS_Y };
+      else port[name] = { x: p.x - NODE_W / 2, y: BUS_Y };
+    }
+    return { pos, junction, port };
+  }
+
+  // ----- cables ---------------------------------------------------------------
+
+  // Three strokes give a cable some depth: a dark casing, the coloured core, a thin shine.
+  function cable(root, id, a, b, state) {
+    const g = svg("g", { id, class: `cable cable-${state}` });
+    const d = `M${a.x},${a.y} L${b.x},${b.y}`;
+    g.appendChild(svg("path", { d, class: "cable-casing" }));
+    g.appendChild(svg("path", { d, class: "cable-core" }));
+    g.appendChild(svg("path", { d, class: "cable-shine" }));
     root.appendChild(g);
   }
 
-  function drawHost(root, host) {
+  function tag(root, x, y, text, cls) {
+    const w = text.length * CH + 20;
+    const g = svg("g", { class: `tag ${cls}` });
+    g.appendChild(svg("rect", { x: x - w / 2, y: y - 17, width: w, height: 32, rx: 8, class: "tag-bg" }));
+    g.appendChild(svg("text", { x, y: y + 6, "text-anchor": "middle", class: "tag-text" }, text));
+    root.appendChild(g);
+  }
+
+  function drawCables(root, snap, g) {
+    const state = {};
+    for (const l of snap.links) state[`${l.a}-${l.b}`] = l.state;
+    const toGateway = state["victim-gateway"] || "normal";
+    const toAttacker = state["victim-attacker"] || "idle";
+    const { port, junction } = g;
+    // The victim's side of the bus carries its traffic wherever that traffic now goes.
+    const victimSide = toAttacker === "idle" ? toGateway : toAttacker;
+    if (port.victim) cable(root, "link-victim-junction", port.victim, junction, victimSide);
+    if (port.gateway) cable(root, "link-junction-gateway", junction, port.gateway, toGateway);
+    if (port.attacker) cable(root, "link-junction-attacker", junction, port.attacker, toAttacker);
+    root.appendChild(svg("circle", { cx: junction.x, cy: junction.y, r: 8, class: `junction cable-${victimSide}` }));
+
+    // Tags cross the attacker's drop cable, kept clear of the victim's plate.
+    const midDrop = (junction.y + (port.attacker ? port.attacker.y : junction.y)) / 2;
+    const tagX = (text) => Math.max(junction.x, (port.victim ? port.victim.x : 0) + (text.length * CH + 20) / 2 + 10);
+    const dropTag = toAttacker === "intercepted" ? ["INTERCEPTED (not forwarded)", "tag-intercepted"]
+      : toAttacker === "poisoned" ? ["POISONED", "tag-poisoned"] : null;
+    if (dropTag) tag(root, tagX(dropTag[0]), midDrop, dropTag[0], dropTag[1]);
+    if (toGateway === "bypassed" && port.gateway) {
+      tag(root, (junction.x + port.gateway.x) / 2, BUS_Y - 36, "bypassed", "tag-bypassed");
+    }
+  }
+
+  // ----- hosts ----------------------------------------------------------------
+
+  function drawHost(root, host, p, reveal) {
+    const isYou = host.name === "attacker";
+    const known = isYou ? reveal.self : reveal.scan;
+    const x = p.x - NODE_W / 2;
+    const y = p.y - NODE_H / 2;
     const g = svg("g", { id: `node-${host.name}`, class: `node node-${host.name}` });
-    const x = host.x - NODE_W / 2;
-    const y = host.y - NODE_H / 2;
-    g.appendChild(svg("rect", { x, y, width: NODE_W, height: NODE_H, rx: 8, class: "node-box" }));
-    g.appendChild(svg("text", { x: host.x, y: y + 18, class: "node-role", "text-anchor": "middle" }, host.role));
-    g.appendChild(svg("text", { x: host.x, y: y + 35, class: "node-ip", "text-anchor": "middle" }, host.ip));
-    g.appendChild(svg("text", { x: host.x, y: y + 51, class: "node-mac", "text-anchor": "middle" }, host.mac));
+    g.appendChild(svg("ellipse", { cx: p.x, cy: y + NODE_H + 12, rx: NODE_W * 0.46, ry: 8, class: "node-shadow" }));
+    g.appendChild(svg("rect", { x, y: y + 6, width: NODE_W, height: NODE_H, rx: 12, class: "node-base" }));
+    g.appendChild(svg("rect", { x, y, width: NODE_W, height: NODE_H, rx: 12, class: "node-plate" }));
+    g.appendChild(svg("path", { d: `M${x + 12},${y + 2.5} H${x + NODE_W - 12}`, class: "node-bevel" }));
+    g.appendChild(use(ICON[host.name] || "icon-laptop", x + 12, y + 20, 50, "node-icon"));
+
+    const tx = x + 74;
+    const role = isYou ? "YOU" : host.role;
+    g.appendChild(svg("text", { x: tx, y: y + 30, class: "node-role" }, role));
+    g.appendChild(svg("text", { x: tx, y: y + 57, class: "node-addr" }, known ? host.ip : "IP ?"));
+    g.appendChild(svg("text", { x: tx, y: y + 82, class: "node-addr" }, known ? shortMacs(host.mac) : "MAC ?"));
     root.appendChild(g);
   }
 
-  function drawBadge(root, host, extraLine) {
-    const rows = host.arp.length ? host.arp : [null];
-    const lines = rows.length + (extraLine ? 1 : 0);
-    const h = BADGE_HEAD + lines * ROW_H + 6;
-    // Hosts in the top half get their badge above them, the rest below, so badges never sit on links.
-    const above = host.y < VIEW_H / 2;
-    const x = host.x - BADGE_W / 2;
-    const y = above ? host.y - NODE_H / 2 - GAP - h : host.y + NODE_H / 2 + GAP;
+  // ----- ARP cards (teaching view) -------------------------------------------
 
-    const g = svg("g", { id: `badge-${host.name}`, class: "badge" });
-    g.appendChild(svg("rect", { x, y, width: BADGE_W, height: h, rx: 6, class: "badge-box" }));
-    g.appendChild(svg("text", { x: x + 8, y: y + 15, class: "badge-title" }, `${host.name}'s ARP table`));
+  function drawBadge(root, host, p, reveal, ownerOfIp, extraLine) {
+    const hidden = host.name !== "attacker" && !reveal.scan;
+    const rows = hidden || !host.arp.length ? [null] : host.arp;
+    const lines = rows.length + (extraLine ? 1 : 0);
+    const h = BADGE_HEAD + lines * ROW_H + 8;
+    let x;
+    let y;
+    if (p.badge === "above-left") { x = p.x - NODE_W / 2; y = p.y - NODE_H / 2 - 12 - h; }
+    else if (p.badge === "above-right") { x = p.x + NODE_W / 2 - BADGE_W; y = p.y - NODE_H / 2 - 12 - h; }
+    else { x = p.x + NODE_W / 2 + 20; y = p.y - NODE_H / 2 - 6; }
+
+    const changed = !hidden && host.arp.some((r) => r.changed);
+    const g = svg("g", { id: `badge-${host.name}`, class: "badge" + (changed ? " badge-changed" : "") });
+    g.appendChild(svg("rect", { x, y, width: BADGE_W, height: h, rx: 10, class: "badge-box" }));
+    const title = host.name === "attacker" ? "your ARP table" : `${host.name}'s ARP table`;
+    g.appendChild(svg("text", { x: x + 12, y: y + 24, class: "badge-title" }, title));
+    if (changed) {
+      const w = 7 * CH + 16;
+      g.appendChild(svg("rect", { x: x + BADGE_W - w - 8, y: y + 6, width: w, height: 24, rx: 6, class: "chip-bg" }));
+      g.appendChild(svg("text", { x: x + BADGE_W - w / 2 - 8, y: y + 24, "text-anchor": "middle", class: "chip-text" }, "UPDATED"));
+    }
 
     rows.forEach((row, i) => {
       const ry = y + BADGE_HEAD + i * ROW_H;
       if (row === null) {
-        g.appendChild(svg("text", { x: x + 8, y: ry + 13, class: "badge-empty" }, "(empty)"));
+        const text = hidden ? "scan to discover" : "(empty)";
+        g.appendChild(svg("text", { x: x + 12, y: ry + 22, class: "badge-empty" }, text));
         return;
       }
       if (row.changed) {
-        g.appendChild(svg("rect", {
-          x: x + 3, y: ry, width: BADGE_W - 6, height: ROW_H, rx: 3, class: "row-changed",
-        }));
+        g.appendChild(svg("rect", { x: x + 4, y: ry + 1, width: BADGE_W - 8, height: ROW_H - 2, rx: 5, class: "row-changed" }));
+        g.appendChild(svg("rect", { x: x + 4, y: ry + 1, width: 5, height: ROW_H - 2, rx: 2, class: "row-changed-bar" }));
       }
       const owner = row.owner || "nobody";
-      const ownerCls = isWrongOwner(row) ? "owner-bad" : "owner";
-      const t = svg("text", { x: x + 8, y: ry + 13, class: "badge-row" });
-      t.appendChild(svg("tspan", {}, `${row.ip} → ${row.mac} `));
-      t.appendChild(svg("tspan", { class: ownerCls }, `(${owner})`));
-      if (row.locked) t.appendChild(svg("tspan", { class: "locked" }, " 🔒"));
+      const wrong = ownerOfIp[row.ip] !== undefined && ownerOfIp[row.ip] !== row.owner;
+      const t = svg("text", { x: x + 14, y: ry + 22, class: "badge-row" });
+      t.appendChild(svg("tspan", {}, `${row.ip} → ${shortMacs(row.mac)} `));
+      t.appendChild(svg("tspan", { class: wrong ? "owner-bad" : "owner" }, wrong ? `${owner}!` : owner));
       g.appendChild(t);
+      if (row.locked) {
+        g.appendChild(use("icon-lock", x + BADGE_W - 36, ry + 3, 24, "lock-icon"));
+      }
     });
 
     if (extraLine) {
       const ry = y + BADGE_HEAD + rows.length * ROW_H;
-      g.appendChild(svg("text", { x: x + 8, y: ry + 13, class: "badge-extra" }, extraLine));
+      g.appendChild(use("icon-eye", x + 12, ry + 4, 22, "eye-icon"));
+      g.appendChild(svg("text", { x: x + 42, y: ry + 22, class: "badge-extra" }, extraLine));
     }
     root.appendChild(g);
   }
 
-  // An entry is wrong (spoofed) when the MAC it holds is not the MAC of the host that owns the IP.
-  let ownerOfIp = {};
-  function isWrongOwner(row) {
-    return ownerOfIp[row.ip] !== undefined && ownerOfIp[row.ip] !== row.owner;
-  }
+  // ----- render ---------------------------------------------------------------
 
-  function renderMap(snap) {
+  // ``reveal`` says what the student has discovered: {self: ran ip addr, scan: ran arp-scan}.
+  // Left out (replays, worked example), everything is shown.
+  function renderMap(snap, reveal) {
+    const shown = reveal || { self: true, scan: true };
     const root = document.getElementById("map");
-    const pos = {};
-    ownerOfIp = {};
-    for (const h of snap.hosts) {
-      pos[h.name] = { x: h.x, y: h.y };
-      ownerOfIp[h.ip] = h.name;
-    }
-    window.mapGeometry = pos;
+    root.setAttribute("viewBox", `0 0 ${VIEW_W} ${VIEW_H}`);
+    geo = geometry(snap.hosts);
+    window.mapGeometry = geo.pos;
+
+    const ownerOfIp = {};
+    for (const h of snap.hosts) ownerOfIp[h.ip] = h.name;
 
     const layers = {
-      links: svg("g", { id: "layer-links" }),
+      cables: svg("g", { id: "layer-links" }),
       nodes: svg("g", { id: "layer-nodes" }),
       badges: svg("g", { id: "layer-badges" }),
+      tags: svg("g", { id: "layer-tags" }),
       packets: svg("g", { id: "layer-packets" }),
     };
-    for (const link of snap.links) drawLink(layers.links, link, pos);
+    drawCables(layers.cables, snap, geo);
+    // tags sit above the nodes so a long label is never hidden behind a plate
+    for (const t of [...layers.cables.querySelectorAll(".tag")]) layers.tags.appendChild(t);
     for (const host of snap.hosts) {
-      drawHost(layers.nodes, host);
-      const extra = host.name === "attacker" ? `captured packets: ${snap.captured_count}` : null;
-      drawBadge(layers.badges, host, extra);
+      const p = geo.pos[host.name];
+      drawHost(layers.nodes, host, p, shown);
+      const extra = host.name === "attacker" ? `captured: ${snap.captured_count}` : null;
+      drawBadge(layers.badges, host, p, shown, ownerOfIp, extra);
     }
     root.classList.toggle("defence-on", !!snap.defence);
-    root.replaceChildren(layers.links, layers.nodes, layers.badges, layers.packets);
+    root.replaceChildren(defs(), layers.cables, layers.nodes, layers.badges, layers.tags, layers.packets);
   }
 
   // ----- packet animation ---------------------------------------------------
 
-  const TRAVEL_MS = 900;
+  const TRAVEL_MS = 1000;
   const MARK_MS = 700;
   const OUTCOME_MARK = {
     accepted: { text: "✓ accepted", cls: "mark-ok" },
     delivered: { text: "✓ delivered", cls: "mark-ok" },
     rejected: { text: "✗ rejected", cls: "mark-bad" },
-    ignored: { text: "ignored", cls: "mark-bad" },
+    ignored: { text: "✗ ignored", cls: "mark-bad" },
     intercepted: { text: "captured (not forwarded)", cls: "mark-captured" },
   };
 
@@ -163,38 +290,67 @@
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
-  // Move one dot from ``anim.from`` to ``anim.to``, then show the outcome at the destination.
+  // A point ``k`` (0..1) of the way along a polyline.
+  function along(points, k) {
+    const seg = [];
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+      seg.push(len);
+      total += len;
+    }
+    let d = k * total;
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) {
+        const f = seg[i] ? Math.min(1, d / seg[i]) : 1;
+        const a = points[i];
+        const b = points[i + 1];
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+      }
+      d -= seg[i];
+    }
+    return points[points.length - 1];
+  }
+
+  // Where an outcome mark goes: beside the host, clear of its plate and its ARP card.
+  function markSpot(name) {
+    const p = geo.pos[name];
+    if (name === "attacker") return { x: p.x - NODE_W / 2 - 14, y: p.y + 8, anchor: "end" };
+    return { x: p.x, y: p.y + NODE_H / 2 + 30, anchor: "middle" };
+  }
+
+  // Move one packet from ``anim.from`` to ``anim.to`` along the cables, then show the outcome.
   async function animatePacket(anim) {
     const layer = document.getElementById("layer-packets");
-    const pos = window.mapGeometry || {};
-    const a = pos[anim.from];
-    const b = pos[anim.to];
-    if (!layer || !a || !b) return;
+    if (!layer || !geo || !geo.port[anim.from] || !geo.port[anim.to]) return;
+    const path = [geo.port[anim.from], geo.junction, geo.port[anim.to]];
 
     const g = svg("g", { class: `packet packet-${anim.kind}` });
-    const dot = svg("circle", { r: 9, cx: a.x, cy: a.y, class: "packet-dot" });
-    const label = svg("text", { x: a.x, y: a.y - 16, class: "packet-label", "text-anchor": "middle" }, anim.label);
+    const dot = svg("circle", { r: 11, cx: path[0].x, cy: path[0].y, class: "packet-dot" });
+    const label = svg("text", { x: path[0].x, y: path[0].y - 22, class: "packet-label", "text-anchor": "middle" },
+      shortMacs(anim.label));
     g.append(dot, label);
     layer.appendChild(g);
 
     if (!reducedMotion()) {
       await tween(TRAVEL_MS, (t) => {
-        const k = ease(t);
-        const x = a.x + (b.x - a.x) * k;
-        const y = a.y + (b.y - a.y) * k;
-        dot.setAttribute("cx", x);
-        dot.setAttribute("cy", y);
-        label.setAttribute("x", x);
-        label.setAttribute("y", y - 16);
+        const p = along(path, ease(t));
+        dot.setAttribute("cx", p.x);
+        dot.setAttribute("cy", p.y);
+        label.setAttribute("x", Math.min(VIEW_W - 140, Math.max(140, p.x)));
+        label.setAttribute("y", p.y - 22);
       });
     }
     g.remove();
 
     const mark = OUTCOME_MARK[anim.outcome];
     if (mark) {
-      // Put the mark on the side of the host away from its ARP badge.
-      const my = b.y < VIEW_H / 2 ? b.y + NODE_H / 2 + 20 : b.y - NODE_H / 2 - 10;
-      const m = svg("text", { x: b.x, y: my, class: `packet-mark ${mark.cls}`, "text-anchor": "middle" }, mark.text);
+      const s = markSpot(anim.to);
+      // Long marks go on two lines: "captured" / "(not forwarded)".
+      const m = svg("text", { x: s.x, y: s.y, class: `packet-mark ${mark.cls}`, "text-anchor": s.anchor });
+      mark.text.split(/ (?=\()/).forEach((part, i) => {
+        m.appendChild(svg("tspan", { x: s.x, dy: i ? 26 : 0 }, part));
+      });
       layer.appendChild(m);
       await wait(MARK_MS);
       m.remove();
@@ -208,4 +364,5 @@
 
   window.renderMap = renderMap;
   window.animatePackets = animatePackets;
+  window.shortMacs = shortMacs;
 })();

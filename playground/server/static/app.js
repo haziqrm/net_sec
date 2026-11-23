@@ -90,40 +90,27 @@ function renderStatus(snap) {
   status.className = "status-line " + cls;
 }
 
-// One line above the map saying what the last command changed, or that nothing did.
-function renderCaption(resp) {
-  const caption = $("map-caption");
-  if (!resp) {
-    caption.textContent = "Start of level: the victim and the gateway know each other's real MAC.";
-    caption.className = "map-caption";
-    return;
-  }
-  const owners = {};
-  for (const h of resp.snapshot.hosts) owners[h.mac] = h.name;
-  if (resp.changes.length) {
-    caption.textContent = "Changed: " + resp.changes
-      .map((c) => `${c.host}'s entry for ${c.ip} now → ${c.to} (${owners[c.to] || "nobody"})`)
-      .join("; ");
-    caption.className = "map-caption caption-changed";
-  } else if (resp.events.some((e) => e.kind === "intercepted")) {
-    caption.textContent = "The attacker captured a packet. No ARP table changed.";
-    caption.className = "map-caption caption-changed";
-  } else {
-    caption.textContent = "Nothing changed on the network.";
-    caption.className = "map-caption caption-none";
-  }
-}
-
-function render(snap, resp) {
+function render(snap) {
   renderGoal(snap);
-  renderCaption(resp || null);
-  renderMapState(snap);
+  renderMapState(snap, discovered);
 }
 
 // The map and its status line, without touching the goal (the replay uses this).
-function renderMapState(snap) {
-  window.renderMap(snap);
+// ``reveal`` left out shows every address (replays, worked example).
+function renderMapState(snap, reveal) {
+  window.renderMap(snap, reveal);
   renderStatus(snap);
+}
+
+// What the student has found out in this game. The map hides the attacker's own
+// address until ip addr works, and the other hosts' addresses until arp-scan does.
+const discovered = { self: false, scan: false };
+
+function noteDiscovery(line, status) {
+  if (status !== "ok") return;
+  const name = line.trim().split(/\s+/)[0];
+  if (name === "ip") discovered.self = true;
+  if (name === "arp-scan") discovered.scan = true;
 }
 
 // ----- terminal -------------------------------------------------------------
@@ -264,7 +251,8 @@ async function runCommand(line) {
       logEntry(line, resp);
       // Packets travel on the old map; the new state is drawn once they land.
       await window.animatePackets(resp.animations);
-      render(resp.snapshot, resp);
+      noteDiscovery(line, resp.status);
+      render(resp.snapshot);
     }
   } catch (err) {
     termWrite(err.message, "term-dim");
@@ -283,6 +271,8 @@ async function reset() {
     $("term-input").value = "";
     history.length = 0;
     historyPos = 0;
+    discovered.self = false;
+    discovered.scan = false;
     renderLevel(snapshot);
     render(snapshot);
     termWrite("This is a simulation: nothing touches your real network.", "term-dim");
@@ -325,8 +315,6 @@ async function replay() {
   logNote(`Replay started: ${whose} against the defended network.`, "info");
 
   renderMapState(data.start);
-  $("map-caption").textContent = "Replay start: the victim's entry for the gateway is locked.";
-  $("map-caption").className = "map-caption caption-changed";
   await wait(FRAME_PAUSE_MS);
 
   for (const frame of data.frames) {
@@ -336,7 +324,6 @@ async function replay() {
     logEntry(frame.line, frame, true);
     await window.animatePackets(frame.animations);
     renderMapState(frame.snapshot);
-    renderCaption(frame);
     await wait(FRAME_PAUSE_MS);
   }
 
@@ -351,7 +338,6 @@ async function backToGame() {
     const { snapshot } = await api("GET", "/api/state");
     showReplayView(false);
     render(snapshot);
-    $("map-caption").textContent = "Back to your game.";
     termWrite("--- back to your game ---", "term-replay");
   } catch (err) {
     logNote(err.message, "error");
@@ -424,6 +410,7 @@ showTheme();
 // Briefing drawer: open on load for now (remembering its state comes in a later step).
 function setBriefing(open) {
   $("briefing-drawer").classList.toggle("closed", !open);
+  document.querySelector(".map-wrap").classList.toggle("drawer-open", open);
   $("briefing-btn").setAttribute("aria-expanded", String(open));
 }
 $("briefing-btn").addEventListener("click", () => {

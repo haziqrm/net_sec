@@ -54,16 +54,28 @@ The tests include a full play-through of Level 1 through the HTTP API (`tests/te
 
 ## The browser demo
 
-The page has four parts:
+The page has a top bar, the network map, the terminal and the event log:
 
-- **Briefing** (left): what the level is about and the goal, with a tick for each part of the goal you have met. The pill at the top right turns green when the level is done. **Reset** starts the level again.
-- **Network map** (centre): the victim, the gateway and you (the attacker). Each host has a badge showing its ARP table, which is a teaching view: a real attacker could not see other hosts' tables. The row that the last command changed is highlighted. Links change colour as the attack progresses: green is normal, amber means the victim's ARP entry for the gateway now points at you, red means you have captured its traffic, and a grey dashed link is the path the victim is no longer using. When a packet is sent, a dot travels along the link, and the map updates when it arrives. A line above the map says what changed, or that nothing did.
-- **Event log** (under the map): one entry per command, newest first, saying what happened and why. Expand "Why? Show the checks" to see the checks the simulation made.
-- **Terminal** (right): the same commands as the terminal version. Type `help` to list them. Up and Down recall earlier commands.
+- **Top bar**: the level ("ARP › Level 1") and the goal, which turns green with a tick when the level is done. **Briefing** opens and closes the briefing drawer (open when the page loads). The theme button switches between the dark and light themes and is named after the theme it switches to.
+- **Network map** (left): the victim, the gateway and you share one cable, and your cable joins it between them. Each host has a card showing its ARP table, which is a teaching view: a real attacker could not see other hosts' tables. A card that the last command changed is marked UPDATED and the changed row is highlighted. Cables change as the attack goes on, by pattern as well as colour: solid green is normal, amber dashes (tagged POISONED) mean the victim's entry for the gateway now points at you, solid red (tagged INTERCEPTED (not forwarded)) means you have captured its traffic, and a grey dotted cable (tagged bypassed) is the path the victim is no longer using. A locked (static) entry has a lock icon. When a packet is sent, a dot travels along the cables, and the map updates when it arrives. The status line under the map sums up the state of the network. MACs on the map are shortened to their last byte (`..:09`); full MACs appear only in the terminal.
+- **Discovery**: the map only shows what you have found out. Your own host is shown as YOU with no address until `ip addr` works, and the other hosts' addresses (and their ARP cards) stay hidden until `arp-scan -l` works. **Reset** hides them again. The defended replay shows every address.
+- **Terminal** (right): the same commands as the terminal version. Type `help` to list them. Up and Down recall earlier commands. **Reset** starts the level again.
+- **Event log** (bottom): one line per command and one per event, oldest first, with the time since the level started. Click a line to expand it and see why it happened and the checks the simulation made.
 
 You still have to find your own IP and MAC (`ip addr`) and type them into `arpspoof` yourself.
 
 Once the goal is met, a **Replay with static ARP entry** button appears. It re-runs your winning commands (or the level's recorded solution, if yours can't be used) against a copy of the network where the victim has a locked (static) ARP entry for the gateway. You see the forged reply rejected on the map, the checks behind the rejection in the event log, and the login going to the real gateway. Your own game is not changed: press **Back to your game**, or type a command, to return to it.
+
+### Manual check: discovery reveal
+
+The reveal is done in the browser, so the Python tests do not cover it. To check it by hand, start the demo and:
+
+1. On a fresh page (or after **Reset**), your host shows YOU, `IP ?` and `MAC ?`; the victim and gateway show `IP ?` and `MAC ?`, and their ARP cards say "scan to discover".
+2. Type `ip` (a usage error): nothing is revealed.
+3. Type `ip addr`: your host shows `10.0.0.9` and `..:09`. The victim and gateway are still hidden.
+4. Type `arp-scan -l`: the victim (`10.0.0.5`, `..:05`), the gateway (`10.0.0.1`, `..:01`) and their ARP cards appear.
+5. Press **Reset**: everything is hidden again, as in step 1.
+6. Win the level and press **Replay with static ARP entry**: every address is shown. **Back to your game** shows your game as you left it.
 
 ## Known limitations
 

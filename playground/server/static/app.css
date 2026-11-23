@@ -127,8 +127,7 @@ button:disabled { opacity: .55; cursor: default; }
   .topbar { margin-top: 8px; padding: 6px 12px; }
   .stage { gap: 10px; padding: 10px 16px 12px; grid-template-rows: minmax(0, 1fr) clamp(128px, 23vh, 210px); }
   .panel { padding: 10px; }
-  .map-caption { margin: 0 0 2px; padding: 2px 8px; }
-  .map-foot { padding-top: 4px; }
+    .map-foot { padding-top: 4px; }
   .key { padding: 8px 12px; }
 }
 
@@ -165,7 +164,7 @@ button:disabled { opacity: .55; cursor: default; }
   top: 0;
   left: 0;
   bottom: 0;
-  width: clamp(230px, 32%, 340px); /* narrow enough to keep victim, gateway and attacker visible */
+  width: clamp(220px, 30%, 340px);
   overflow-y: auto;
   padding: 12px 14px;
   background: var(--panel-raised);
@@ -177,6 +176,9 @@ button:disabled { opacity: .55; cursor: default; }
   z-index: 5;
 }
 .drawer.closed { transform: translateX(calc(-100% - 16px)); visibility: hidden; }
+/* while the drawer is open the map moves over, so victim, gateway and attacker all stay in view */
+#map { transition: margin-left .2s ease; }
+.map-wrap.drawer-open #map { margin-left: calc(clamp(220px, 30%, 340px) + 10px); }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .drawer-head h2 { margin: 0; }
 .drawer-close { padding: 2px 10px; font-size: 12px; }
@@ -190,11 +192,8 @@ button:disabled { opacity: .55; cursor: default; }
 .sim-note { font-size: 12px; color: var(--ink-dim); border-top: 1px solid var(--edge-soft); padding-top: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer, .switch-knob { transition: none; }
+  .drawer, .switch-knob, #map { transition: none; }
 }
-.map-caption { font-size: 13px; padding: 4px 8px; border-radius: 6px; margin: 2px 0 4px; background: var(--panel-raised); color: var(--ink-dim); min-height: 1.5em; }
-.map-caption.caption-changed { background: var(--highlight); color: var(--ink); font-weight: 700; }
-.map-caption.caption-none { background: var(--panel-raised); color: var(--ink-dim); }
 
 /* defended replay */
 .replay-btn { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
@@ -209,51 +208,90 @@ button:disabled { opacity: .55; cursor: default; }
 .term-replay { color: var(--term-replay); }
 .term-replay .prompt { color: var(--term-replay); }
 
-/* map: links */
-.link { stroke-linecap: round; fill: none; }
-.link-normal { stroke: var(--accent); stroke-width: 4; }
-.link-idle { stroke: var(--idle); stroke-width: 2; }
-.link-bypassed { stroke: var(--ink-dim); stroke-width: 3; stroke-dasharray: 2 8; }
-.link-poisoned { stroke: var(--poison); stroke-width: 5; stroke-dasharray: 14 8; }
-.link-intercepted { stroke: var(--danger); stroke-width: 5; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-dim); padding-top: 4px; }
+/* ----- map (SVG units; the smallest text is 21 units, 13px+ on screen at 1280x720) ----- */
+#map text { font-family: var(--mono); }
+
+/* cables: dark casing, coloured core, thin shine; the pattern differs per state, not just the colour */
+.cable path { fill: none; stroke-linecap: round; }
+.cable-casing { stroke: var(--panel-deep); stroke-width: 16; }
+.cable-shine { stroke: var(--bevel-hi); stroke-width: 2; }
+.cable-core { stroke-width: 8; }
+.cable-normal .cable-core { stroke: var(--accent); }
+.cable-idle .cable-core { stroke: var(--idle); stroke-width: 5; }
+.cable-bypassed .cable-core { stroke: var(--ink-dim); stroke-width: 6; stroke-dasharray: 1 14; }
+.cable-bypassed .cable-shine { display: none; }
+.cable-poisoned .cable-core { stroke: var(--poison); stroke-dasharray: 18 10; }
+.cable-intercepted .cable-core { stroke: var(--danger); }
+[data-theme="dark"] .cable-normal .cable-core,
+[data-theme="dark"] .cable-intercepted .cable-core,
+[data-theme="dark"] .cable-poisoned .cable-core { filter: drop-shadow(0 0 4px currentColor); }
+[data-theme="dark"] .cable-normal { color: var(--accent); }
+[data-theme="dark"] .cable-poisoned { color: var(--poison); }
+[data-theme="dark"] .cable-intercepted { color: var(--danger); }
+.junction { stroke: var(--panel-deep); stroke-width: 4; fill: var(--accent); }
+.junction.cable-idle { fill: var(--idle); }
+.junction.cable-poisoned { fill: var(--poison); }
+.junction.cable-intercepted { fill: var(--danger); }
+.junction.cable-bypassed { fill: var(--ink-dim); }
+
+.tag-bg { stroke: var(--panel-deep); stroke-width: 2; }
+.tag-text { font-size: 21px; font-weight: 700; letter-spacing: .02em; }
+.tag-intercepted .tag-bg { fill: var(--danger); }
+.tag-intercepted .tag-text { fill: var(--danger-ink); }
+.tag-poisoned .tag-bg { fill: var(--poison); }
+.tag-poisoned .tag-text { fill: var(--poison-ink); }
+.tag-bypassed .tag-bg { fill: var(--panel); stroke: var(--edge-soft); }
+.tag-bypassed .tag-text { fill: var(--ink-dim); font-weight: 400; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-dim); padding-top: 4px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.sw { display: inline-block; width: 22px; height: 0; border-top: 4px solid; border-radius: 2px; }
+.sw { display: inline-block; width: 24px; height: 0; border-top: 5px solid; border-radius: 2px; }
 .sw-normal { border-color: var(--accent); }
-.sw-poisoned { border-top: 4px dashed var(--poison); }
+.sw-poisoned { border-top: 5px dashed var(--poison); }
 .sw-intercepted { border-color: var(--danger); }
-.sw-bypassed { border-top: 3px dotted var(--ink-dim); }
-.link-label { font-size: 12px; font-weight: 700; fill: var(--danger-ink); }
-.link-label-bg { fill: var(--danger); }
+.sw-bypassed { border-top: 5px dotted var(--ink-dim); }
 
-/* map: hosts */
-.node-box { fill: var(--panel-raised); stroke: var(--edge); stroke-width: 2; }
-.node-victim .node-box { stroke: var(--traffic); }
-.node-gateway .node-box { stroke: var(--ink-dim); }
-.node-attacker .node-box { stroke: var(--danger); }
-.node-role { font-size: 14px; font-weight: 700; fill: var(--ink); }
-.node-ip, .node-mac { font-family: var(--mono); font-size: 12px; fill: var(--ink-dim); }
+/* hosts: a raised plate with a darker copy underneath and a soft floor shadow */
+.node-shadow { fill: var(--shadow); opacity: .6; }
+.node-base { fill: var(--panel-deep); }
+.node-plate { fill: var(--panel-raised); stroke: var(--edge); stroke-width: 3; }
+.node-bevel { stroke: var(--bevel-hi); stroke-width: 2; stroke-linecap: round; }
+.node-victim .node-plate { stroke: var(--traffic); }
+.node-gateway .node-plate { stroke: var(--ink-dim); }
+.node-attacker .node-plate { stroke: var(--danger); }
+[data-theme="dark"] .node-attacker .node-plate { filter: drop-shadow(0 0 6px var(--danger)); }
+.node-icon { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.node-victim .node-icon { stroke: var(--traffic); }
+.node-attacker .node-icon { stroke: var(--danger); }
+.node-role { font-size: 24px; font-weight: 700; fill: var(--ink); }
+.node-attacker .node-role { fill: var(--danger); letter-spacing: .08em; }
+.node-addr { font-size: 21px; fill: var(--ink-dim); }
 
-/* map: ARP badges (teaching view) */
-.badge-box { fill: var(--panel-raised); stroke: var(--edge-soft); stroke-width: 1.2; }
-.badge-title { font-size: 12px; font-weight: 700; fill: var(--poison); }
-.badge-row, .badge-empty, .badge-extra { font-family: var(--mono); font-size: 12px; fill: var(--ink); }
-.badge-empty, .badge-extra { fill: var(--ink-dim); }
+/* ARP cards (teaching view) */
+.badge-box { fill: var(--panel-raised); stroke: var(--edge-soft); stroke-width: 2; }
+.badge-changed .badge-box { stroke: var(--poison); }
+.badge-title { font-size: 21px; font-weight: 700; fill: var(--ink-dim); }
+.badge-row, .badge-empty, .badge-extra { font-size: 21px; fill: var(--ink); }
+.badge-empty { fill: var(--ink-dim); font-style: italic; }
+.badge-extra { font-weight: 700; }
 .owner { fill: var(--accent); }
 .owner-bad { fill: var(--danger); font-weight: 700; }
-.locked { fill: var(--lock); }
+.row-changed { fill: var(--highlight); }
+.row-changed-bar { fill: var(--poison); }
+.chip-bg { fill: var(--poison); }
+.chip-text { font-size: 21px; font-weight: 700; fill: var(--poison-ink); }
+.lock-icon { fill: none; stroke: var(--lock); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.eye-icon { fill: none; stroke: var(--ink); stroke-width: 2; }
 
-/* map: moving packets */
-.packet-dot { stroke: var(--panel); stroke-width: 2.5; }
+/* moving packets */
+.packet-dot { stroke: var(--panel-deep); stroke-width: 3; }
 .packet-arp .packet-dot { fill: var(--poison); }
 .packet-traffic .packet-dot { fill: var(--traffic); }
-.packet-label { font-family: var(--mono); font-size: 12px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
-.packet-mark { font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+.packet-label { font-size: 21px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
+.packet-mark { font-size: 22px; font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
 .mark-ok { fill: var(--accent); }
 .mark-bad { fill: var(--danger); }
 .mark-captured { fill: var(--danger); }
-
-.row-changed { fill: var(--highlight); }
 
 /* ----- event log: full width, oldest first, timestamped ----- */
 .log-panel { grid-area: log; display: flex; flex-direction: column; }
@@ -330,6 +368,7 @@ div.log-line { padding-left: 27px; }
     height: auto;
   }
   .map-wrap { flex-direction: column; }
+  .map-wrap.drawer-open #map { margin-left: 0; }
   .drawer { position: static; width: auto; box-shadow: none; transform: none; margin-bottom: 8px; order: -1; }
   .drawer.closed { display: none; }
   #map { min-height: 300px; }

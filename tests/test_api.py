@@ -131,6 +131,13 @@ def test_static_assets_are_served(client, path, kind):
     assert r.status_code == 200 and kind in r.headers["content-type"]
 
 
+def test_map_script_has_no_emoji_and_no_full_macs(client):
+    """The map draws its own SVG icons, and shows MACs only in short form."""
+    js = client.get("/static/map.js").text
+    assert "🔒" not in js  # the old lock emoji
+    assert "shortMacs" in js
+
+
 @pytest.mark.parametrize("path", ["/static/../app.py", "/static/%2e%2e/app.py", "/static/nope.js"])
 def test_static_does_not_leave_its_folder(client, path):
     assert client.get(path).status_code == 404
