@@ -88,7 +88,7 @@ ARP_LEVEL_1 = Level(
     scheduled=(SendTraffic(sender="victim", dest_ip=GATEWAY_IP, payload=LOGIN_PAYLOAD),),
     attacker="attacker",
     roles={"victim": "victim", "gateway": "gateway", "attacker": "attacker (you)"},
-    layout={"victim": (140, 300), "gateway": (560, 300), "attacker": (350, 90)},
+    layout={"victim": (160, 130), "gateway": (540, 130), "attacker": (350, 300)},
     solution=(
         "ip addr",
         "arp-scan -l",

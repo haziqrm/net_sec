@@ -53,9 +53,34 @@ function renderGoal(snap) {
   );
 }
 
-function render(snap) {
+// One line above the map saying what the last command changed, or that nothing did.
+function renderCaption(resp) {
+  const caption = $("map-caption");
+  if (!resp) {
+    caption.textContent = "Start of level: the victim and the gateway know each other's real MAC.";
+    caption.className = "map-caption";
+    return;
+  }
+  const owners = {};
+  for (const h of resp.snapshot.hosts) owners[h.mac] = h.name;
+  if (resp.changes.length) {
+    caption.textContent = "Changed: " + resp.changes
+      .map((c) => `${c.host}'s entry for ${c.ip} now → ${c.to} (${owners[c.to] || "nobody"})`)
+      .join("; ");
+    caption.className = "map-caption caption-changed";
+  } else if (resp.events.some((e) => e.kind === "intercepted")) {
+    caption.textContent = "The attacker captured a packet. No ARP table changed.";
+    caption.className = "map-caption caption-changed";
+  } else {
+    caption.textContent = "Nothing changed on the network.";
+    caption.className = "map-caption caption-none";
+  }
+}
+
+function render(snap, resp) {
   renderGoal(snap);
-  if (window.renderMap) window.renderMap(snap);
+  renderCaption(resp || null);
+  window.renderMap(snap);
 }
 
 // ----- terminal -------------------------------------------------------------
@@ -142,8 +167,10 @@ async function runCommand(line) {
   try {
     const resp = await api("POST", "/api/command", { line });
     for (const out of resp.output) termWrite(out, outputClass(out));
-    if (resp.status !== "empty") logEntry(line, resp);
-    render(resp.snapshot);
+    if (resp.status !== "empty") {
+      logEntry(line, resp);
+      render(resp.snapshot, resp);
+    }
   } catch (err) {
     termWrite(err.message, "term-dim");
     logNote(err.message, "error");

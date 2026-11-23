@@ -31,9 +31,15 @@
           <h2>Network</h2>
           <span class="teaching">[teaching view] ARP tables are shown for every host</span>
         </div>
-        <svg id="map" viewBox="0 0 700 420" role="img" aria-label="Network map">
-          <text x="350" y="210" text-anchor="middle" class="map-placeholder">Network map</text>
-        </svg>
+        <div id="map-caption" class="map-caption" aria-live="polite"></div>
+        <svg id="map" viewBox="0 0 700 410" role="img" aria-label="Network map"></svg>
+        <div class="legend" aria-label="Link colours">
+          <span><i class="sw sw-normal"></i>normal</span>
+          <span><i class="sw sw-poisoned"></i>poisoned</span>
+          <span><i class="sw sw-intercepted"></i>intercepted</span>
+          <span><i class="sw sw-bypassed"></i>bypassed</span>
+          <span>🔒 locked entry</span>
+        </div>
       </div>
       <div class="panel log-panel">
         <div class="panel-head"><h2>Event log</h2><span class="muted">newest first</span></div>
@@ -53,6 +59,7 @@
     </section>
   </main>
 
+  <script src="/static/map.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

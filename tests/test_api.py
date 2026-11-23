@@ -117,7 +117,10 @@ def test_index_page_is_served(client):
     assert 'id="term-input"' in r.text and 'id="map"' in r.text
 
 
-@pytest.mark.parametrize("path, kind", [("/static/app.js", "javascript"), ("/static/app.css", "css")])
+@pytest.mark.parametrize(
+    "path, kind",
+    [("/static/app.js", "javascript"), ("/static/map.js", "javascript"), ("/static/app.css", "css")],
+)
 def test_static_assets_are_served(client, path, kind):
     r = client.get(path)
     assert r.status_code == 200 and kind in r.headers["content-type"]
