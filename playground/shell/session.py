@@ -15,6 +15,15 @@ from playground.shell.registry import COMMANDS, CommandError, UsageError
 # Commands a level can never take away, so a student is never stuck.
 ALWAYS_ALLOWED = frozenset({"help", "exit"})
 
+# How ``Session.step_with_status`` handled a line.
+STATUS_OK = "ok"
+STATUS_EMPTY = "empty"
+STATUS_PARSE = "parse"
+STATUS_UNKNOWN = "unknown"
+STATUS_NOT_ALLOWED = "not_allowed"
+STATUS_USAGE = "usage"
+STATUS_ERROR = "error"
+
 
 @dataclass
 class Session:
@@ -41,26 +50,38 @@ class Session:
 
     def step(self, line: str) -> Tuple[Session, List[str]]:
         """Run one typed line and return the new session and output, without mutating."""
+        new, output, _ = self.step_with_status(line)
+        return new, output
+
+    def step_with_status(self, line: str) -> Tuple[Session, List[str], str]:
+        """Like ``step``, plus a status saying how the line was handled.
+
+        Status is one of: ``ok``, ``empty``, ``parse`` (could not split the line),
+        ``unknown`` (no such command), ``not_allowed`` (not in this level),
+        ``usage`` (wrong arguments) or ``error`` (a specific problem, e.g. bad MAC).
+        """
         try:
             words = shlex.split(line)
         except ValueError as exc:  # e.g. an unclosed quote
-            return replace(self, history=(*self.history, line)), [f"could not parse line: {exc}"]
+            base = replace(self, history=(*self.history, line))
+            return base, [f"could not parse line: {exc}"], STATUS_PARSE
         if not words:
-            return self, []
+            return self, [], STATUS_EMPTY
 
         base = replace(self, history=(*self.history, line))
         name, args = words[0], words[1:]
         command = COMMANDS.get(name)
         if command is None:
-            return base, [f"unknown command: {name}. Type help"]
+            return base, [f"unknown command: {name}. Type help"], STATUS_UNKNOWN
         if not base.is_allowed(name):
-            return base, [f"{name}: not available in this level"]
+            return base, [f"{name}: not available in this level"], STATUS_NOT_ALLOWED
         try:
-            return command.run(base, args)
+            new, output = command.run(base, args)
         except UsageError:
-            return base, [f"usage: {command.usage}"]
+            return base, [f"usage: {command.usage}"], STATUS_USAGE
         except (CommandError, ValueError) as exc:  # ValueError: the engine rejected input
-            return base, [str(exc)]
+            return base, [str(exc)], STATUS_ERROR
+        return new, output, STATUS_OK
 
     def execute(self, line: str) -> List[str]:
         """Run one typed line, adopt the resulting session, and return output lines."""
