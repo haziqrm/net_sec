@@ -34,9 +34,21 @@ async function api(method, path, body) {
 
 // ----- briefing and goal ----------------------------------------------------
 
+// "arp-1" -> "ARP › Level 1"; "ARP Level 1: Man in the middle" -> "Man in the middle".
+function levelCrumb(level) {
+  const m = /^([a-z]+)-(\d+)$/i.exec(level.id);
+  return m ? `${m[1].toUpperCase()} › Level ${m[2]}` : level.title;
+}
+
+function levelSubtitle(level) {
+  const i = level.title.indexOf(":");
+  return i >= 0 ? level.title.slice(i + 1).trim() : "";
+}
+
 function renderLevel(snap) {
   const level = snap.level;
-  $("level-title").textContent = level.title;
+  $("crumb").textContent = levelCrumb(level);
+  $("level-sub").textContent = levelSubtitle(level);
   document.title = level.title;
   const briefing = $("briefing");
   briefing.replaceChildren(...level.briefing.map((line) => el("p", null, line)));
@@ -45,13 +57,37 @@ function renderLevel(snap) {
 
 function renderGoal(snap) {
   const goal = snap.goal;
-  const pill = $("goal-pill");
-  pill.textContent = goal.met ? "Goal: done ✓" : "Goal: not done";
-  pill.className = "pill " + (goal.met ? "pill-done" : "pill-todo");
+  const line = $("goal-line");
+  line.textContent = goal.met ? `✓ Goal reached: ${goal.text}` : `Goal: ${goal.text}`;
+  line.classList.toggle("met", goal.met);
   $("goal-steps").replaceChildren(
     ...goal.steps.map((s) => el("li", s.met ? "met" : "", s.text)),
   );
   $("replay-btn").hidden = !goal.met;
+}
+
+// One line at the bottom of the map describing the state of the network.
+function renderStatus(snap) {
+  const state = {};
+  for (const l of snap.links) state[`${l.a}-${l.b}`] = l.state;
+  const toAttacker = state["victim-attacker"];
+  let text = "Status: Normal, victim talking to gateway";
+  let cls = "state-normal";
+  if (toAttacker === "intercepted") {
+    text = snap.goal.met
+      ? "Status: Goal reached, victim's traffic captured (not forwarded)"
+      : "Status: Victim's traffic captured (not forwarded)";
+    cls = "state-intercepted";
+  } else if (toAttacker === "poisoned") {
+    text = "Status: Victim poisoned, its gateway traffic now comes to you";
+    cls = "state-poisoned";
+  } else if (snap.defence) {
+    text = "Status: Defended, victim's gateway entry is locked";
+    cls = "state-defended";
+  }
+  const status = $("status-line");
+  status.textContent = text;
+  status.className = "status-line " + cls;
 }
 
 // One line above the map saying what the last command changed, or that nothing did.
@@ -81,7 +117,13 @@ function renderCaption(resp) {
 function render(snap, resp) {
   renderGoal(snap);
   renderCaption(resp || null);
+  renderMapState(snap);
+}
+
+// The map and its status line, without touching the goal (the replay uses this).
+function renderMapState(snap) {
   window.renderMap(snap);
+  renderStatus(snap);
 }
 
 // ----- terminal -------------------------------------------------------------
@@ -124,14 +166,38 @@ function traceList(trace) {
   return ol;
 }
 
+// Time since the level started, as T+mm:ss.
+let levelStart = Date.now();
+
+function stamp() {
+  const s = Math.floor((Date.now() - levelStart) / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `T+${mm}:${ss}`;
+}
+
+// Oldest first: new entries go at the bottom and the log follows them.
+function appendLog(li) {
+  const log = $("log");
+  log.appendChild(li);
+  log.scrollTop = log.scrollHeight;
+}
+
+function logHead(message, extra) {
+  const head = el("div", "log-head");
+  head.appendChild(el("span", "log-time", stamp()));
+  if (extra) head.appendChild(extra);
+  head.appendChild(el("span", "log-msg", message));
+  return head;
+}
+
 function logEntry(line, resp, replay = false) {
   const fb = resp.feedback;
   const li = el("li", fb.level + (replay ? " replay" : ""));
-  const cmd = el("div", "log-cmd");
+  const cmd = el("span", "log-cmd");
   if (replay) cmd.appendChild(el("span", "replay-tag", "REPLAY"));
   cmd.appendChild(document.createTextNode(`${PROMPT} ${line}`));
-  li.appendChild(cmd);
-  li.appendChild(el("div", "log-msg", fb.message));
+  li.appendChild(logHead(fb.message, cmd));
   if (fb.hint) li.appendChild(el("div", "log-hint", fb.hint));
 
   if (resp.events.length) {
@@ -153,13 +219,14 @@ function logEntry(line, resp, replay = false) {
     }
     li.appendChild(ul);
   }
-  $("log").prepend(li);
+  appendLog(li);
 }
 
-function logNote(message, level) {
+function logNote(message, level, detail) {
   const li = el("li", level);
-  li.appendChild(el("div", "log-msg", message));
-  $("log").prepend(li);
+  li.appendChild(logHead(message));
+  if (detail) li.appendChild(el("div", null, detail));
+  appendLog(li);
 }
 
 // ----- actions --------------------------------------------------------------
@@ -191,6 +258,7 @@ async function reset() {
   try {
     const { snapshot } = await api("POST", "/api/reset");
     showReplayView(false);
+    levelStart = Date.now();
     $("term-out").replaceChildren();
     $("log").replaceChildren();
     $("term-input").value = "";
@@ -237,8 +305,8 @@ async function replay() {
   termWrite("--- replay with a static ARP entry (your game is unchanged) ---", "term-replay");
   logNote(`Replay started: ${whose} against the defended network.`, "info");
 
-  window.renderMap(data.start);
-  $("map-caption").textContent = "Replay start: the victim's entry for the gateway is locked 🔒.";
+  renderMapState(data.start);
+  $("map-caption").textContent = "Replay start: the victim's entry for the gateway is locked.";
   $("map-caption").className = "map-caption caption-changed";
   await wait(FRAME_PAUSE_MS);
 
@@ -248,17 +316,14 @@ async function replay() {
     scrollTerminal();
     logEntry(frame.line, frame, true);
     await window.animatePackets(frame.animations);
-    window.renderMap(frame.snapshot);
+    renderMapState(frame.snapshot);
     renderCaption(frame);
     await wait(FRAME_PAUSE_MS);
   }
 
   termWrite("--- end of replay ---", "term-replay");
   scrollTerminal();
-  const li = el("li", "summary");
-  li.appendChild(el("div", "log-msg", data.goal_met ? "The defence did not stop the attack." : "Why the attack failed"));
-  li.appendChild(el("div", null, data.summary));
-  $("log").prepend(li);
+  logNote(data.goal_met ? "The defence did not stop the attack." : "Why the attack failed", "summary", data.summary);
   $("replay-text").textContent = data.summary;
 }
 
@@ -328,6 +393,20 @@ $("term").addEventListener("click", () => {
 
 $("theme-btn").addEventListener("click", toggleTheme);
 showTheme();
+
+// Briefing drawer: open on load for now (remembering its state comes in a later step).
+function setBriefing(open) {
+  $("briefing-drawer").classList.toggle("closed", !open);
+  $("briefing-btn").setAttribute("aria-expanded", String(open));
+}
+$("briefing-btn").addEventListener("click", () => {
+  setBriefing($("briefing-btn").getAttribute("aria-expanded") !== "true");
+});
+$("briefing-close").addEventListener("click", () => {
+  setBriefing(false);
+  $("briefing-btn").focus();
+});
+setBriefing(true);
 
 $("reset-btn").addEventListener("click", () => { queue = queue.then(reset); });
 $("replay-btn").addEventListener("click", () => { queue = queue.then(replay); });
