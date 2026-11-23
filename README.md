@@ -6,9 +6,70 @@ A sandboxed network-security playground where students experiment with attacks a
 
 ### Setup
 
+You need Python 3.10 or newer. From the project folder, create a virtual environment and install the dependencies:
+
+```bash
+python -m venv .venv
+```
+
+On Windows:
+
+```bash
+.venv\Scripts\activate
+```
+
+On macOS or Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Then:
+
+```bash
+pip install -r requirements.txt
+```
+
 ### Run the demo
 
+The browser demo is ARP Level 1 on a single page. Start the server:
+
+```bash
+python -m playground.server
+```
+
+Then open <http://127.0.0.1:8000>. The page opens straight into the level; there is no menu or login. Press Ctrl+C in the terminal to stop the server.
+
+The server listens on **127.0.0.1 only**, so it can be reached from this computer and nothing else on your network. This is fixed in `playground/server/__main__.py`. Do not start it with `--host 0.0.0.0` or put it behind a public address: it has no accounts and one shared session.
+
+To run the same engine without a browser, `python demo.py` prints the attack with and without the defence, and `python -m playground.shell` starts the terminal version (see [Try it](#try-it)).
+
 ### Run the tests
+
+```bash
+python -m pytest
+```
+
+The tests include a full play-through of Level 1 through the HTTP API (`tests/test_api_golden.py`) and safety tests that check no command can reach the real system (`tests/test_shell_safe.py`, `tests/test_api_safety.py`).
+
+## The browser demo
+
+The page has four parts:
+
+- **Briefing** (left): what the level is about and the goal, with a tick for each part of the goal you have met. The pill at the top right turns green when the level is done. **Reset** starts the level again.
+- **Network map** (centre): the victim, the gateway and you (the attacker). Each host has a badge showing its ARP table, which is a teaching view: a real attacker could not see other hosts' tables. The row that the last command changed is highlighted. Links change colour as the attack progresses: green is normal, amber means the victim's ARP entry for the gateway now points at you, red means you have captured its traffic, and a grey dashed link is the path the victim is no longer using. When a packet is sent, a dot travels along the link, and the map updates when it arrives. A line above the map says what changed, or that nothing did.
+- **Event log** (under the map): one entry per command, newest first, saying what happened and why. Expand "Why? Show the checks" to see the checks the simulation made.
+- **Terminal** (right): the same commands as the terminal version. Type `help` to list them. Up and Down recall earlier commands.
+
+You still have to find your own IP and MAC (`ip addr`) and type them into `arpspoof` yourself.
+
+## Known limitations
+
+- **Captured traffic is not forwarded.** When the victim's traffic reaches you, it stops there. The map labels this as "captured (not forwarded)". A real man-in-the-middle would pass the traffic on to the gateway so the victim does not notice; the engine does not model forwarding yet.
+- **Victim traffic only happens on `wait`.** Time does not pass on its own.
+- **One shared session.** Everyone who opens the page uses the same game, and two browser tabs will see each other's moves. Nothing is saved: restarting the server starts a fresh game.
+- **No defended replay in the browser yet.** Use `python -m playground.shell --defence` to try the static ARP entry defence (see [The defended replay](#the-defended-replay)).
+- **Simulation only.** No packets are sent and no real commands are run. Commands are parsed by the playground's own code against the commands allowed in the level.
 
 ## Try it
 
