@@ -125,6 +125,16 @@ button:hover { background: #eef0f3; }
 .badge-empty, .badge-extra { fill: var(--muted); }
 .owner { fill: #15803d; }
 .owner-bad { fill: #dc2626; font-weight: 700; }
+/* map: moving packets */
+.packet-dot { stroke: #fff; stroke-width: 2.5; }
+.packet-arp .packet-dot { fill: #f59e0b; }
+.packet-traffic .packet-dot { fill: #2563eb; }
+.packet-label { font-family: var(--mono); font-size: 12px; font-weight: 600; fill: #111827; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.packet-mark { font-size: 14px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.mark-ok { fill: #15803d; }
+.mark-bad { fill: #b91c1c; }
+.mark-captured { fill: #dc2626; }
+
 .row-changed { fill: #fde047; animation: flash 1.2s ease-out 2; }
 @keyframes flash { 0% { fill: #facc15; } 50% { fill: #fef9c3; } 100% { fill: #fde047; } }
 

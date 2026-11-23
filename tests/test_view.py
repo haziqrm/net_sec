@@ -71,7 +71,7 @@ def test_infer_wait_intercepted():
     _, r = play(SPOOF, "wait")
     assert r["animations"] == [{
         "from": "victim", "to": "attacker", "kind": "traffic", "outcome": "intercepted",
-        "label": INTERCEPT_LABEL,
+        "label": LOGIN_PAYLOAD,
     }]
     assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
         ("intercepted", "victim", "attacker"),

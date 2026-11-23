@@ -178,8 +178,8 @@ def infer_traffic(
     src = action.sender
     if event.kind in ("delivered", "intercepted"):
         dst = event.host
-        label = INTERCEPT_LABEL if event.kind == "intercepted" else action.payload
-        anim = [{"from": src, "to": dst, "kind": "traffic", "outcome": event.kind, "label": label}]
+        anim = [{"from": src, "to": dst, "kind": "traffic", "outcome": event.kind,
+                 "label": action.payload}]
         return [event_json(event, src, dst)], anim
     return [event_json(event, src, None)], []
 

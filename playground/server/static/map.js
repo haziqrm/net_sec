@@ -121,5 +121,91 @@
     root.replaceChildren(layers.links, layers.nodes, layers.badges, layers.packets);
   }
 
+  // ----- packet animation ---------------------------------------------------
+
+  const TRAVEL_MS = 900;
+  const MARK_MS = 700;
+  const OUTCOME_MARK = {
+    accepted: { text: "✓ accepted", cls: "mark-ok" },
+    delivered: { text: "✓ delivered", cls: "mark-ok" },
+    rejected: { text: "✗ rejected", cls: "mark-bad" },
+    ignored: { text: "ignored", cls: "mark-bad" },
+    intercepted: { text: "captured (not forwarded)", cls: "mark-captured" },
+  };
+
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  // Resolves after ``ms`` even if animation frames are paused (e.g. a hidden tab).
+  function tween(ms, onFrame) {
+    return new Promise((resolve) => {
+      let done = false;
+      const start = performance.now();
+      const finish = () => {
+        if (done) return;
+        done = true;
+        onFrame(1);
+        resolve();
+      };
+      const frame = (now) => {
+        if (done) return;
+        const t = Math.min(1, (now - start) / ms);
+        onFrame(t);
+        if (t < 1) requestAnimationFrame(frame);
+        else finish();
+      };
+      requestAnimationFrame(frame);
+      setTimeout(finish, ms + 250);
+    });
+  }
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  // Move one dot from ``anim.from`` to ``anim.to``, then show the outcome at the destination.
+  async function animatePacket(anim) {
+    const layer = document.getElementById("layer-packets");
+    const pos = window.mapGeometry || {};
+    const a = pos[anim.from];
+    const b = pos[anim.to];
+    if (!layer || !a || !b) return;
+
+    const g = svg("g", { class: `packet packet-${anim.kind}` });
+    const dot = svg("circle", { r: 9, cx: a.x, cy: a.y, class: "packet-dot" });
+    const label = svg("text", { x: a.x, y: a.y - 16, class: "packet-label", "text-anchor": "middle" }, anim.label);
+    g.append(dot, label);
+    layer.appendChild(g);
+
+    if (!reducedMotion()) {
+      await tween(TRAVEL_MS, (t) => {
+        const k = ease(t);
+        const x = a.x + (b.x - a.x) * k;
+        const y = a.y + (b.y - a.y) * k;
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", y);
+        label.setAttribute("x", x);
+        label.setAttribute("y", y - 16);
+      });
+    }
+    g.remove();
+
+    const mark = OUTCOME_MARK[anim.outcome];
+    if (mark) {
+      // Put the mark on the side of the host away from its ARP badge.
+      const my = b.y < VIEW_H / 2 ? b.y + NODE_H / 2 + 20 : b.y - NODE_H / 2 - 10;
+      const m = svg("text", { x: b.x, y: my, class: `packet-mark ${mark.cls}`, "text-anchor": "middle" }, mark.text);
+      layer.appendChild(m);
+      await wait(MARK_MS);
+      m.remove();
+    }
+  }
+
+  // Play animations one after another. Resolves when the last one has finished.
+  async function animatePackets(animations) {
+    for (const anim of animations || []) await animatePacket(anim);
+  }
+
   window.renderMap = renderMap;
+  window.animatePackets = animatePackets;
 })();

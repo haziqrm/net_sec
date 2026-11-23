@@ -169,6 +169,8 @@ async function runCommand(line) {
     for (const out of resp.output) termWrite(out, outputClass(out));
     if (resp.status !== "empty") {
       logEntry(line, resp);
+      // Packets travel on the old map; the new state is drawn once they land.
+      await window.animatePackets(resp.animations);
       render(resp.snapshot, resp);
     }
   } catch (err) {
