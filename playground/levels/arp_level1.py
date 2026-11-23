@@ -1,0 +1,100 @@
+"""ARP Level 1 as plain data, shaped like the YAML level files to come."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, FrozenSet, Mapping, Tuple
+
+from playground.engine.actions import Action, SendTraffic, SetStaticEntry
+from playground.engine.engine import run
+from playground.engine.scenarios import (
+    ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
+)
+from playground.engine.state import Network
+from playground.shell.session import Session
+
+LOGIN_PAYLOAD = "POST /login user=alice"
+
+
+@dataclass(frozen=True)
+class GoalStep:
+    """One part of the goal: text for the student and a spec for ``check_goal``."""
+
+    text: str
+    spec: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Level:
+    """Everything needed to play one level.
+
+    ``goal_steps`` are checked in order; the level is done when the last one is met.
+    ``solution`` is a recorded set of shell lines that wins the level, used as a
+    fallback for the defended replay. ``defence`` is applied before the replay.
+    ``layout`` places each host on the map; ``roles`` labels them.
+    """
+
+    id: str
+    title: str
+    briefing: Tuple[str, ...]
+    goal_text: str
+    goal_steps: Tuple[GoalStep, ...]
+    allowed: FrozenSet[str]
+    scenario: Callable[[], Network]
+    scheduled: Tuple[Action, ...]
+    attacker: str
+    roles: Mapping[str, str]
+    layout: Mapping[str, Tuple[int, int]]
+    solution: Tuple[str, ...]
+    defence: Tuple[Action, ...]
+
+    def new_session(self, defence: bool = False) -> Session:
+        """A fresh shell session for this level, optionally with the defence applied."""
+        network = self.scenario()
+        if defence:
+            network, _ = run(network, self.defence)
+        return Session(
+            network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed
+        )
+
+
+ARP_LEVEL_1 = Level(
+    id="arp-1",
+    title="ARP Level 1: Man in the middle",
+    briefing=(
+        "You are the attacker on a small office network with a victim and its gateway.",
+        "Every few moments the victim logs in to a service through the gateway.",
+        "ARP lets a host announce which MAC address owns an IP address, and nobody checks the claim.",
+        "Find your own IP and MAC, find the other hosts, then convince the victim that "
+        "the gateway's IP is at your MAC.",
+        "Use wait to let time pass, then tcpdump to see what you captured.",
+        "Type help for the commands. Nothing here touches a real network.",
+    ),
+    goal_text="Capture the victim's login traffic.",
+    goal_steps=(
+        GoalStep(
+            "Poison the victim's ARP entry for the gateway",
+            {"type": "arp_poisoned", "victim": "victim", "ip": GATEWAY_IP, "attacker": "attacker"},
+        ),
+        GoalStep(
+            "Capture the victim's traffic",
+            {"type": "traffic_captured", "attacker": "attacker", "src": "victim"},
+        ),
+    ),
+    allowed=frozenset(
+        {"help", "ip", "arp-scan", "arpspoof", "wait", "tcpdump", "show-arp", "explain"}
+    ),
+    scenario=simple_lan,
+    scheduled=(SendTraffic(sender="victim", dest_ip=GATEWAY_IP, payload=LOGIN_PAYLOAD),),
+    attacker="attacker",
+    roles={"victim": "victim", "gateway": "gateway", "attacker": "attacker (you)"},
+    layout={"victim": (140, 300), "gateway": (560, 300), "attacker": (350, 90)},
+    solution=(
+        "ip addr",
+        "arp-scan -l",
+        f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}",
+        "wait",
+        "tcpdump",
+    ),
+    defence=(SetStaticEntry(host="victim", ip=GATEWAY_IP, mac=GATEWAY_MAC),),
+)
