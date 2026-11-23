@@ -58,6 +58,7 @@ The page has a top bar, the network map, the terminal and the event log:
 
 - **Top bar**: the level ("ARP › Level 1") and the goal, which turns green with a tick when the level is done. **Briefing** opens and closes the briefing drawer (open when the page loads). The theme button switches between the dark and light themes and is named after the theme it switches to.
 - **Network map** (left): the victim, the gateway and you share one cable, and your cable joins it between them. Each host has a card showing its ARP table, which is a teaching view: a real attacker could not see other hosts' tables. A card that the last command changed is marked UPDATED and the changed row is highlighted. Cables change as the attack goes on, by pattern as well as colour: solid green is normal, amber dashes (tagged POISONED) mean the victim's entry for the gateway now points at you, solid red (tagged INTERCEPTED (not forwarded)) means you have captured its traffic, and a grey dotted cable (tagged bypassed) is the path the victim is no longer using. A locked (static) entry has a lock icon. When a packet is sent, a dot travels along the cables, and the map updates when it arrives. The status line under the map sums up the state of the network. MACs on the map are shortened to their last byte (`..:09`); full MACs appear only in the terminal.
+- **Host details**: hover over a host, tab to it, or tap it on a touch screen to see its details in a tooltip (Esc closes it). The tooltip shows only what you have discovered: before that it says "Your address isn't known yet." or "Not discovered yet." After `ip addr`, your own host shows its role, interface, full IP and MAC, your ARP table and how many packets you have captured. After `arp-scan -l`, the other hosts show their role, full IP and MAC, and their ARP table (teaching view).
 - **Discovery**: the map only shows what you have found out. Your own host is shown as YOU with no address until `ip addr` works, and the other hosts' addresses (and their ARP cards) stay hidden until `arp-scan -l` works. **Reset** hides them again. The defended replay shows every address.
 - **Terminal** (right): the same commands as the terminal version. Type `help` to list them. Up and Down recall earlier commands. **Reset** starts the level again.
 - **Event log** (bottom): one line per command and one per event, oldest first, with the time since the level started. Click a line to expand it and see why it happened and the checks the simulation made.
@@ -76,6 +77,17 @@ The reveal is done in the browser, so the Python tests do not cover it. To check
 4. Type `arp-scan -l`: the victim (`10.0.0.5`, `..:05`), the gateway (`10.0.0.1`, `..:01`) and their ARP cards appear.
 5. Press **Reset**: everything is hidden again, as in step 1.
 6. Win the level and press **Replay with static ARP entry**: every address is shown. **Back to your game** shows your game as you left it.
+
+### Manual check: host details tooltip
+
+1. On a fresh page, hover over YOU: the tooltip says "Your address isn't known yet." and shows no IP or MAC. Hover over the victim and the gateway: "Not discovered yet.", with no addresses.
+2. Press Tab until a host is focused: the same tooltip opens beside it. Press Esc: it closes. On a touch screen, tap a host to open its tooltip and tap it again to close it.
+3. Keep the mouse over YOU and type `ip addr`: the open tooltip updates to show the role, `eth0`, `10.0.0.9`, `aa:aa:aa:aa:aa:09`, your ARP table and the captured count. The victim and gateway still say "Not discovered yet."
+4. Type `arp-scan -l`, then hover over the victim and the gateway: each shows its role, full IP and MAC, and its ARP table marked as the teaching view.
+5. With the briefing open, the tooltip never covers the drawer and never runs past the edge of the map.
+6. Press **Reset**: every tooltip is back to the step 1 text.
+7. Win the level and start the defended replay: every tooltip shows full details, and the victim's gateway entry is marked locked.
+8. In the browser's developer tools, search the page (Elements) for `aa:aa:` and `10.0.0.9` before step 3: neither appears anywhere.
 
 ## Known limitations
 

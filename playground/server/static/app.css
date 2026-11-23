@@ -283,6 +283,37 @@ button:disabled { opacity: .55; cursor: default; }
 .lock-icon { fill: none; stroke: var(--lock); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .eye-icon { fill: none; stroke: var(--ink); stroke-width: 2; }
 
+/* hosts are focusable for the details tooltip */
+#map .node { cursor: help; outline: none; }
+#map .node:focus-visible .node-plate { stroke: var(--focus); stroke-width: 5; }
+
+/* host details tooltip: HTML outside the SVG, another raised plate */
+.map-tip {
+  position: absolute;
+  z-index: 6;
+  max-width: min(360px, calc(100% - 8px));
+  padding: 10px 12px;
+  background: var(--panel-raised);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: 0 5px 0 var(--panel-deep), 0 10px 20px var(--shadow), 0 0 22px var(--plate-glow), inset 0 1px 0 var(--bevel-hi);
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.map-tip[hidden] { display: none; }
+.tip-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.tip-note { font-weight: 700; }
+.tip-hint, .tip-empty, .tip-label { color: var(--ink-dim); }
+.tip-field { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; }
+.tip-value { font-weight: 700; overflow-wrap: anywhere; }
+.tip-head { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--edge-soft); color: var(--ink-dim); }
+.tip-arp { margin: 2px 0 4px; }
+.tip-row { white-space: nowrap; }
+.tip-wrong { color: var(--danger); font-weight: 700; }
+.tip-lock { color: var(--lock); font-weight: 700; }
+
 /* moving packets */
 .packet-dot { stroke: var(--panel-deep); stroke-width: 3; }
 .packet-arp .packet-dot { fill: var(--poison); }

@@ -56,6 +56,7 @@ PAIRS: List[Tuple[str, str, float, str]] = [
     ("idle", "panel", LARGE, "unused cable (non-text)"),
     ("focus", "bg", LARGE, "focus ring (non-text)"),
     ("focus", "panel", LARGE, "focus ring on panels (non-text)"),
+    ("focus", "panel-raised", LARGE, "focus ring on a map host (non-text)"),
 ]
 
 TOKEN = re.compile(r"--([\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;")

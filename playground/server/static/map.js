@@ -145,7 +145,11 @@
     const known = isYou ? reveal.self : reveal.scan;
     const x = p.x - NODE_W / 2;
     const y = p.y - NODE_H / 2;
-    const g = svg("g", { id: `node-${host.name}`, class: `node node-${host.name}` });
+    // Focusable so the details tooltip works from the keyboard. The name holds no addresses.
+    const g = svg("g", {
+      id: `node-${host.name}`, class: `node node-${host.name}`, tabindex: 0,
+      "data-host": host.name, "aria-label": isYou ? "your host (you)" : `${host.role} host`,
+    });
     g.appendChild(svg("ellipse", { cx: p.x, cy: y + NODE_H + 12, rx: NODE_W * 0.46, ry: 8, class: "node-shadow" }));
     g.appendChild(svg("rect", { x, y: y + 6, width: NODE_W, height: NODE_H, rx: 12, class: "node-base" }));
     g.appendChild(svg("rect", { x, y, width: NODE_W, height: NODE_H, rx: 12, class: "node-plate" }));
@@ -246,7 +250,176 @@
     }
     root.classList.toggle("defence-on", !!snap.defence);
     root.replaceChildren(defs(), layers.cables, layers.nodes, layers.badges, layers.tags, layers.packets);
+    last = { snap, reveal: shown };
+    tip.refresh();
   }
+
+  let last = null; // the snapshot and reveal the map was last drawn from
+
+  // ----- host details tooltip -------------------------------------------------
+  // An HTML element outside the SVG, so it survives the map being redrawn. Its
+  // content is built only from what the student has discovered: nothing hidden is
+  // ever put into the page, not even as hidden text or attributes.
+
+  const IFACE = "eth0"; // as printed by ip addr
+
+  function div(cls, text) {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    if (text !== undefined) d.textContent = text;
+    return d;
+  }
+
+  function field(label, value) {
+    const row = div("tip-field");
+    row.append(div("tip-label", label), div("tip-value", value));
+    return row;
+  }
+
+  function arpList(host, ownerKnown, ownerOfIp) {
+    const box = div("tip-arp");
+    if (!host.arp.length) {
+      box.appendChild(div("tip-empty", "(empty)"));
+      return box;
+    }
+    for (const row of host.arp) {
+      const owner = ownerKnown && row.owner ? ` (${row.owner})` : "";
+      const wrong = ownerOfIp[row.ip] !== undefined && ownerOfIp[row.ip] !== row.owner;
+      const line = div("tip-row" + (wrong ? " tip-wrong" : ""), `${row.ip} → ${row.mac}${owner}`);
+      if (row.locked) line.appendChild(Object.assign(document.createElement("span"), { className: "tip-lock", textContent: " locked" }));
+      box.appendChild(line);
+    }
+    return box;
+  }
+
+  function tipContent(name) {
+    const host = last.snap.hosts.find((h) => h.name === name);
+    const isYou = name === "attacker";
+    const known = isYou ? last.reveal.self : last.reveal.scan;
+    const out = [div("tip-title", isYou ? "YOU" : host.role)];
+    if (!known) {
+      out.push(div("tip-note", isYou ? "Your address isn't known yet." : "Not discovered yet."));
+      out.push(div("tip-hint", isYou ? "Try ip addr." : "Try arp-scan -l."));
+      return out;
+    }
+    const ownerOfIp = {};
+    for (const h of last.snap.hosts) ownerOfIp[h.ip] = h.name;
+    out.push(field("role", host.role));
+    if (isYou) out.push(field("interface", IFACE));
+    out.push(field("IP", host.ip), field("MAC", host.mac));
+    if (isYou) {
+      out.push(div("tip-head", "your ARP table"));
+      out.push(arpList(host, last.reveal.scan, ownerOfIp));
+      out.push(field("captured", `${last.snap.captured_count} packet${last.snap.captured_count === 1 ? "" : "s"}`));
+    } else {
+      out.push(div("tip-head", "ARP table [teaching view]"));
+      out.push(arpList(host, true, ownerOfIp));
+    }
+    return out;
+  }
+
+  const tip = {
+    host: null, // which host the tooltip is for
+    via: null, // "hover", "focus" or "tap"
+
+    el() { return document.getElementById("map-tip"); },
+    node(name) { return document.getElementById(`node-${name}`); },
+
+    open(name, via) {
+      if (!last || !this.node(name)) return;
+      if (this.host && this.host !== name && this.node(this.host)) this.node(this.host).removeAttribute("aria-describedby");
+      this.host = name;
+      this.via = via;
+      this.refresh();
+    },
+
+    close() {
+      const el = this.el();
+      if (this.host && this.node(this.host)) this.node(this.host).removeAttribute("aria-describedby");
+      this.host = null;
+      this.via = null;
+      if (el) { el.hidden = true; el.replaceChildren(); }
+    },
+
+    // Rebuild from the latest snapshot; called after every redraw.
+    refresh() {
+      const el = this.el();
+      if (!el || !this.host) return;
+      const node = this.node(this.host);
+      if (!node || !last) { this.close(); return; }
+      node.setAttribute("aria-describedby", "map-tip");
+      if (this.via === "focus" && document.activeElement === document.body) node.focus({ preventScroll: true });
+      el.replaceChildren(...tipContent(this.host));
+      el.hidden = false;
+      this.place(node, el);
+    },
+
+    // Beside the host, inside the map area, clear of the briefing drawer.
+    place(node, el) {
+      const wrap = el.parentElement.getBoundingClientRect();
+      const n = node.getBoundingClientRect();
+      const drawer = document.getElementById("briefing-drawer");
+      let minX = 4;
+      if (drawer && !drawer.classList.contains("closed") && getComputedStyle(drawer).position === "absolute") {
+        minX = drawer.getBoundingClientRect().right - wrap.left + 8;
+      }
+      const maxX = wrap.width - el.offsetWidth - 4;
+      const right = n.right - wrap.left + 10;
+      const left = n.left - wrap.left - el.offsetWidth - 10;
+      let x = right <= maxX ? right : left >= minX ? left : Math.min(maxX, Math.max(minX, n.left - wrap.left));
+      x = Math.max(minX, Math.min(x, maxX));
+      let y = n.top - wrap.top;
+      y = Math.max(4, Math.min(y, wrap.height - el.offsetHeight - 4));
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+    },
+  };
+
+  function hostOf(target) {
+    const g = target && target.closest ? target.closest("#map .node") : null;
+    return g ? g.getAttribute("data-host") : null;
+  }
+
+  function wireTooltip() {
+    const wrap = document.querySelector(".map-wrap");
+    if (!wrap) return;
+    let lastPointer = "mouse";
+    wrap.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; });
+    wrap.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return;
+      const name = hostOf(e.target);
+      if (name && tip.via !== "tap" && tip.via !== "focus") tip.open(name, "hover");
+    });
+    wrap.addEventListener("pointerout", (e) => {
+      if (tip.via !== "hover") return;
+      const from = hostOf(e.target);
+      const to = hostOf(e.relatedTarget);
+      if (from && from !== to) tip.close();
+    });
+    wrap.addEventListener("focusin", (e) => {
+      const name = hostOf(e.target);
+      if (name && lastPointer !== "touch") tip.open(name, "focus");
+    });
+    wrap.addEventListener("focusout", (e) => {
+      if (tip.via === "focus" && hostOf(e.target) && !hostOf(e.relatedTarget)) {
+        // A redraw removes the focused node; keep the tooltip and let refresh() refocus.
+        if (e.target.isConnected) tip.close();
+      }
+    });
+    wrap.addEventListener("click", (e) => {
+      const name = hostOf(e.target);
+      if (lastPointer !== "touch") return;
+      if (!name || (tip.host === name && tip.via === "tap")) tip.close();
+      else tip.open(name, "tap");
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (tip.via === "tap" && !wrap.contains(e.target)) tip.close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && tip.host) tip.close();
+    });
+  }
+  wireTooltip();
 
   // ----- packet animation ---------------------------------------------------
 
