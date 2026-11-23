@@ -278,6 +278,26 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ----- theme ----------------------------------------------------------------
+// The <head> script has already set data-theme; this keeps the button in step and saves changes.
+
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+}
+
+function showTheme() {
+  const theme = currentTheme();
+  $("theme-label").textContent = theme === "light" ? "Light" : "Dark";
+  $("theme-btn").setAttribute("aria-pressed", String(theme === "light"));
+}
+
+function toggleTheme() {
+  const next = currentTheme() === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("theme", next); } catch (e) { /* storage blocked: theme lasts this page only */ }
+  showTheme();
+}
+
 // ----- wiring ---------------------------------------------------------------
 
 // Lines typed while an earlier one is still running wait their turn, in order.
@@ -305,6 +325,9 @@ $("term-input").addEventListener("keydown", (event) => {
 $("term").addEventListener("click", () => {
   if (!window.getSelection().toString()) $("term-input").focus();
 });
+
+$("theme-btn").addEventListener("click", toggleTheme);
+showTheme();
 
 $("reset-btn").addEventListener("click", () => { queue = queue.then(reset); });
 $("replay-btn").addEventListener("click", () => { queue = queue.then(replay); });

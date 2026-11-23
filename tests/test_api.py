@@ -119,7 +119,12 @@ def test_index_page_is_served(client):
 
 @pytest.mark.parametrize(
     "path, kind",
-    [("/static/app.js", "javascript"), ("/static/map.js", "javascript"), ("/static/app.css", "css")],
+    [
+        ("/static/app.js", "javascript"),
+        ("/static/map.js", "javascript"),
+        ("/static/app.css", "css"),
+        ("/static/theme.css", "css"),
+    ],
 )
 def test_static_assets_are_served(client, path, kind):
     r = client.get(path)
