@@ -1,0 +1,218 @@
+"""Tests for the browser view layer: snapshot, changes, animation inference, feedback."""
+
+import json
+
+import pytest
+
+from playground.engine.scenarios import (
+    ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, VICTIM_MAC,
+)
+from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL, LOGIN_PAYLOAD
+from playground.server.view import INTERCEPT_LABEL, NOTHING_CHANGED, run_line, snapshot
+
+SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
+
+
+def play(*lines, defence=False):
+    """Run lines on a fresh session; return the final session and the last response."""
+    s = LEVEL.new_session(defence=defence)
+    resp = None
+    for line in lines:
+        s, resp = run_line(LEVEL, s, line, defence=defence)
+    return s, resp
+
+
+def links(snap):
+    return {(l["a"], l["b"]): l for l in snap["links"]}
+
+
+def victim_row(snap, ip=GATEWAY_IP):
+    victim = next(h for h in snap["hosts"] if h["name"] == "victim")
+    return next(r for r in victim["arp"] if r["ip"] == ip)
+
+
+# ----- animation src/dst inference: one test per case ----------------------
+
+def test_infer_arpspoof_accepted():
+    _, r = play(SPOOF)
+    assert r["animations"] == [{
+        "from": "attacker", "to": "victim", "kind": "arp", "outcome": "accepted",
+        "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}",
+    }]
+    assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
+        ("sent", "attacker", "victim"), ("accepted", "attacker", "victim"),
+    ]
+
+
+def test_infer_arpspoof_rejected():
+    _, r = play(SPOOF, defence=True)
+    assert r["animations"] == [{
+        "from": "attacker", "to": "victim", "kind": "arp", "outcome": "rejected",
+        "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}",
+    }]
+    assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
+        ("sent", "attacker", "victim"), ("rejected", "attacker", "victim"),
+    ]
+    assert r["events"][1]["trace"][-1] == {"check": "decision", "result": "REJECT"}
+
+
+def test_infer_wait_normal():
+    _, r = play("wait")
+    assert r["animations"] == [{
+        "from": "victim", "to": "gateway", "kind": "traffic", "outcome": "delivered",
+        "label": LOGIN_PAYLOAD,
+    }]
+    assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
+        ("delivered", "victim", "gateway"),
+    ]
+
+
+def test_infer_wait_intercepted():
+    _, r = play(SPOOF, "wait")
+    assert r["animations"] == [{
+        "from": "victim", "to": "attacker", "kind": "traffic", "outcome": "intercepted",
+        "label": INTERCEPT_LABEL,
+    }]
+    assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
+        ("intercepted", "victim", "attacker"),
+    ]
+
+
+def test_infer_spoof_against_gateway_goes_to_gateway():
+    _, r = play(f"arpspoof -t {GATEWAY_IP} --mac {ATTACKER_MAC} {VICTIM_IP}")
+    assert (r["animations"][0]["from"], r["animations"][0]["to"]) == ("attacker", "gateway")
+
+
+# ----- snapshot ------------------------------------------------------------
+
+def test_start_snapshot():
+    snap = snapshot(LEVEL.new_session(), LEVEL)
+    json.dumps(snap)  # must be plain JSON
+    assert {h["name"] for h in snap["hosts"]} == {"victim", "gateway", "attacker"}
+    assert victim_row(snap) == {
+        "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "locked": False, "changed": False,
+    }
+    assert {k: l["state"] for k, l in links(snap).items()} == {
+        ("victim", "gateway"): "normal", ("victim", "attacker"): "idle",
+        ("attacker", "gateway"): "idle",
+    }
+    assert snap["goal"] == {
+        "text": LEVEL.goal_text, "met": False,
+        "steps": [{"text": s.text, "met": False} for s in LEVEL.goal_steps],
+    }
+    assert snap["teaching_view"] is True and snap["captured_count"] == 0
+
+
+def test_spoof_marks_changed_row_and_poisoned_link():
+    _, r = play(SPOOF)
+    snap = r["snapshot"]
+    assert victim_row(snap) == {
+        "ip": GATEWAY_IP, "mac": ATTACKER_MAC, "owner": "attacker", "locked": False, "changed": True,
+    }
+    assert r["changes"] == [
+        {"host": "victim", "ip": GATEWAY_IP, "from": GATEWAY_MAC, "to": ATTACKER_MAC},
+    ]
+    assert links(snap)[("victim", "gateway")]["state"] == "bypassed"
+    assert links(snap)[("victim", "attacker")]["state"] == "poisoned"
+    assert [s["met"] for s in snap["goal"]["steps"]] == [True, False]
+
+
+def test_changed_flag_only_lasts_one_command():
+    _, r = play(SPOOF, "ip addr")
+    assert victim_row(r["snapshot"])["changed"] is False
+
+
+def test_intercept_snapshot():
+    _, r = play(SPOOF, "wait")
+    snap = r["snapshot"]
+    link = links(snap)[("victim", "attacker")]
+    assert link == {"a": "victim", "b": "attacker", "state": "intercepted", "label": INTERCEPT_LABEL}
+    assert snap["captured_count"] == 1 and snap["goal"]["met"] is True
+    assert r["feedback"]["level"] == "success" and "Goal complete" in r["feedback"]["message"]
+
+
+def test_defence_shows_locked_row():
+    snap = snapshot(LEVEL.new_session(defence=True), LEVEL, defence=True)
+    assert victim_row(snap)["locked"] is True and snap["defence"] is True
+
+
+# ----- feedback ------------------------------------------------------------
+
+@pytest.mark.parametrize("line", ["ip addr", "arp-scan -l", "tcpdump", "show-arp victim", "help"])
+def test_read_only_commands_say_nothing_changed(line):
+    _, r = play(line)
+    assert r["status"] == "ok" and r["changes"] == [] and r["animations"] == []
+    assert r["feedback"]["changed"] is False
+    assert NOTHING_CHANGED in r["feedback"]["hint"]
+
+
+@pytest.mark.parametrize(
+    "line, status, hint_part",
+    [
+        ("nmap 10.0.0.1", "unknown", "help"),
+        ("ip", "usage", "Nothing changed"),
+        (f"arpspoof -t {VICTIM_IP} --mac zz:zz {GATEWAY_IP}", "error", "six pairs"),
+        (f"arpspoof -t 10.0.0.77 --mac {ATTACKER_MAC} {GATEWAY_IP}", "error", "arp-scan -l"),
+        ("show-arp bob", "error", "victim, gateway, attacker"),
+        ('ip "addr', "parse", "Nothing changed"),
+    ],
+)
+def test_error_feedback(line, status, hint_part):
+    _, r = play(line)
+    assert r["status"] == status
+    assert r["feedback"]["level"] == "error"
+    assert hint_part in r["feedback"]["hint"]
+    assert r["changes"] == [] and r["animations"] == [] and r["events"] == []
+
+
+def test_empty_line():
+    _, r = play("   ")
+    assert r["status"] == "empty" and r["output"] == []
+
+
+def test_exit_is_explained_and_marker_hidden():
+    _, r = play("exit")
+    assert r["output"] == [] and "Reset" in r["feedback"]["message"]
+
+
+@pytest.mark.parametrize(
+    "line, hint_part",
+    [
+        (f"arpspoof -t {VICTIM_IP} --mac {VICTIM_MAC} {GATEWAY_IP}", "not yours"),
+        (f"arpspoof -t {VICTIM_IP} --mac aa:aa:aa:aa:aa:99 {GATEWAY_IP}", "dropped"),
+        (f"arpspoof -t {GATEWAY_IP} --mac {ATTACKER_MAC} {VICTIM_IP}", "poison the victim"),
+    ],
+)
+def test_spoof_mistakes_get_hints(line, hint_part):
+    _, r = play(line)
+    assert r["feedback"]["level"] == "warn"
+    assert hint_part in r["feedback"]["hint"]
+
+
+def test_spoof_with_real_mac_changes_nothing():
+    _, r = play(f"arpspoof -t {VICTIM_IP} --mac {GATEWAY_MAC} {GATEWAY_IP}")
+    assert r["changes"] == [] and NOTHING_CHANGED in r["feedback"]["hint"]
+
+
+def test_rejected_spoof_feedback():
+    _, r = play(SPOOF, defence=True)
+    assert r["feedback"]["level"] == "warn" and "locked" in r["feedback"]["message"]
+    assert r["changes"] == []
+
+
+def test_wait_before_poisoning_explains_why():
+    _, r = play("wait")
+    assert "real MAC" in r["feedback"]["hint"]
+
+
+def test_wait_to_unowned_mac_is_dropped_with_no_animation():
+    _, r = play(f"arpspoof -t {VICTIM_IP} --mac aa:aa:aa:aa:aa:99 {GATEWAY_IP}", "wait")
+    assert r["events"][0]["kind"] == "dropped" and r["animations"] == []
+    assert r["feedback"]["level"] == "warn"
+
+
+def test_every_response_is_json():
+    s = LEVEL.new_session()
+    for line in [*LEVEL.solution, "nmap", "", "exit", "explain"]:
+        s, r = run_line(LEVEL, s, line)
+        json.dumps(r)
