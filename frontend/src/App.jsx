@@ -9,8 +9,12 @@
 //
 // The defended replay and the worked example share one walkthrough player: the
 // server sends a start snapshot and one frame per command, and the player steps
-// through them (Back, Next, Auto-play, Exit). While it runs the terminal is
-// read-only and the map shows every address; the live game is not touched.
+// through them (Back, Next, Play, Exit). While it runs the terminal is read-only and
+// the live game is not touched. The replay shows every address and plays at the
+// normal pace. The worked example starts hidden like a new game and goes slowly: each
+// step shows its banner, types the command, prints the output a line at a time, moves
+// the packets at half speed and then holds, with a speed control (Slow, Normal,
+// Step-by-step). With reduced motion it does not type or pulse and waits for Next.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getReplay, getState, postHint, resetGame, sendCommand } from "./api.js";
 import { outputClass, stamp } from "./format.js";
@@ -27,14 +31,32 @@ import HostTip from "./map/HostTip.jsx";
 
 const FRAME_PAUSE_MS = 600;
 const REVEAL_MS = 800; // worked example: time between hosts appearing after arp-scan
-const CAPTION_PAUSE_MS = 2600; // auto-play in the worked example: time to read the caption
-
-/** How each walkthrough looks: log tag and class, terminal prompt, auto-play pause. */
+/** How each walkthrough looks: log tag and class, terminal prompt. */
 const WALK = {
-  defended: { tag: "REPLAY", cls: "replay", prompt: "[replay] attacker#", pause: FRAME_PAUSE_MS },
-  example: { tag: "EXAMPLE", cls: "example", prompt: "[example] attacker#", pause: CAPTION_PAUSE_MS },
+  defended: { tag: "REPLAY", cls: "replay", prompt: "[replay] attacker#" },
+  example: { tag: "EXAMPLE", cls: "example", prompt: "[example] attacker#" },
 };
+
+// Worked-example pacing, in ms: hold the banner before typing, per typed character,
+// pause after typing, per output line, packet speed (0.5 is half speed), and how long
+// the result stays before the next step plays. Step-by-step uses the slow pace inside
+// a step but never moves on by itself.
+const PACE = {
+  slow: { hold: 1500, type: 40, pause: 1000, line: 250, speed: 0.5, after: 2500 },
+  normal: { hold: 500, type: 12, pause: 300, line: 80, speed: 1, after: 1200 },
+};
+PACE.step = PACE.slow;
+// Reduced motion: no typing, the output at once, packets as still marks.
+const STILL_PACE = { hold: 0, type: 0, pause: 0, line: 0, speed: 1, after: 2500 };
+const reducedMotion = () => !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits ``ms``, in short slices, giving up early once ``alive()`` turns false. */
+const sleep = async (ms, alive) => {
+  const end = Date.now() + ms;
+  while (alive() && Date.now() < end) await wait(Math.min(100, end - Date.now()));
+  return alive();
+};
 
 export default function App() {
   const { theme, toggle: toggleTheme } = useTheme();
@@ -68,6 +90,8 @@ export default function App() {
   const walkIndex = useRef(-1); // last frame drawn; -1 is the start snapshot
   const walkSeen = useRef(-1); // furthest frame reached
   const walkPlaying = useRef(false);
+  const walkSpeed = useRef("slow"); // worked example: "slow", "normal" or "step"
+  const walkGen = useRef(0); // bumped on exit or reset, so a step in progress stops
   const inputRef = useRef(null);
   const map = useRef(null); // imperative handle: map.current.animate(animations)
 
@@ -83,8 +107,14 @@ export default function App() {
   // `walk` marks terminal lines and log entries that belong to a walkthrough frame, so
   // Back can take them away again (and leaving the worked example removes them all).
   const termWrite = (text, cls = "", walk = undefined) => setTermLines((ls) => [...ls, { id: id(), text, cls, walk }]);
-  const termEcho = (text, prompt = PROMPT, cls = "term-echo", walk = undefined) =>
-    setTermLines((ls) => [...ls, { id: id(), echo: true, prompt, text, cls, walk }]);
+  const termEcho = (text, prompt = PROMPT, cls = "term-echo", walk = undefined, typing = false) => {
+    const lineId = id();
+    setTermLines((ls) => [...ls, { id: lineId, echo: true, prompt, text, cls, walk, typing }]);
+    return lineId;
+  };
+  /** Change a line's text (the worked example types its commands out). */
+  const termSet = (lineId, text, typing) =>
+    setTermLines((ls) => ls.map((l) => (l.id === lineId ? { ...l, text, typing } : l)));
   const scrollTerminal = () => setScrollTick((t) => t + 1);
   const addLog = (entry) => setLog((ls) => [...ls, { id: id(), time: stamp(levelStart.current), ...entry }]);
 
@@ -108,8 +138,8 @@ export default function App() {
   const logNote = (text, level, note, extra = {}) =>
     addLog({ level, text, details: note ? { note } : undefined, ...extra });
 
-  const animate = async (animations) => {
-    if (map.current) await map.current.animate(animations);
+  const animate = async (animations, opts) => {
+    if (map.current) await map.current.animate(animations, opts);
   };
 
   // The goal bar and the map, from the live game.
@@ -193,16 +223,31 @@ export default function App() {
     setWalk(null);
   };
 
-  /** The coach card for the worked example at frame `i` (-1 before the first). */
+  /**
+   * The coach card for worked-example frame `i`: what the parts of the typed command
+   * mean, and once it has run, the ARP change (before and after) and what you now
+   * know. null when the step has none of these (the banner carries the caption).
+   */
   const captionCard = (i, done = false) => {
     const data = walkData.current;
-    if (i < 0) {
-      return { kind: "caption", step: 0, total: data.frames.length,
-               text: "Press Next to run the first command, or Auto-play to run them all." };
-    }
+    if (i < 0) return null;
     const frame = data.frames[i];
-    return { kind: "caption", step: i + 1, total: data.frames.length, text: frame.caption,
-             detail: done && frame.result ? frame.result : undefined };
+    const notes = frame.notes || [];
+    const change = done && frame.changes && frame.changes.length ? frame.changes[0] : undefined;
+    const detail = done && frame.result ? frame.result : undefined;
+    if (!notes.length && !change && !detail) return null;
+    return { kind: "caption", step: i + 1, total: data.frames.length, text: "", notes, change, detail };
+  };
+
+  /** The banner's title and text at frame `i` of the worked example. */
+  const walkInfo = (i) => {
+    const data = walkData.current;
+    if (i < 0) {
+      return { title: "Worked example",
+               text: "The full solution, on a separate copy of the network. Your own game is unchanged. "
+                 + "Press Play to watch it, or Next to go one step at a time." };
+    }
+    return { title: data.frames[i].title, text: data.frames[i].caption };
   };
 
   // The worked example starts hidden, like a new game, and its own frames reveal the
@@ -240,6 +285,8 @@ export default function App() {
     walkMode.current = mode;
     walkIndex.current = -1;
     walkSeen.current = -1;
+    walkGen.current += 1;
+    walkSpeed.current = reducedMotion() ? "step" : "slow";
     replaying.current = true;
     let intro, header, note;
     if (mode === "defended") {
@@ -248,13 +295,13 @@ export default function App() {
       header = "--- replay with a static ARP entry (your game is unchanged) ---";
       note = `Replay started: ${whose} against the defended network.`;
     } else {
-      intro = "The full solution, on a separate copy of the network. Your own game is unchanged.";
+      intro = walkInfo(-1).text;
       header = "--- worked example (your game is unchanged) ---";
       note = "Worked example started.";
     }
-    setWalk({ mode, intro, text: intro, index: -1, total: data.frames.length, playing: false, done: false });
-    // The replay explains itself in its banner and the log; the example uses the coach.
-    setCoach(mode === "example" ? captionCard(-1) : null);
+    setWalk({ mode, intro, text: intro, title: mode === "example" ? walkInfo(-1).title : "", index: -1,
+              total: data.frames.length, playing: false, done: false, speed: walkSpeed.current });
+    setCoach(null);
     termWrite(header, "term-replay", -1);
     scrollTerminal();
     logNote(note, "info", undefined, { cls: w.cls, walk: -1 });
@@ -275,16 +322,49 @@ export default function App() {
     const w = WALK[mode];
     const frame = data.frames[i];
     const last = i === data.frames.length - 1;
+    const gen = walkGen.current;
+    const alive = () => walkGen.current === gen && walkData.current === data; // not left or reset
     walkIndex.current = i;
     walkSeen.current = Math.max(walkSeen.current, i);
-    if (mode === "example") setCoach(captionCard(i));
-    setWalk((s) => s && { ...s, index: i, busy: true }); // Back and Next wait for the packets
-    termEcho(frame.line, w.prompt, "term-replay", i);
-    for (const out of frame.output) termWrite(out, outputClass(out), i);
-    scrollTerminal();
-    logEntry(frame.line, frame, w, i);
-    await animate(frame.animations);
-    if (walkData.current !== data) return; // reset or exit while the packets moved
+    setWalk((s) => s && { ...s, index: i, busy: true }); // Back and Next wait for the step
+    if (mode === "example") {
+      // The banner and the spotlight first, then the command typed out, then the
+      // output a line at a time, then the packets at the chosen speed.
+      const pace = reducedMotion() ? STILL_PACE : PACE[walkSpeed.current];
+      const info = walkInfo(i);
+      setWalk((s) => s && { ...s, title: info.title, text: info.text });
+      setCoach(null);
+      setMapView((v) => ({ ...v, spot: frame.spot && frame.spot.length ? frame.spot : null }));
+      if (!(await sleep(pace.hold, alive))) return;
+      if (pace.type) {
+        const lineId = termEcho("", w.prompt, "term-replay", i, true);
+        scrollTerminal();
+        for (let k = 1; k <= frame.line.length; k++) {
+          termSet(lineId, frame.line.slice(0, k), k < frame.line.length);
+          await wait(pace.type);
+          if (!alive()) return;
+        }
+      } else {
+        termEcho(frame.line, w.prompt, "term-replay", i);
+      }
+      scrollTerminal();
+      setCoach(captionCard(i)); // what the parts of the command mean, if the step says
+      if (!(await sleep(pace.pause, alive))) return;
+      for (const out of frame.output) {
+        termWrite(out, outputClass(out), i);
+        scrollTerminal();
+        if (pace.line && !(await sleep(pace.line, alive))) return;
+      }
+      logEntry(frame.line, frame, w, i);
+      await animate(frame.animations, { speed: pace.speed, label: frame.packet_label || undefined });
+    } else {
+      termEcho(frame.line, w.prompt, "term-replay", i);
+      for (const out of frame.output) termWrite(out, outputClass(out), i);
+      scrollTerminal();
+      logEntry(frame.line, frame, w, i);
+      await animate(frame.animations);
+    }
+    if (!alive()) return; // reset or exit while the packets moved
     const before = walkReveal(i - 1);
     const after = walkReveal(i);
     if (after && after.scan && !before.scan) {
@@ -297,7 +377,7 @@ export default function App() {
         if (walkData.current !== data) return;
       }
     }
-    const spot = after && after.self && !before.self ? ["attacker"] : null;
+    const spot = mode === "example" && frame.spot && frame.spot.length ? frame.spot : null;
     setMapView({ snap: frame.snapshot, reveal: after, spot });
     if (mode === "example") setCoach(captionCard(i, true));
     setWalk((s) => s && { ...s, busy: false });
@@ -322,9 +402,16 @@ export default function App() {
     walkIndex.current = i;
     setTermLines((ls) => ls.filter((l) => l.walk === undefined || l.walk <= i));
     setLog((ls) => ls.filter((e) => e.walk === undefined || e.walk <= i));
-    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, reveal: walkReveal(i), spot: null });
-    setWalk((s) => s && { ...s, index: i, done: false, text: s.intro });
-    if (walkMode.current === "example") setCoach(captionCard(i, true));
+    const example = walkMode.current === "example";
+    const spot = example && i >= 0 && data.frames[i].spot.length ? data.frames[i].spot : null;
+    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, reveal: walkReveal(i), spot });
+    if (example) {
+      const info = walkInfo(i);
+      setWalk((s) => s && { ...s, index: i, done: false, title: info.title, text: info.text });
+      setCoach(captionCard(i, true));
+    } else {
+      setWalk((s) => s && { ...s, index: i, done: false, text: s.intro });
+    }
     scrollTerminal();
   };
 
@@ -332,12 +419,18 @@ export default function App() {
   const autoPlay = async () => {
     const data = walkData.current;
     if (!data) return;
+    const example = walkMode.current === "example";
+    if (example && walkSpeed.current === "step") return; // step-by-step: Next only
+    const gen = walkGen.current;
+    const playing = () => walkPlaying.current && walkGen.current === gen && walkData.current === data
+      && !(example && walkSpeed.current === "step");
     walkPlaying.current = true;
     setWalk((s) => s && { ...s, playing: true });
-    const pause = WALK[walkMode.current].pause;
-    while (walkPlaying.current && walkData.current === data && walkIndex.current < data.frames.length - 1) {
+    while (playing() && walkIndex.current < data.frames.length - 1) {
       await stepForward();
-      if (walkIndex.current < data.frames.length - 1) await wait(pause);
+      if (walkIndex.current >= data.frames.length - 1) break;
+      const pause = !example ? FRAME_PAUSE_MS : reducedMotion() ? STILL_PACE.after : PACE[walkSpeed.current].after;
+      await sleep(pause, playing);
     }
     walkPlaying.current = false;
     setWalk((s) => s && { ...s, playing: false });
@@ -426,12 +519,19 @@ export default function App() {
   const onSubmit = (line) => enqueue(() => runCommand(line));
   // Pause stops auto-play at once; the other buttons stop it, then wait their turn.
   const stopPlaying = () => { walkPlaying.current = false; };
+  // Leaving or resetting stops a step in progress at once (it checks walkGen).
+  const stopWalk = () => { stopPlaying(); walkGen.current += 1; };
   const walkControls = {
     onBack: () => { stopPlaying(); enqueue(stepBack); },
     onNext: () => { stopPlaying(); enqueue(stepForward); },
     onAuto: () => (walkPlaying.current ? stopPlaying() : enqueue(autoPlay)),
-    onExit: () => { stopPlaying(); enqueue(exitWalk); },
-    onTry: () => { stopPlaying(); enqueue(exitWalk); enqueue(reset); },
+    onExit: () => { stopWalk(); enqueue(exitWalk); },
+    onTry: () => { stopWalk(); enqueue(exitWalk); enqueue(reset); },
+    onSpeed: (speed) => {
+      walkSpeed.current = speed;
+      if (speed === "step") stopPlaying();
+      setWalk((s) => s && { ...s, speed });
+    },
   };
   const askExample = () => { if (!replaying.current) setConfirmExample(true); };
   const askDefence = () => { if (!replaying.current) setConfirmDefence(true); };
@@ -493,7 +593,7 @@ export default function App() {
           inputRef={inputRef}
           onSubmit={onSubmit}
           onHistory={onHistory}
-          onReset={() => { stopPlaying(); enqueue(reset); }}
+          onReset={() => { stopWalk(); enqueue(reset); }}
           readOnly={walk ? walk.mode : null}
           coach={coach}
           onDismissCoach={() => setCoach(null)}

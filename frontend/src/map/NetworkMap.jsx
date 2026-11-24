@@ -119,7 +119,7 @@ function HostNode({ host, p, reveal, described, lit }) {
 }
 
 // ARP card (teaching view). Before arp-scan it says "scan to discover" and holds no rows.
-function ArpCard({ host, p, reveal, ownerOfIp }) {
+function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
   const hidden = !knows(reveal, host.name);
   const rows = hidden || !host.arp.length ? [null] : host.arp;
   const h = BADGE_HEAD + rows.length * ROW_H + 8;
@@ -132,7 +132,8 @@ function ArpCard({ host, p, reveal, ownerOfIp }) {
   const changed = !hidden && host.arp.some((r) => r.changed);
   const chipW = 7 * CH + 16;
   return (
-    <g id={`badge-${host.name}`} className={"badge" + (changed ? " badge-changed" : "")}>
+    <g id={`badge-${host.name}`} className={"badge" + (changed ? " badge-changed" : "") + (lit ? " lit" : "")}>
+      {lit && <rect x={x - 8} y={y - 8} width={BADGE_W + 16} height={h + 16} rx={14} className="spot-ring" />}
       <rect x={x} y={y} width={BADGE_W} height={h} rx={10} className="badge-box" />
       <text x={x + 12} y={y + 24} className="badge-title">
         {host.name === "attacker" ? "your ARP table" : `${host.name}'s ARP table`}
@@ -172,13 +173,14 @@ function ArpCard({ host, p, reveal, ownerOfIp }) {
 }
 
 // How many packets you have captured, beside your own host.
-function CapturedCounter({ p, count }) {
+function CapturedCounter({ p, count, lit }) {
   const text = `captured: ${count}`;
   const x = p.x + NODE_W / 2 + 20;
   const y = p.y - 18;
   const w = 42 + text.length * CH + 12;
   return (
-    <g id="captured-counter" className={"counter" + (count > 0 ? " counter-hit" : "")}>
+    <g id="captured-counter" className={"counter" + (count > 0 ? " counter-hit" : "") + (lit ? " lit" : "")}>
+      {lit && <rect x={x - 8} y={y - 8} width={w + 16} height={52} rx={14} className="spot-ring" />}
       <rect x={x} y={y} width={w} height={36} rx={10} className="badge-box" />
       <Use id="icon-eye" x={x + 12} y={y + 7} size={22} className="eye-icon" />
       <text x={x + 42} y={y + 25} className="badge-extra">{text}</text>
@@ -188,8 +190,8 @@ function CapturedCounter({ p, count }) {
 
 /**
  * @param {{snap: import("../types").Snapshot|null, reveal: import("../types").Reveal, tipHost: ?string}} props
- * ``reveal`` null shows every address (replays). ``spot`` lists hosts to outline (the
- * worked example points at what changed).
+ * ``reveal`` null shows every address (replays). ``spot`` lists what to outline in the
+ * worked example: host names, "arp:victim" or "counter"; the rest of the map is dimmed.
  */
 const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot }, ref) {
   const packets = useRef(null);
@@ -199,7 +201,7 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
 
   useImperativeHandle(ref, () => ({
     // Packets travel on the map as it is drawn now (the old state).
-    animate: (animations) => animatePackets(packets.current, geoRef.current, animations),
+    animate: (animations, opts) => animatePackets(packets.current, geoRef.current, animations, opts),
   }), []);
 
   const ownerOfIp = {};
@@ -211,7 +213,7 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       role="group"
       aria-label="Network map. Hover, focus or tap a host for details."
-      className={snap && snap.defence ? "defence-on" : undefined}
+      className={[snap && snap.defence ? "defence-on" : "", spot && spot.length ? "spotlit" : ""].join(" ").trim() || undefined}
     >
       <Icons />
       {snap && <Cables snap={snap} geo={geo} />}
@@ -225,9 +227,11 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
           are in the host details tooltip. */}
       <g id="layer-badges">
         {snap && snap.hosts.filter((h) => h.name === "victim").map((h) => (
-          <ArpCard key={h.name} host={h} p={geo.pos[h.name]} reveal={reveal} ownerOfIp={ownerOfIp} />
+          <ArpCard key={h.name} host={h} p={geo.pos[h.name]} reveal={reveal} ownerOfIp={ownerOfIp}
+            lit={!!spot && spot.includes(`arp:${h.name}`)} />
         ))}
-        {snap && geo.pos.attacker && <CapturedCounter p={geo.pos.attacker} count={snap.captured_count} />}
+        {snap && geo.pos.attacker && <CapturedCounter p={geo.pos.attacker} count={snap.captured_count}
+          lit={!!spot && spot.includes("counter")} />}
       </g>
       {snap && <Tags snap={snap} geo={geo} />}
       <g id="layer-packets" ref={packets} />

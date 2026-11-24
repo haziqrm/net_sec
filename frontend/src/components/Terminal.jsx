@@ -8,7 +8,7 @@ export const PROMPT = "attacker#";
 
 /**
  * @param {{
- *   lines: {id: number, echo?: boolean, prompt?: string, text: string, cls: string}[],
+ *   lines: {id: number, echo?: boolean, prompt?: string, text: string, cls: string, typing?: boolean}[],
  *   scrollTick: number,
  *   inputRef: import("react").RefObject<HTMLInputElement>,
  *   onSubmit: (line: string) => void,
@@ -92,7 +92,9 @@ export default function Terminal({
         <div id="term-out" ref={outRef}>
           {lines.map((l) =>
             l.echo ? (
-              <div key={l.id} className={l.cls}>
+              // A line still being typed (worked example) is kept from screen readers
+              // until it is complete, so it is read once, not a letter at a time.
+              <div key={l.id} className={l.cls + (l.typing ? " typing" : "")} aria-hidden={l.typing || undefined}>
                 <span className="prompt">{l.prompt}</span>
                 {l.text}
               </div>

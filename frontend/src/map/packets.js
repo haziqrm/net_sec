@@ -107,12 +107,20 @@ function markSpot(geo, name) {
 }
 
 /**
+ * @typedef {{speed?: number, label?: string}} AnimateOptions
+ * ``speed`` scales every duration (0.5 is half speed); ``label`` replaces the
+ * packet's own label (the worked example says what the packet means).
+ */
+
+/**
  * Move one packet along the cables, then show its outcome.
  * @param {SVGGElement} layer
  * @param {import("./geometry.js").Geometry} geo
  * @param {import("../types").Animation} anim
+ * @param {AnimateOptions} [opts]
  */
-async function animatePacket(layer, geo, anim) {
+async function animatePacket(layer, geo, anim, opts = {}) {
+  const slow = 1 / (opts.speed || 1);
   if (!layer || !geo || !geo.port[anim.from] || !geo.port[anim.to]) return;
   const path = [landing(geo, anim.from), geo.junction, landing(geo, anim.to)];
 
@@ -140,7 +148,7 @@ async function animatePacket(layer, geo, anim) {
   // The label rides above the bus on a small plate, kept in the gap between the
   // victim's and the gateway's plates so it never covers a host's name.
   const labelBg = svg("rect", { class: "packet-label-bg", rx: 6, height: 30 });
-  const label = svg("text", { class: "packet-label", "text-anchor": "middle" }, shortMacs(anim.label));
+  const label = svg("text", { class: "packet-label", "text-anchor": "middle" }, opts.label || shortMacs(anim.label));
   g.append(halo, dot, labelBg, label);
   layer.appendChild(g);
   const width = label.getComputedTextLength() + 16;
@@ -161,9 +169,9 @@ async function animatePacket(layer, geo, anim) {
   place(start);
 
   if (still) {
-    await wait(STILL_MS);
+    await wait(STILL_MS * slow);
   } else {
-    await tween(TRAVEL_MS, (t) => {
+    await tween(TRAVEL_MS * slow, (t) => {
       const k = ease(t);
       place(along(path, k));
       // Each ghost trails a little further behind; they all catch up on arrival.
@@ -173,7 +181,7 @@ async function animatePacket(layer, geo, anim) {
   }
   g.remove();
 
-  if (!still) arrivalRing(layer, path[path.length - 1], anim.kind);
+  if (!still) arrivalRing(layer, path[path.length - 1], anim.kind, slow);
 
   const mark = OUTCOME_MARK[anim.outcome];
   if (mark) {
@@ -184,22 +192,25 @@ async function animatePacket(layer, geo, anim) {
       m.appendChild(svg("tspan", { x: s.x, dy: i ? 26 : 0 }, part));
     });
     layer.appendChild(m);
-    await wait(MARK_MS);
+    await wait(MARK_MS * slow);
     m.remove();
   }
 }
 
 /** A ring that spreads out and fades where a packet lands. Not awaited. */
-function arrivalRing(layer, p, kind) {
+function arrivalRing(layer, p, kind, slow = 1) {
   const ring = svg("circle", { r: 11, cx: p.x, cy: p.y, class: `packet-ring packet-ring-${kind}` });
   layer.appendChild(ring);
-  tween(RING_MS, (t) => {
+  tween(RING_MS * slow, (t) => {
     ring.setAttribute("r", String(11 + RING_GROWTH * t));
     ring.setAttribute("stroke-opacity", (1 - t).toFixed(2));
   }).then(() => ring.remove());
 }
 
-/** Play animations one after another; resolves when the last one has finished. */
-export async function animatePackets(layer, geo, animations) {
-  for (const anim of animations || []) await animatePacket(layer, geo, anim);
+/**
+ * Play animations one after another; resolves when the last one has finished.
+ * @param {AnimateOptions} [opts]
+ */
+export async function animatePackets(layer, geo, animations, opts = {}) {
+  for (const anim of animations || []) await animatePacket(layer, geo, anim, opts);
 }

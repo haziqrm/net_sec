@@ -491,6 +491,35 @@ def run_hints(page, out):
 
 # ----- worked example: confirm, stepper, captions, exit clean-up --------------------
 
+# Presses Next and samples the step every 25 ms: the banner, the step's echo line (text
+# and whether it is still being typed) and how many output lines follow it.
+PACE_PROBE = """(async () => {
+  document.getElementById('walk-next').click();
+  const t0 = performance.now(), out = [];
+  const before = document.querySelectorAll('#term-out > div').length;
+  while (performance.now() - t0 < %d) {
+    const lines = [...document.querySelectorAll('#term-out > div')].slice(before);
+    const i = lines.findIndex(l => l.querySelector('.prompt'));
+    const echo = i < 0 ? null : lines[i];
+    out.push({t: Math.round(performance.now() - t0),
+      pos: document.getElementById('walk-pos')?.textContent, title: document.getElementById('walk-title')?.textContent,
+      echo: echo ? echo.textContent.replace(echo.querySelector('.prompt').textContent, '').trim() : null,
+      typing: !!(echo && echo.classList.contains('typing')), out: i < 0 ? 0 : lines.length - i - 1});
+    await new Promise(r => setTimeout(r, 25));
+  }
+  return out; })()"""
+
+# How long the next packet is on the cable, and its label.
+TRIP_PROBE = """(async () => {
+  const dot = () => document.querySelector('#layer-packets .packet-dot');
+  const t0 = performance.now();
+  while (!dot() && performance.now() - t0 < 15000) await new Promise(r => setTimeout(r, 20));
+  const label = document.querySelector('#layer-packets .packet-label')?.textContent || '';
+  const t1 = performance.now();
+  while (dot() && performance.now() - t1 < 10000) await new Promise(r => setTimeout(r, 20));
+  return {label, ms: Math.round(performance.now() - t1)}; })()"""
+
+
 def run_example(page, out):
     failures = []
 
@@ -507,6 +536,11 @@ def run_example(page, out):
     examples_in_log = "[...document.querySelectorAll('#log .log-cmd')].filter(e => e.textContent.startsWith('EXAMPLE')).length"
     dialog_open = "document.getElementById('example-dialog').open"
     hidden_addrs = "!/aa:aa:aa:aa:aa:0[15]|10\\.0\\.0\\.[15]\\b/.test(document.body.innerHTML)"
+
+    title = "(document.getElementById('walk-title')?.textContent || '')"
+    caption = "(document.getElementById('replay-text')?.textContent || '')"
+    checked = "document.querySelector('.speed [aria-checked=\"true\"]')?.id || ''"
+    done_at = lambda n: f"{pos} === 'Step {n} of 6' && document.getElementById('walk-next')?.disabled === false"
 
     def step_to(n):
         page.click("walk-next", 0.1)
@@ -581,36 +615,112 @@ def run_example(page, out):
 
         page.click("example-btn", 0.4)
         page.click("example-confirm", 1.0)
-        check(page.eval("document.querySelector('#replay-banner strong')?.textContent") == "Worked example.", "banner: Worked example.")
-        check(page.eval(pos) == "Ready: 6 steps", "stepper: Ready: 6 steps")
-        check(page.eval(label) == "Worked example", "coach shows the example's opening card")
+        check(page.eval("!!document.querySelector('#replay-banner.walk-banner')"), "banner: the large step banner")
+        check(page.eval(title) == "Worked example" and page.eval(pos) == "Ready: 6 steps", "banner: Worked example, Ready: 6 steps")
+        check("Press Play" in page.eval(caption), "banner says how to start")
+        check(page.eval("document.getElementById('coach').hidden"), "no coach card before the first step")
+        check(page.eval(checked) == "speed-slow", "speed: Slow by default")
+        check(page.eval("document.getElementById('walk-auto')?.textContent") == "Play", "Play button")
         check(page.eval("document.getElementById('term-input').disabled"), "terminal is read-only")
         check(page.eval("document.getElementById('hint-btn').disabled && document.getElementById('example-btn').disabled"),
               "Hint and Worked Example disabled during the example")
         check(page.eval("document.getElementById('walk-back').disabled"), "Back disabled at the start")
 
-        for n in (1, 2, 3):
-            check(step_to(n), f"Next reaches step {n}")
-        check(page.eval(label) == "Worked example · step 3 of 6", "caption label: step 3 of 6")
-        check("Nothing is wrong yet" in page.eval("document.getElementById('coach').innerText"), "caption for step 3")
-        check(page.eval(examples_in_term) == 3, "terminal shows the 3 example commands")
-        check(page.eval(examples_in_log) == 3, "log has 3 EXAMPLE command lines")
-        check(step_to(4), "Next reaches step 4 (arpspoof)")
-        check("believes it" in page.eval("document.getElementById('coach').innerText"), "caption for step 4")
-        page.shot(os.path.join(out, f"{theme}-1280x720-2-mid-step.png"))
+        # Step 1 at Slow: the banner holds, the command is typed, a pause, then the output.
+        tl = page.eval(PACE_PROBE % 5000)
+        echo_at = next((x["t"] for x in tl if x["echo"] is not None), None)
+        partial = [x for x in tl if x["echo"] is not None and x["typing"] and 0 < len(x["echo"]) < len("ip addr")]
+        typed_at = next((x["t"] for x in tl if x["echo"] == "ip addr" and not x["typing"]), None)
+        out_at = next((x["t"] for x in tl if x["out"] >= 1), None)
+        first = next(x for x in tl if x["t"] >= 100)
+        check(first["pos"] == "Step 1 of 6" and first["title"] == "Find your own address" and first["echo"] is None,
+              "step 1: banner shows at once, before the command")
+        check(echo_at is not None and echo_at >= 1300, f"step 1: banner held before typing ({echo_at} ms)")
+        check(len(partial) >= 2, "step 1: the command is typed a character at a time")
+        check(typed_at is not None and echo_at is not None and 200 <= typed_at - echo_at <= 600,
+              f"step 1: about 40 ms a character ({None if typed_at is None else typed_at - echo_at} ms for 7)")
+        check(out_at is not None and typed_at is not None and out_at - typed_at >= 850,
+              f"step 1: a pause before the output ({out_at} ms)")
+        check(page.wait_for(done_at(1), 20), "step 1 done")
+
+        # Step 2: three output lines, one at a time; then the hosts appear one at a time.
+        tl = page.eval(PACE_PROBE % 3850)
+        out_at = [next((x["t"] for x in tl if x["out"] >= k), None) for k in (1, 2, 3)]
+        check(None not in out_at and min(out_at[1] - out_at[0], out_at[2] - out_at[1]) >= 180,
+              f"step 2: output lines about 250 ms apart ({out_at})")
+        page.wait_for("document.querySelector('#node-gateway').textContent.includes('10.0.0.1')", 20)
+        page.shot(os.path.join(out, f"{theme}-1280x720-step2-mid.png"))
+        check(page.wait_for(done_at(2), 20), "step 2 done")
+
+        # Step 3: the login goes to the gateway, at half speed, labelled.
+        page.click("walk-next", 0.1)
+        check(page.eval(title) == "Watch normal traffic" and "Nothing is wrong yet" in page.eval(caption), "step 3: title and caption")
+        check(page.eval("document.getElementById('map').classList.contains('spotlit')"
+                        " && !!document.querySelector('#node-victim .spot-ring') && !!document.querySelector('#node-gateway .spot-ring')"),
+              "step 3: spotlight on the victim and the gateway")
+        trip = page.eval(TRIP_PROBE)
+        check(trip["label"] == "login: goes to the gateway", f"step 3: packet labelled where it goes ({trip['label']})")
+        check(trip["ms"] >= 1700, f"step 3: packet at half speed ({trip['ms']} ms on the cable)")
+        check(page.wait_for(done_at(3), 20), "step 3 done")
+        check(page.eval(examples_in_term) == 3 and page.eval(examples_in_log) == 3, "3 example commands in the terminal and the log")
+
+        # Step 4: the typed command explained, the forged reply labelled, the table before and after.
+        page.click("walk-next", 0.1)
+        check(page.eval(title) == "Forge a reply to the victim", "step 4: title Forge a reply to the victim")
+        check(page.wait_for("!!document.getElementById('coach-notes')", 10), "step 4: notes on the typed command")
+        notes = page.eval("document.getElementById('coach-notes')?.innerText || ''")
+        check(all(x in notes for x in ("target: the victim", "my MAC", "the IP I am pretending to be")),
+              "step 4: target, my MAC, the IP I am pretending to be")
+        check(page.wait_for("!!document.querySelector('#layer-packets .packet-label')", 15), "step 4: forged reply on the map")
+        check(page.eval("document.querySelector('#layer-packets .packet-label').textContent") == "I am 10.0.0.1, really ..:09",
+              "step 4: packet says I am 10.0.0.1, really ..:09")
+        page.shot(os.path.join(out, f"{theme}-1280x720-step4-mid.png"))
+        check(page.wait_for(done_at(4), 20), "step 4 done")
+        change = page.eval("document.getElementById('coach-change')?.innerText || ''")
+        check("before" in change and "10.0.0.1 → ..:01" in change and "after" in change and "10.0.0.1 → ..:09" in change,
+              "step 4: victim's ARP entry shown before -> after")
+        check(page.eval("!!document.querySelector('#badge-victim .spot-ring')"), "step 4: the victim's ARP card is outlined")
+        check(page.eval("""(() => { const g = document.querySelector('#node-gateway');
+            return +getComputedStyle(g.querySelector('.node-icon')).opacity < 0.5
+              && +getComputedStyle(g.querySelector('.node-addr')).opacity === 1; })()"""),
+              "step 4: the rest of the map dimmed, its text not")
+        page.shot(os.path.join(out, f"{theme}-1280x720-step4-after.png"))
+        check(page.eval("""(() => { const m = document.getElementById('map').getBoundingClientRect();
+            return 21 * Math.min(m.width / 820, m.height / 390) >= 13; })()"""),
+              "step 4: the banner leaves the map's smallest text at 13px or more")
 
         page.click("walk-back", 0.5)
-        check(page.eval(pos) == "Step 3 of 6", "Back goes to step 3")
+        check(page.eval(pos) == "Step 3 of 6" and page.eval(title) == "Watch normal traffic", "Back goes to step 3")
         check(page.eval(examples_in_term) == 3 and page.eval(examples_in_log) == 3, "Back removes step 4's terminal and log lines")
-        check("Nothing is wrong yet" in page.eval("document.getElementById('coach').innerText"), "Back shows step 3's caption")
         check(page.eval("[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')") == "normal",
               "Back redraws step 3's map (not poisoned)")
 
+        # Normal is quicker; then step 5 at Slow: the login now goes to the attacker.
+        page.click("speed-normal", 0.1)
+        check(page.eval(checked) == "speed-normal", "speed: Normal selected")
+        t0 = time.time()
+        check(step_to(4), "Normal reaches step 4 again")
+        check(time.time() - t0 < 7, f"Normal is quicker ({time.time() - t0:.1f} s for step 4)")
+        page.click("speed-slow", 0.1)
+        page.click("walk-next", 0.1)
+        check(page.eval(title) == "The login now comes to you", "step 5: title")
+        check(page.wait_for("document.querySelector('#layer-packets .packet-label')?.textContent === 'login: goes to the attacker'", 15),
+              "step 5: packet says the login goes to the attacker")
+        page.shot(os.path.join(out, f"{theme}-1280x720-step5-mid.png"))
+        check(page.wait_for(done_at(5), 20), "step 5 done")
+
+        # Step-by-step: no Play, and nothing moves on by itself.
+        page.click("speed-step", 0.3)
+        check(page.eval("!document.getElementById('walk-auto')"), "Step-by-step: no Play button")
+        time.sleep(3)
+        check(page.eval(pos) == "Step 5 of 6", "Step-by-step: stays on step 5")
+        page.click("speed-normal", 0.1)
+
         page.click("walk-auto", 0.3)
-        check(page.eval("document.getElementById('walk-auto').textContent") == "Pause", "Auto-play turns into Pause")
-        check(page.wait_for(f"{pos} === 'Step 6 of 6' && !!document.getElementById('walk-try')", 40), "Auto-play runs to step 6")
+        check(page.eval("document.getElementById('walk-auto')?.textContent") == "Pause", "Play turns into Pause")
+        check(page.wait_for(f"{pos} === 'Step 6 of 6' && !!document.getElementById('walk-try')", 40), "Play runs to step 6")
         check("captured: 1" in page.eval("document.getElementById('captured-counter').textContent"), "end: captured 1 on the map")
-        check("try it yourself" in page.eval("document.getElementById('replay-text').textContent"), "end: banner says try it yourself")
+        check("try it yourself" in page.eval(caption), "end: banner says try it yourself")
         page.shot(os.path.join(out, f"{theme}-1280x720-3-end.png"))
 
         page.click("walk-exit", 1.0)
@@ -633,22 +743,46 @@ def run_example(page, out):
         page.shot(os.path.join(out, f"{theme}-closeup-hint3-offer.png"), ".terminal-panel")
         page.click("example-cancel", 0.3)
 
-        # Partly viewed, then Reset and try it yourself.
+        # Leaving in the middle of a slow step stops it at once.
         page.click("example-btn", 0.3)
         page.click("example-confirm", 1.0)
-        step_to(1)
-        page.click("walk-exit", 1.0)
+        page.click("walk-next", 0.6)
+        page.click("walk-exit", 0.1)
+        check(page.wait_for("!document.getElementById('stepper')", 1.5), "exit in the middle of a step is immediate")
+        time.sleep(2.5)
+        check(page.eval(examples_in_term) == 0 and page.eval(hidden_addrs), "nothing from the stopped step turns up later")
         check(page.eval("[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed (1 of 6 steps)')"),
               "partial view logged as 1 of 6 steps")
+
+        # Reset and try it yourself.
         page.click("example-btn", 0.3)
         page.click("example-confirm", 1.0)
+        page.click("speed-normal", 0.1)
         page.click("walk-auto", 0.3)
-        page.wait_for("!!document.getElementById('walk-try')", 40)
+        page.wait_for("!!document.getElementById('walk-try')", 60)
         page.click("walk-try", 1.5)
         check(page.eval("!document.getElementById('stepper')") and "Type help for commands." in page.eval(term)
               and page.eval(examples_in_term) == 0, "Reset and try it yourself starts a fresh game")
         check(page.eval(hidden_addrs) and "IP ?" in page.eval("document.getElementById('map').textContent"),
               "fresh game: addresses hidden again")
+
+    # Reduced motion: Step-by-step by default, nothing typed, no pulse.
+    print("reduced motion")
+    page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+    page.open("dark", 1280, 720)
+    page.click("briefing-close", 0.5)
+    page.click("example-btn", 0.4)
+    page.click("example-confirm", 1.0)
+    check(page.eval(checked) == "speed-step" and page.eval("!document.getElementById('walk-auto')"),
+          "reduced motion: Step-by-step by default, no Play")
+    tl = page.eval(PACE_PROBE % 1500)
+    check(not any(x["typing"] for x in tl), "reduced motion: the command is not typed out")
+    check(tl[0]["echo"] == "ip addr" or (tl[1]["echo"] == "ip addr"), "reduced motion: the command shows at once")
+    page.wait_for(done_at(1), 10)
+    check(page.eval("getComputedStyle(document.querySelector('#node-attacker .spot-ring')).animationName") == "none",
+          "reduced motion: the outline does not pulse")
+    page.click("walk-exit", 1.0)
+    page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 

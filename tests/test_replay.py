@@ -120,6 +120,30 @@ def test_walkthrough_discovery_steps_say_what_you_now_know():
     assert all("result" in f for f in frames.values())
 
 
+def test_walkthrough_steps_have_titles_and_spotlights():
+    from playground.server.view import build_example
+    frames = build_example(LEVEL)["frames"]
+    assert all(f["title"] and f["spot"] for f in frames)
+    assert len({f["title"] for f in frames}) == len(frames)
+
+
+def test_walkthrough_spoof_step_explains_the_command():
+    from playground.server.view import build_example
+    spoof = next(f for f in build_example(LEVEL)["frames"] if f["line"].startswith("arpspoof"))
+    parts = [n["part"] for n in spoof["notes"]]
+    assert all(part in spoof["line"] for part in parts) and len(parts) == 3
+    assert spoof["packet_label"] == "I am 10.0.0.1, really ..:09"
+    assert "arp:victim" in spoof["spot"]
+    # The victim's table changes from the gateway's MAC to yours.
+    assert any(c["host"] == "victim" and c["ip"] == "10.0.0.1" for c in spoof["changes"])
+
+
+def test_walkthrough_waits_say_where_the_login_goes():
+    from playground.server.view import build_example
+    waits = [f for f in build_example(LEVEL)["frames"] if f["line"] == "wait"]
+    assert [w["packet_label"] for w in waits] == ["login: goes to the gateway", "login: goes to the attacker"]
+
+
 def test_walkthrough_first_wait_is_delivered_then_intercepted():
     from playground.server.view import build_example
     frames = build_example(LEVEL)["frames"]

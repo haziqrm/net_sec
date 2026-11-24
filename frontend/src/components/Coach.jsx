@@ -3,6 +3,7 @@
 // command. When empty it is hidden and takes no space, so the
 // terminal keeps its full height.
 import { useRef } from "react";
+import { shortMacs } from "../format.js";
 
 /**
  * @typedef {Object} FeedbackMessage
@@ -24,6 +25,8 @@ import { useRef } from "react";
  * @property {number} total
  * @property {string} text
  * @property {string} [detail]   what the step showed, once it has run
+ * @property {{part: string, meaning: string}[]} [notes]  parts of the typed command
+ * @property {{host: string, ip: string, from: ?string, to: ?string}} [change]  an ARP entry it changed
  *
  * @typedef {FeedbackMessage | HintMessage | CaptionMessage} CoachMessage
  */
@@ -42,6 +45,18 @@ const ICON = {
 function KindIcon({ name }) {
   return (
     <svg className="coach-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[name] || ICON.info} /></svg>
+  );
+}
+
+/** An ARP entry before and after a step, e.g. 10.0.0.1 → ..:01 becomes 10.0.0.1 → ..:09. */
+function ArpChange({ change }) {
+  const entry = (mac) => `${change.ip} → ${mac ? shortMacs(mac) : "(none)"}`;
+  return (
+    <div id="coach-change" className="coach-change">
+      <div className="coach-change-head">{`${change.host}'s ARP table`}</div>
+      <div><span className="coach-change-when">before</span><code>{entry(change.from)}</code></div>
+      <div><span className="coach-change-when">after</span><code className="coach-change-new">{entry(change.to)}</code></div>
+    </div>
   );
 }
 
@@ -89,7 +104,15 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
               </>
             ) : (
               <>
-                <div className="coach-text">{message.text}</div>
+                {message.text && <div className="coach-text">{message.text}</div>}
+                {message.notes && message.notes.length > 0 && (
+                  <dl id="coach-notes" className="coach-notes">
+                    {message.notes.map((n) => (
+                      <div key={n.part}><dt><code>{n.part}</code></dt><dd>{n.meaning}</dd></div>
+                    ))}
+                  </dl>
+                )}
+                {message.change && <ArpChange change={message.change} />}
                 {message.detail && <div className="coach-detail">{message.detail}</div>}
               </>
             )}

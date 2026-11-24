@@ -32,12 +32,23 @@ class GoalStep:
 
 @dataclass(frozen=True)
 class WalkStep:
-    """One step of the worked example: a shell line, a caption saying why, and an
-    optional ``result`` line shown once the step has run (what you now know)."""
+    """One step of the worked example.
+
+    ``line`` is the shell line and ``title`` a short name for the step; ``caption``
+    says why it matters and ``result`` (optional) what you know once it has run.
+    ``notes`` explain parts of the typed command, as (part, meaning) pairs.
+    ``packet_label`` replaces the label on the step's moving packets, and ``spot``
+    names what the map outlines: host names, ``arp:victim`` (the victim's ARP card)
+    or ``counter`` (your captured counter).
+    """
 
     line: str
     caption: str
     result: str = ""
+    title: str = ""
+    notes: Tuple[Tuple[str, str], ...] = ()
+    packet_label: str = ""
+    spot: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -130,17 +141,30 @@ ARP_LEVEL_1 = Level(
     defence=(SetStaticEntry(host="victim", ip=GATEWAY_IP, mac=GATEWAY_MAC),),
     walkthrough=(
         WalkStep("ip addr", "First find out who you are on this network: your own IP and MAC.",
-                 result="Now you know your own address."),
+                 result="Now you know your own address.",
+                 title="Find your own address", spot=("attacker",)),
         WalkStep("arp-scan -l",
                  "Now list who else is here. You need the victim's and the gateway's addresses.",
-                 result="Now you know the gateway's and the victim's addresses."),
+                 result="Now you know the gateway's and the victim's addresses.",
+                 title="Find the other hosts", spot=("gateway", "victim")),
         WalkStep("wait", "Time passes and the victim logs in. The traffic goes to the gateway as "
-                         "normal. Nothing is wrong yet."),
+                         "normal. Nothing is wrong yet.",
+                 title="Watch normal traffic", packet_label="login: goes to the gateway",
+                 spot=("victim", "gateway")),
         WalkStep(f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}",
                  "Tell the victim: 'the gateway's IP is at my MAC.' ARP has no way to check, so "
-                 "the victim believes it and updates its table."),
+                 "the victim believes it and updates its table.",
+                 title="Forge a reply to the victim",
+                 notes=((f"-t {VICTIM_IP}", "target: the victim"),
+                        (f"--mac {ATTACKER_MAC}", "my MAC"),
+                        (GATEWAY_IP, "the IP I am pretending to be")),
+                 packet_label=f"I am {GATEWAY_IP}, really ..:{ATTACKER_MAC[-2:]}",
+                 spot=("victim", "arp:victim")),
         WalkStep("wait", "The victim logs in again, but its table now points the gateway's IP at "
-                         "you, so the login comes to you."),
-        WalkStep("tcpdump", "Check what you captured: the victim's login."),
+                         "you, so the login comes to you.",
+                 title="The login now comes to you", packet_label="login: goes to the attacker",
+                 spot=("victim", "attacker")),
+        WalkStep("tcpdump", "Check what you captured: the victim's login.",
+                 title="Read what you captured", spot=("attacker", "counter")),
     ),
 )

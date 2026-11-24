@@ -316,7 +316,12 @@ def build_example(level: Level) -> Json:
     """The worked example: the level's walkthrough on an undefended copy, with captions."""
     steps = level.walkthrough
     session, start, frames = build_frames(level, [s.line for s in steps], defence=False)
-    frames = [{**f, "caption": s.caption, "result": s.result} for f, s in zip(frames, steps)]
+    frames = [
+        {**f, "caption": s.caption, "result": s.result, "title": s.title,
+         "notes": [{"part": part, "meaning": meaning} for part, meaning in s.notes],
+         "packet_label": s.packet_label, "spot": list(s.spot)}
+        for f, s in zip(frames, steps)
+    ]
     met = goal_json(session.network, level)["met"]
     return {
         "mode": "example",

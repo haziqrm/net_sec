@@ -202,10 +202,22 @@ button:disabled { opacity: .55; cursor: default; }
 .replay-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--panel-raised); color: var(--ink); border: 2px dashed var(--traffic); border-radius: 8px; padding: 6px 10px; font-size: 13px; margin: 2px 0 4px; }
 .replay-banner[hidden] { display: none; }
 .replay-banner button { flex-shrink: 0; }
+/* The worked example's step banner: the step count and title large, the caption readable. */
+.replay-banner.walk-banner { display: block; padding: 5px 12px 6px; }
+.walk-head { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
+.walk-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.walk-pos { font-size: 20px; font-weight: 800; color: var(--ink); white-space: nowrap; }
+.walk-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink); letter-spacing: 0; text-transform: none; }
+.walk-caption { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink); }
+.speed { display: inline-flex; border: 2px solid var(--edge); border-radius: 8px; overflow: hidden; }
+.speed button { border: 0; border-radius: 0; padding: 6px 10px; background: transparent; color: var(--ink-dim); }
+.speed button + button { border-left: 1px solid var(--edge); }
+.speed button[aria-checked="true"] { background: var(--ink); color: var(--panel); }
 .map-panel.replaying { border-color: var(--traffic); outline: 2px dashed var(--traffic); outline-offset: 3px; }
 
 /* walkthrough stepper under the map */
-.stepper { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border: 2px solid var(--traffic); border-radius: 10px; background: var(--panel-raised); }
+.stepper { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 4px 8px; border: 2px solid var(--traffic); border-radius: 10px; background: var(--panel-raised); }
 .stepper button { padding: 6px 12px; font-weight: 700; white-space: nowrap; }
 .stepper-pos { min-width: 9em; text-align: center; font-weight: 700; color: var(--ink); }
 .stepper-gap { flex: 1; }
@@ -309,6 +321,15 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .spot-ring { fill: none; stroke: var(--focus); stroke-width: 4; stroke-dasharray: 10 6; animation: spot-pulse 1.1s ease-in-out infinite; }
 @keyframes spot-pulse { 50% { stroke-opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .spot-ring { animation: none; } }
+/* Spotlight: the rest of the map steps back. Only drawings are dimmed (cables, icons,
+   shadows, plate edges); text keeps its full colour so its contrast is unchanged. */
+#map.spotlit #layer-links,
+#map.spotlit .node:not(.lit) .node-icon,
+#map.spotlit .node:not(.lit) .node-shadow,
+#map.spotlit .node:not(.lit) .node-base,
+#map.spotlit .badge:not(.lit) .badge-box,
+#map.spotlit .counter:not(.lit) .eye-icon { opacity: .35; transition: opacity .3s; }
+@media (prefers-reduced-motion: reduce) { #map.spotlit * { transition: none; } }
 
 /* host details tooltip: HTML outside the SVG, another raised plate */
 .map-tip {
@@ -403,6 +424,15 @@ div.log-line { padding-left: 27px; }
 }
 .coach[hidden] { display: none; }
 .coach-hint, .coach-caption { max-height: 170px; }
+.coach-notes { margin: 4px 0 0; display: grid; gap: 3px; }
+.coach-notes > div { display: flex; gap: 10px; align-items: baseline; }
+.coach-notes dt, .coach-notes dd { margin: 0; }
+.coach-notes dd { color: var(--ink); }
+.coach-change { margin-top: 6px; display: grid; gap: 2px; }
+.coach-change-head { font-weight: 700; color: var(--ink); }
+.coach-change-when { display: inline-block; min-width: 4.5em; color: var(--ink-dim); }
+.coach-change-new { font-weight: 700; }
+.terminal .typing::after { content: ""; display: inline-block; width: .55em; height: 1em; margin-left: 1px; vertical-align: text-bottom; background: currentColor; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
 .coach-body { flex: 1; min-width: 0; }
