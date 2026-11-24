@@ -38,6 +38,12 @@ class CommandIn(BaseModel):
     line: str = Field(max_length=MAX_LINE)
 
 
+class ResetIn(BaseModel):
+    """Start again, optionally with the level's defence switched on."""
+
+    defence: bool = False
+
+
 class ReplayIn(BaseModel):
     """Which walkthrough to play: the defended replay (default) or the worked example."""
 
@@ -58,22 +64,25 @@ class Game:
         self.level = level
         self.lock = threading.Lock()
         self.session: Session = level.new_session()
+        # Whether the live game was started with the level's defence applied.
+        self.defence = False
         # Hints opened in this game, in order. Kept in memory only, for later logging.
         self.hints_used: List[Dict[str, int]] = []
 
-    def reset(self) -> Dict[str, Any]:
+    def reset(self, defence: bool = False) -> Dict[str, Any]:
         with self.lock:
-            self.session = self.level.new_session()
+            self.defence = defence
+            self.session = self.level.new_session(defence=defence)
             self.hints_used = []
-            return {"snapshot": snapshot(self.session, self.level)}
+            return {"snapshot": snapshot(self.session, self.level, defence=defence)}
 
     def state(self) -> Dict[str, Any]:
         with self.lock:
-            return {"snapshot": snapshot(self.session, self.level)}
+            return {"snapshot": snapshot(self.session, self.level, defence=self.defence)}
 
     def command(self, line: str) -> Dict[str, Any]:
         with self.lock:
-            self.session, response = run_line(self.level, self.session, line)
+            self.session, response = run_line(self.level, self.session, line, defence=self.defence)
             return response
 
     def hint(self, step: int, level: int) -> Dict[str, Any]:
@@ -104,8 +113,8 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
     app.state.game = game
 
     @app.post("/api/reset")
-    def reset() -> Dict[str, Any]:
-        return game.reset()
+    def reset(body: Optional[ResetIn] = None) -> Dict[str, Any]:
+        return game.reset(body.defence if body else False)
 
     @app.get("/api/state")
     def state() -> Dict[str, Any]:
