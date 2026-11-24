@@ -6,3 +6,5 @@ __pycache__/
 *.sqlite
 .env
 captures/
+frontend/node_modules/
+frontend/dist/
