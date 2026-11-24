@@ -283,6 +283,8 @@ button:disabled { opacity: .55; cursor: default; }
 .chip-text { font-size: 21px; font-weight: 700; fill: var(--poison-ink); }
 .lock-icon { fill: none; stroke: var(--lock); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .eye-icon { fill: none; stroke: var(--ink); stroke-width: 2; }
+.counter-hit .badge-box { stroke: var(--danger); }
+.counter-hit .eye-icon { stroke: var(--danger); }
 
 /* hosts are focusable for the details tooltip */
 #map .node { cursor: help; outline: none; }

@@ -126,12 +126,11 @@ function HostNode({ host, p, reveal, described }) {
   );
 }
 
-// ARP card (teaching view). Undiscovered hosts' cards say "scan to discover" and hold no rows.
-function ArpCard({ host, p, reveal, ownerOfIp, extraLine }) {
+// ARP card (teaching view). Before arp-scan it says "scan to discover" and holds no rows.
+function ArpCard({ host, p, reveal, ownerOfIp }) {
   const hidden = host.name !== "attacker" && !reveal.scan;
   const rows = hidden || !host.arp.length ? [null] : host.arp;
-  const lines = rows.length + (extraLine ? 1 : 0);
-  const h = BADGE_HEAD + lines * ROW_H + 8;
+  const h = BADGE_HEAD + rows.length * ROW_H + 8;
   let x;
   let y;
   if (p.badge === "above-left") { x = p.x - NODE_W / 2; y = p.y - NODE_H / 2 - 12 - h; }
@@ -179,12 +178,21 @@ function ArpCard({ host, p, reveal, ownerOfIp, extraLine }) {
           </g>
         );
       })}
-      {extraLine && (
-        <>
-          <Use id="icon-eye" x={x + 12} y={y + BADGE_HEAD + rows.length * ROW_H + 4} size={22} className="eye-icon" />
-          <text x={x + 42} y={y + BADGE_HEAD + rows.length * ROW_H + 22} className="badge-extra">{extraLine}</text>
-        </>
-      )}
+    </g>
+  );
+}
+
+// How many packets you have captured, beside your own host.
+function CapturedCounter({ p, count }) {
+  const text = `captured: ${count}`;
+  const x = p.x + NODE_W / 2 + 20;
+  const y = p.y - 18;
+  const w = 42 + text.length * CH + 12;
+  return (
+    <g id="captured-counter" className={"counter" + (count > 0 ? " counter-hit" : "")}>
+      <rect x={x} y={y} width={w} height={36} rx={10} className="badge-box" />
+      <Use id="icon-eye" x={x + 12} y={y + 7} size={22} className="eye-icon" />
+      <text x={x + 42} y={y + 25} className="badge-extra">{text}</text>
     </g>
   );
 }
@@ -223,17 +231,13 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost }, ref
           <HostNode key={h.name} host={h} p={geo.pos[h.name]} reveal={shown} described={tipHost === h.name} />
         ))}
       </g>
+      {/* Only the victim's ARP card stays on the map; the gateway's and your own table
+          are in the host details tooltip. */}
       <g id="layer-badges">
-        {snap && snap.hosts.map((h) => (
-          <ArpCard
-            key={h.name}
-            host={h}
-            p={geo.pos[h.name]}
-            reveal={shown}
-            ownerOfIp={ownerOfIp}
-            extraLine={h.name === "attacker" ? `captured: ${snap.captured_count}` : null}
-          />
+        {snap && snap.hosts.filter((h) => h.name === "victim").map((h) => (
+          <ArpCard key={h.name} host={h} p={geo.pos[h.name]} reveal={shown} ownerOfIp={ownerOfIp} />
         ))}
+        {snap && geo.pos.attacker && <CapturedCounter p={geo.pos.attacker} count={snap.captured_count} />}
       </g>
       {snap && <Tags snap={snap} geo={geo} />}
       <g id="layer-packets" ref={packets} />
