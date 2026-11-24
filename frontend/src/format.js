@@ -58,3 +58,30 @@ const MAC_RE = /\b(?:[0-9a-f]{2}:){5}([0-9a-f]{2})\b/gi;
 export function shortMacs(text) {
   return String(text).replace(MAC_RE, "..:$1");
 }
+
+/**
+ * The state of each cable segment on the map.
+ * @param {import("./types").Snapshot} snap
+ */
+export function linkStates(snap) {
+  /** @type {Record<string, string>} */
+  const state = {};
+  for (const l of snap.links) state[`${l.a}-${l.b}`] = l.state;
+  const toGateway = state["victim-gateway"] || "normal";
+  const toAttacker = state["victim-attacker"] || "idle";
+  // The victim's side of the bus carries its traffic wherever that traffic now goes.
+  const victimSide = toAttacker === "idle" ? toGateway : toAttacker;
+  return { toGateway, toAttacker, victimSide };
+}
+
+const LEGEND_ORDER = ["normal", "poisoned", "intercepted", "bypassed"];
+
+/**
+ * Cable states currently drawn, in legend order (unused cables are not listed).
+ * @param {import("./types").Snapshot} snap
+ */
+export function presentStates(snap) {
+  const s = linkStates(snap);
+  const on = new Set([s.toGateway, s.toAttacker, s.victimSide]);
+  return LEGEND_ORDER.filter((name) => on.has(name));
+}

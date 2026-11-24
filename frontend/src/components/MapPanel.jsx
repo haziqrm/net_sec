@@ -1,6 +1,7 @@
 // Map panel: header, replay banner, the map (with the briefing
-// drawer over its left side), then the status line and legend.
-import { statusOf } from "../format.js";
+// drawer over its left side), then the status line and a legend of the cable
+// states currently shown.
+import { presentStates, statusOf } from "../format.js";
 
 export default function MapPanel({ snap, replay, onBack, briefingOpen, drawer, children }) {
   const status = snap ? statusOf(snap) : { text: "Status: …", cls: "" };
@@ -21,11 +22,11 @@ export default function MapPanel({ snap, replay, onBack, briefingOpen, drawer, c
       </div>
       <div className="map-foot">
         <p id="status-line" className={("status-line " + status.cls).trim()} aria-live="polite">{status.text}</p>
-        <div className="legend" aria-label="Link colours">
-          <span><i className="sw sw-normal" />normal</span>
-          <span><i className="sw sw-poisoned" />poisoned</span>
-          <span><i className="sw sw-intercepted" />intercepted</span>
-          <span><i className="sw sw-bypassed" />bypassed</span>
+        {/* Only the cable states on the map right now. */}
+        <div className="legend" aria-label="Cable states on the map">
+          {(snap ? presentStates(snap) : []).map((name) => (
+            <span key={name} data-state={name}><i className={`sw sw-${name}`} />{name}</span>
+          ))}
         </div>
       </div>
     </section>

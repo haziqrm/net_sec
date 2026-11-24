@@ -4,7 +4,7 @@
 // MACs on the map are always short ("..:09"). Full MACs appear only in the terminal
 // and, once discovered, in the host details tooltip.
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
-import { shortMacs } from "../format.js";
+import { linkStates, shortMacs } from "../format.js";
 import { animatePackets } from "./packets.js";
 import {
   BADGE_HEAD, BADGE_W, BUS_Y, CH, ICON, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry,
@@ -55,16 +55,6 @@ function Tag({ x, y, text, cls }) {
       <text x={x} y={y + 6} textAnchor="middle" className="tag-text">{text}</text>
     </g>
   );
-}
-
-function linkStates(snap) {
-  const state = {};
-  for (const l of snap.links) state[`${l.a}-${l.b}`] = l.state;
-  const toGateway = state["victim-gateway"] || "normal";
-  const toAttacker = state["victim-attacker"] || "idle";
-  // The victim's side of the bus carries its traffic wherever that traffic now goes.
-  const victimSide = toAttacker === "idle" ? toGateway : toAttacker;
-  return { toGateway, toAttacker, victimSide };
 }
 
 function Cables({ snap, geo }) {
