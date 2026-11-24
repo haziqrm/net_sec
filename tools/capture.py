@@ -13,12 +13,13 @@ Usage:
     python -m tools.capture packets <out_dir>   # packet glow, trail and ring; reduced motion
     python -m tools.capture defence <out_dir>   # defence switch: confirm, locked entry, rejection
     python -m tools.capture terminal <out_dir>  # newest line and prompt stay in view
+    python -m tools.capture coach   <out_dir>   # coach card and log line always agree
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence`` and ``terminal`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal`` and ``coach`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -803,9 +804,68 @@ def run_terminal(page, out):
     return 1 if failures else 0
 
 
+# ----- coach: the card and the newest log line always agree -------------------------
+
+# Submits a line, then every 40 ms until the packets have landed compares the coach
+# card's text with the newest command line in the log.
+AGREE = """(async () => {
+  const card = () => (document.querySelector('#coach .coach-text')?.textContent || '');
+  const logged = () => { const cmds = [...document.querySelectorAll('#log .log-cmd')];
+    const li = cmds.length ? cmds[cmds.length - 1].closest('li') : null;
+    return li ? li.querySelector('.log-text').textContent : ''; };
+  const i = document.getElementById('term-input');
+  i.value = %s; document.getElementById('term-form').requestSubmit();
+  const t0 = performance.now(), samples = [];
+  let quiet = 0, moved = false;
+  while (performance.now() - t0 < 6000 && quiet < 8) {
+    const moving = !!document.querySelector('#layer-packets .packet-dot, #layer-packets .packet-mark');
+    moved = moved || moving;
+    samples.push({t: Math.round(performance.now() - t0), card: card(), log: logged(), moving});
+    quiet = (!moving && samples.length > 5) ? quiet + 1 : 0;
+    await new Promise(r => setTimeout(r, 40));
+  }
+  return {samples, moved}; })()"""
+
+
+def run_coach(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def agree(line, animated):
+        r = page.eval(AGREE % json.dumps(line))
+        bad = [x for x in r["samples"] if x["card"] != x["log"]]
+        if bad:
+            print(f"       first mismatch at {bad[0]['t']} ms: card={bad[0]['card']!r} log={bad[0]['log']!r}")
+        check(not bad and r["samples"][-1]["card"], f"{line[:28]!r}: card matches the log line in all {len(r['samples'])} samples")
+        if animated:
+            check(r["moved"] and any(x["moving"] and x["card"] and x["card"] == x["log"] for x in r["samples"]),
+                  f"{line[:28]!r}: card already shows the result while the packet moves")
+
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        for line, animated in (("ip addr", False), ("arp-scan -l", False), (SOLUTION[2], True),
+                               ("nmap", False), ("wait", True), ("tcpdump", False)):
+            agree(line, animated)
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+        agree("ip addr", False)
+        agree(SOLUTION[2], True)
+        page.shot(os.path.join(out, f"{theme}-1280x720-defended-card-and-log.png"))
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -816,7 +876,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

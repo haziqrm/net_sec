@@ -1,7 +1,7 @@
 // ARP Level 1 page: top bar, map, terminal and event log.
 //
 // Order of events for each command (kept from the original page):
-//   1. the terminal output and the log lines appear,
+//   1. the terminal output, the log lines and the coach card appear together,
 //   2. the packets travel across the map, which still shows the OLD state,
 //   3. only then is the new snapshot committed to state and drawn,
 // so an ARP card changes at the moment its packet lands. All actions (commands,
@@ -127,7 +127,14 @@ export default function App() {
       const resp = await sendCommand(line);
       for (const out of resp.output) termWrite(out, outputClass(out));
       if (resp.status !== "empty") {
+        // The log line and the coach card say the same thing, so they change together,
+        // before the packets move. An open hint stays while its step is still to do;
+        // the feedback is in the log anyway.
         logEntry(line, resp);
+        const feedback = { kind: "feedback", level: resp.feedback.level, text: resp.feedback.message, detail: resp.feedback.hint };
+        const steps = resp.snapshot.goal.steps;
+        setCoach((c) => (c && c.kind === "hint" && !steps[c.step].met ? c : feedback));
+        scrollTerminal(); // the output is in; show it while the packets travel
         // Packets travel on the old map; the new state is drawn once they land.
         await animate(resp.animations);
         if (resp.status === "ok") {
@@ -136,11 +143,6 @@ export default function App() {
           if (name === "arp-scan") discovered.current.scan = true;
         }
         render(resp.snapshot);
-        // What happened, next to where the student is typing (also in the log). An open
-        // hint stays while its step is still to do; the feedback is in the log anyway.
-        const feedback = { kind: "feedback", level: resp.feedback.level, text: resp.feedback.message, detail: resp.feedback.hint };
-        const steps = resp.snapshot.goal.steps;
-        setCoach((c) => (c && c.kind === "hint" && !steps[c.step].met ? c : feedback));
       }
     } catch (err) {
       termWrite(err.message, "term-dim");
