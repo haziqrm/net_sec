@@ -20,7 +20,6 @@ export default function Drawer({ open, level, goal, onClose }) {
           <li key={i} className={s.met ? "met" : ""}>{s.text}</li>
         ))}
       </ul>
-      <p className="sim-note">Simulation only. Nothing here touches a real network.</p>
     </aside>
   );
 }

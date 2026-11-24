@@ -48,7 +48,6 @@ export default function Terminal({ lines, scrollTick, inputRef, onSubmit, onHist
     <section className="panel plate terminal-panel" aria-label="Terminal">
       <div className="panel-head">
         <h2>Terminal</h2>
-        <span className="muted">type help</span>
       </div>
       <div id="term" className="terminal" aria-live="polite" ref={termRef} onClick={focusInput}>
         <div id="term-out">

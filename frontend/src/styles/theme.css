@@ -7,7 +7,7 @@
 
   /* page and panels */
   --bg: #06090b;
-  --grid: rgba(57, 255, 160, 0.07);
+  --grid: rgba(57, 255, 160, 0.035);  /* felt, not seen */
   --panel: #0d1417;
   --panel-raised: #131d21;
   --panel-deep: #020405;
@@ -18,7 +18,7 @@
   --plate-glow: rgba(57, 255, 159, 0.10);  /* soft halo around raised panels */
   --bevel-hi: rgba(160, 255, 210, 0.10);   /* light top edge of a plate */
   --bevel-lo: rgba(0, 0, 0, 0.55);         /* dark bottom edge of a plate */
-  --scan: rgba(57, 255, 160, 0.035);       /* scanlines over the page */
+  --scan: rgba(57, 255, 160, 0.015);       /* scanlines over the page */
   --vignette: rgba(0, 0, 0, 0.55);
 
   /* text */
@@ -57,7 +57,7 @@
 
 [data-theme="light"] {
   --bg: #e4ebf0;
-  --grid: rgba(25, 80, 140, 0.14);
+  --grid: rgba(25, 80, 140, 0.07);
   --panel: #f6f2e8;
   --panel-raised: #fffdf7;
   --panel-deep: #b3aa93;

@@ -94,7 +94,6 @@ export default function EventLog({ entries }) {
     <section className="panel plate log-panel" aria-label="Event log">
       <div className="panel-head">
         <h2>Event log</h2>
-        <span className="muted">oldest first</span>
       </div>
       <ol id="log" className="log" ref={ref}>
         {entries.map((e) => (

@@ -1,4 +1,4 @@
-// Map panel: header with the defence switch, replay banner, the map (with the briefing
+// Map panel: header, replay banner, the map (with the briefing
 // drawer over its left side), then the status line and legend.
 import { statusOf } from "../format.js";
 
@@ -7,22 +7,7 @@ export default function MapPanel({ snap, replay, onBack, briefingOpen, drawer, c
   return (
     <section className={"panel plate map-panel" + (replay.on ? " replaying" : "")} aria-label="Network map">
       <div className="panel-head">
-        <h2>
-          Network <span className="teaching">[teaching view]</span>
-        </h2>
-        <button
-          id="defence-switch"
-          type="button"
-          className="switch"
-          role="switch"
-          aria-checked="false"
-          disabled
-          title="The live defence switch comes in a later step"
-        >
-          <span className="switch-label">Defence</span>
-          <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
-          <span className="switch-state">Off</span>
-        </button>
+        <h2>Network</h2>
       </div>
       <div id="replay-banner" className="replay-banner" hidden={!replay.on}>
         <div>
