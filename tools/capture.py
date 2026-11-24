@@ -1,0 +1,364 @@
+"""UI checks for the browser demo: screenshots of fixed game states, and assertions
+about what the page shows and holds.
+
+Drives a headless Chromium browser (Edge or Chrome) through the DevTools protocol,
+using only the standard library. The demo must already be running.
+
+Usage:
+    python -m tools.capture states  <out_dir>   # four states x two themes x two sizes
+    python -m tools.capture details <out_dir>   # host-details checks and screenshots
+
+Options:
+    --url URL          demo address (default http://127.0.0.1:8000/)
+    --browser PATH     browser executable (default: find Edge or Chrome)
+
+``details`` exits with status 1 if any check fails.
+"""
+
+import argparse
+import base64
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+PORT = 9333
+CANDIDATES = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+]
+SOLUTION = ["ip addr", "arp-scan -l", "arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa:09 10.0.0.1", "wait", "tcpdump"]
+
+
+# ----- a minimal DevTools websocket client --------------------------------------
+
+class DevTools:
+    """Just enough of a websocket client to talk to a local browser."""
+
+    def __init__(self, url):
+        rest = url.split("://", 1)[1]
+        hostport, path = rest.split("/", 1)
+        host, port = hostport.split(":")
+        self.sock = socket.create_connection((host, int(port)))
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = (f"GET /{path} HTTP/1.1\r\nHost: {hostport}\r\nUpgrade: websocket\r\n"
+               f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        self.sock.sendall(req.encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            buf += self.sock.recv(4096)
+        self.extra = buf.split(b"\r\n\r\n", 1)[1]
+        self.next_id = 0
+
+    def _read(self, n):
+        while len(self.extra) < n:
+            chunk = self.sock.recv(1 << 20)
+            if not chunk:
+                raise ConnectionError("closed")
+            self.extra += chunk
+        out, self.extra = self.extra[:n], self.extra[n:]
+        return out
+
+    def _send(self, text):
+        data = text.encode()
+        header = bytearray([0x81])
+        n = len(data)
+        if n < 126:
+            header.append(0x80 | n)
+        elif n < 65536:
+            header.append(0x80 | 126)
+            header += struct.pack(">H", n)
+        else:
+            header.append(0x80 | 127)
+            header += struct.pack(">Q", n)
+        mask = os.urandom(4)
+        header += mask
+        self.sock.sendall(bytes(header) + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _recv(self):
+        message = b""
+        while True:
+            b1, b2 = self._read(2)
+            n = b2 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._read(8))[0]
+            message += self._read(n)
+            if b1 & 0x80:
+                return message.decode()
+
+    def call(self, method, **params):
+        self.next_id += 1
+        my_id = self.next_id
+        self._send(json.dumps({"id": my_id, "method": method, "params": params}))
+        while True:
+            msg = json.loads(self._recv())
+            if msg.get("id") == my_id:
+                if "error" in msg:
+                    raise RuntimeError(f"{method}: {msg['error']}")
+                return msg.get("result", {})
+
+
+class Page:
+    def __init__(self, dt, url):
+        self.dt = dt
+        self.url = url
+
+    def eval(self, expr):
+        r = self.dt.call("Runtime.evaluate", expression=expr, awaitPromise=True, returnByValue=True)
+        return r.get("result", {}).get("value")
+
+    def shot(self, path, selector=None):
+        params = {"format": "png", "captureBeyondViewport": False}
+        if selector:
+            params["clip"] = {**self.rect(selector), "scale": 2}
+        data = self.dt.call("Page.captureScreenshot", **params)["data"]
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(data))
+        print("wrote", path)
+
+    def rect(self, selector):
+        return self.eval(f"""(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect();
+            return {{x: r.x, y: r.y, width: r.width, height: r.height}}; }})()""")
+
+    def open(self, theme, width, height):
+        """Load the page fresh in a theme and size; the game resets on load."""
+        self.dt.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+        self.dt.call("Page.navigate", url=self.url)
+        time.sleep(1.2)
+        self.eval(f"localStorage.setItem('theme', '{theme}'); localStorage.removeItem('briefingOpen'); 1")
+        self.dt.call("Page.navigate", url=self.url)
+        time.sleep(1.5)
+
+    def type(self, lines, wait_ms):
+        """Type lines into the terminal (they queue), then wait for the animations."""
+        return self.eval("""(async () => {
+          const i = document.getElementById('term-input');
+          for (const l of %s) { i.value = l; document.getElementById('term-form').requestSubmit(); }
+          await new Promise(r => setTimeout(r, %d));
+          return document.getElementById('status-line').textContent; })()""" % (json.dumps(lines), wait_ms))
+
+    def click(self, element_id, wait_s):
+        self.eval(f"document.getElementById('{element_id}').click(); 1")
+        time.sleep(wait_s)
+
+    def mouse(self, x, y):
+        self.dt.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+        time.sleep(0.25)
+
+
+def launch(browser):
+    path = browser or next((p for p in CANDIDATES if os.path.exists(p)), None) \
+        or shutil.which("msedge") or shutil.which("google-chrome") or shutil.which("chromium")
+    if not path:
+        sys.exit("No Edge or Chrome found; pass --browser PATH")
+    profile = tempfile.mkdtemp(prefix="capture-profile-")
+    proc = subprocess.Popen([path, "--headless=new", f"--remote-debugging-port={PORT}",
+                             f"--user-data-dir={profile}", "--no-first-run", "--disable-extensions",
+                             "--hide-scrollbars", "about:blank"])
+    for _ in range(50):
+        try:
+            pages = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/list"))
+            target = next(p for p in pages if p["type"] == "page")
+            break
+        except Exception:
+            time.sleep(0.2)
+    else:
+        proc.kill()
+        sys.exit("Browser did not start")
+    dt = DevTools(target["webSocketDebuggerUrl"])
+    dt.call("Page.enable")
+    dt.call("Network.enable")
+    dt.call("Network.setCacheDisabled", cacheDisabled=True)
+    return proc, dt, profile
+
+
+# ----- states: start, mid-attack, goal reached, defended replay ---------------------
+
+def run_states(page, out):
+    for theme in ("dark", "light"):
+        for w, h in ((1280, 720), (1920, 1080)):
+            page.open(theme, w, h)
+            big = w == 1920
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-1-start.png"))
+            if big:
+                page.shot(os.path.join(out, f"{theme}-closeup-1-start-drawer-open.png"), ".map-panel")
+            page.click("briefing-close", 0.5)
+            for name, lines in (("2-mid-attack", SOLUTION[:3]), ("3-goal", SOLUTION[3:])):
+                print(" status:", ascii(page.type(lines, 4500)))
+                page.shot(os.path.join(out, f"{theme}-{w}x{h}-{name}.png"))
+                if big:
+                    page.shot(os.path.join(out, f"{theme}-closeup-{name}.png"), ".map-panel")
+            page.click("replay-btn", 9)
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-4-defended-replay.png"))
+            if big:
+                page.shot(os.path.join(out, f"{theme}-closeup-4-defended-replay.png"), ".map-panel")
+    return 0
+
+
+# ----- details: the host tooltip only shows what has been discovered --------------
+
+FULL_MAC = r"/(?:[0-9a-f]{2}:){5}[0-9a-f]{2}/i"
+IP = r"/\b\d+\.\d+\.\d+\.\d+\b/"
+
+
+def run_details(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def tip():
+        return page.eval("(() => { const t = document.getElementById('map-tip'); return t.hidden ? null : t.innerText; })()")
+
+    def hover(host):
+        r = page.rect(f"#node-{host} .node-plate")
+        page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        return tip()
+
+    def away():
+        page.mouse(5, 5)
+
+    def dom_clean():
+        return page.eval(f"""(() => {{ const h = document.documentElement.outerHTML;
+          return !{FULL_MAC}.test(h) && !h.includes('10.0.0.9'); }})()""")
+
+    def inside_map():
+        return page.eval("""(() => { const t = document.getElementById('map-tip').getBoundingClientRect();
+          const w = document.querySelector('.map-wrap').getBoundingClientRect();
+          return t.left >= w.left && t.right <= w.right && t.top >= w.top && t.bottom <= w.bottom; })()""")
+
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+
+        hover("victim")
+        check(page.eval("""(() => document.getElementById('map-tip').getBoundingClientRect().left >=
+          document.getElementById('briefing-drawer').getBoundingClientRect().right)()"""), "tooltip clear of the open drawer")
+        check(inside_map(), "tooltip inside the map area (drawer open)")
+        away()
+        page.click("briefing-close", 0.5)
+
+        # Nothing discovered yet.
+        check(dom_clean(), "start: DOM has no full MAC and no attacker IP")
+        t = hover("attacker")
+        check(t is not None and "Your address isn't known yet." in t, "start: YOU says address not known")
+        check(t is not None and not any(c.isdigit() for c in t), "start: YOU tooltip has no address")
+        check(dom_clean(), "start: DOM clean with YOU tooltip open")
+        page.shot(os.path.join(out, f"{theme}-1280x720-tip-1-undiscovered.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-tip-1-undiscovered.png"), ".map-panel")
+        for host in ("victim", "gateway"):
+            t = hover(host)
+            check(t is not None and "Not discovered yet." in t, f"start: {host} says not discovered")
+            check(page.eval(f"!{IP}.test(document.getElementById('map-tip').innerText)"), f"start: {host} tooltip has no IP")
+            check(dom_clean(), f"start: DOM clean with {host} tooltip open")
+
+        # Keyboard focus and Esc.
+        r = page.eval("""(() => { document.getElementById('node-gateway').focus();
+          const open = !document.getElementById('map-tip').hidden;
+          const linked = document.getElementById('node-gateway').getAttribute('aria-describedby') === 'map-tip';
+          document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+          return {open, linked, closed: document.getElementById('map-tip').hidden}; })()""")
+        check(r["open"] and r["linked"], "focus opens the tooltip, linked by aria-describedby")
+        check(r["closed"], "Esc closes the tooltip")
+        check(page.eval("document.querySelectorAll('#map [title], #map title').length === 0"), "no native titles on the map")
+
+        # After ip addr: the open tooltip refreshes from the new snapshot.
+        hover("attacker")
+        page.type(["ip addr"], 1600)
+        t = tip()
+        check(t is not None and "10.0.0.9" in t and "aa:aa:aa:aa:aa:09" in t and "eth0" in t,
+              "ip addr: open YOU tooltip refreshed with full IP, MAC, interface")
+        check(t is not None and "captured" in t and "your ARP table" in t, "ip addr: YOU tooltip has ARP table and captured count")
+        page.shot(os.path.join(out, f"{theme}-1280x720-tip-2-after-ip-addr.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-tip-2-after-ip-addr.png"), ".map-panel")
+        t = hover("victim")
+        check(t is not None and "Not discovered yet." in t and "10.0.0.5" not in t, "ip addr: victim still not discovered")
+
+        # After arp-scan -l.
+        page.type(["arp-scan -l"], 1600)
+        t = hover("victim")
+        check(t is not None and "10.0.0.5" in t and "aa:aa:aa:aa:aa:05" in t and "teaching view" in t,
+              "arp-scan: victim tooltip has full IP, MAC and teaching-view ARP table")
+        page.shot(os.path.join(out, f"{theme}-1280x720-tip-3-after-arp-scan-victim.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-tip-3-after-arp-scan-victim.png"), ".map-panel")
+        t = hover("gateway")
+        check(t is not None and "10.0.0.1" in t and "aa:aa:aa:aa:aa:01" in t, "arp-scan: gateway tooltip has full IP and MAC")
+        check(inside_map(), "gateway tooltip inside the map area")
+        page.shot(os.path.join(out, f"{theme}-closeup-tip-3-after-arp-scan-gateway.png"), ".map-panel")
+
+        # Reset hides everything again.
+        away()
+        page.click("reset-btn", 1.0)
+        check(dom_clean(), "reset: DOM has no full MAC and no attacker IP")
+        t = hover("attacker")
+        check(t is not None and "Your address isn't known yet." in t, "reset: YOU hidden again")
+        t = hover("victim")
+        check(t is not None and "Not discovered yet." in t, "reset: victim hidden again")
+        away()
+
+        # Tap toggles on touch.
+        page.dt.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=1)
+        r = page.rect("#node-gateway .node-plate")
+        pt = [{"x": r["x"] + r["width"] / 2, "y": r["y"] + r["height"] / 2}]
+        for n in range(2):
+            page.dt.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=pt)
+            page.dt.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+            time.sleep(0.4)
+            if n == 0:
+                t = tip()
+                check(t is not None and "Not discovered yet." in t, "tap opens the gateway tooltip")
+        check(tip() is None, "second tap closes it")
+        page.dt.call("Emulation.setTouchEmulationEnabled", enabled=False)
+
+        # Defended replay shows everything, even though this game never ran ip addr or arp-scan.
+        page.type(SOLUTION[2:4], 3600)
+        page.click("replay-btn", 9)
+        t = hover("victim")
+        check(t is not None and "aa:aa:aa:aa:aa:01" in t and "locked" in t, "replay: victim tooltip shows everything, entry locked")
+        t = hover("attacker")
+        check(t is not None and "10.0.0.9" in t, "replay: YOU tooltip shows everything")
+        away()
+
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
+    parser.add_argument("mode", choices=["states", "details"])
+    parser.add_argument("out_dir")
+    parser.add_argument("--url", default="http://127.0.0.1:8000/")
+    parser.add_argument("--browser")
+    args = parser.parse_args()
+    os.makedirs(args.out_dir, exist_ok=True)
+
+    proc, dt, profile = launch(args.browser)
+    status = 1
+    try:
+        page = Page(dt, args.url)
+        status = (run_states if args.mode == "states" else run_details)(page, args.out_dir)
+        dt.call("Browser.close")
+    finally:
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        shutil.rmtree(profile, ignore_errors=True)
+    sys.exit(status)
+
+
+if __name__ == "__main__":
+    main()

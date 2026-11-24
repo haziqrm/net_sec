@@ -52,6 +52,26 @@ python -m pytest
 
 The tests include a full play-through of Level 1 through the HTTP API (`tests/test_api_golden.py`) and safety tests that check no command can reach the real system (`tests/test_shell_safe.py`, `tests/test_api_safety.py`).
 
+Check the colour contrast of both themes (exits non-zero if a pair is below its minimum):
+
+```bash
+python -m tools.contrast
+```
+
+### UI checks and screenshots
+
+`tools/capture.py` drives a headless Edge or Chrome through the DevTools protocol (standard library only) against the running demo. Start the server first, then:
+
+```bash
+python -m tools.capture states captures/states
+python -m tools.capture details captures/details
+```
+
+- `states` saves screenshots of the start, mid-attack, goal-reached and defended-replay states, in both themes at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
+- `details` checks the host details tooltip: before discovery neither the tooltip nor the page holds a full MAC or your IP; after `ip addr` and `arp-scan -l` the tooltips show the full addresses; Reset hides them again; focus, Esc and tap work; the replay shows everything. It also saves screenshots, and exits with status 1 if any check fails.
+
+Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address. The `captures/` folder is ignored by git.
+
 ## The browser demo
 
 The page has a top bar, the network map, the terminal and the event log:
