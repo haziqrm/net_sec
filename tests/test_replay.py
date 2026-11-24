@@ -122,3 +122,31 @@ def test_walkthrough_first_wait_is_delivered_then_intercepted():
 
 def test_default_replay_reports_its_mode():
     assert build_replay(LEVEL, ())["mode"] == "defended"
+
+
+def test_example_endpoint_does_not_touch_the_live_game(client):
+    client.post("/api/command", json={"line": "ip addr"})
+    client.post("/api/hint", json={"step": 1, "level": 1})
+    before = client.get("/api/state").json()
+
+    r = client.post("/api/replay", json={"mode": "example"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["mode"] == "example" and body["goal_met"] is True
+    assert len(body["frames"]) == len(LEVEL.walkthrough)
+
+    assert client.get("/api/state").json() == before
+    assert client.post("/api/command", json={"line": "tcpdump"}).json()["output"] == ["no packets captured"]
+
+
+def test_replay_with_no_body_or_defended_mode_is_unchanged(client):
+    client.post("/api/command", json={"line": SPOOF})
+    client.post("/api/command", json={"line": "wait"})
+    plain = client.post("/api/replay").json()
+    assert plain["mode"] == "defended" and plain["source"] == "yours"
+    assert client.post("/api/replay", json={"mode": "defended"}).json() == plain
+
+
+@pytest.mark.parametrize("body", [{"mode": "attack"}, {"mode": 1}])
+def test_replay_rejects_an_unknown_mode(client, body):
+    assert client.post("/api/replay", json=body).status_code == 422

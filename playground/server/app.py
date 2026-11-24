@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from playground.levels.arp_level1 import ARP_LEVEL_1, Level
-from playground.server.view import build_replay, run_line, snapshot
+from playground.server.view import build_example, build_replay, run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
@@ -36,6 +36,12 @@ npm run build</pre>
 
 class CommandIn(BaseModel):
     line: str = Field(max_length=MAX_LINE)
+
+
+class ReplayIn(BaseModel):
+    """Which walkthrough to play: the defended replay (default) or the worked example."""
+
+    mode: Literal["defended", "example"] = "defended"
 
 
 class HintIn(BaseModel):
@@ -79,8 +85,14 @@ class Game:
             self.hints_used.append({"step": step, "level": level, "clock": self.session.network.clock})
             return {"hints_used": list(self.hints_used)}
 
-    def replay(self) -> Dict[str, Any]:
-        """Replay against the defended network. The live session is not changed."""
+    def replay(self, mode: str = "defended") -> Dict[str, Any]:
+        """Frames for the walkthrough player. The live session is not changed.
+
+        ``defended`` re-runs the winning lines against the defended network;
+        ``example`` plays the level's worked example on an undefended copy.
+        """
+        if mode == "example":
+            return build_example(self.level)
         with self.lock:
             history = self.session.history
         return build_replay(self.level, history)
@@ -108,8 +120,8 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
         return game.hint(body.step, body.level)
 
     @app.post("/api/replay")
-    def replay() -> Dict[str, Any]:
-        return game.replay()
+    def replay(body: Optional[ReplayIn] = None) -> Dict[str, Any]:
+        return game.replay(body.mode if body else "defended")
 
     index_html = dist_dir / "index.html"
 
