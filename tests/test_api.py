@@ -1,6 +1,7 @@
 """Tests for the HTTP API around the ARP Level 1 session."""
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -111,36 +112,59 @@ def test_server_binds_to_localhost_only():
     assert HOST == "127.0.0.1"
 
 
-def test_index_page_is_served(client):
-    r = client.get("/")
+FRONTEND_SRC = Path(__file__).resolve().parents[1] / "frontend" / "src"
+
+
+@pytest.fixture
+def site(tmp_path):
+    """An app serving a stand-in build, so these tests do not need Node."""
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text('<!doctype html><div id="root"></div>', encoding="utf-8")
+    (tmp_path / "assets" / "index-abc.js").write_text("console.log(1)", encoding="utf-8")
+    (tmp_path / "assets" / "index-abc.css").write_text("body{}", encoding="utf-8")
+    return TestClient(create_app(dist_dir=tmp_path))
+
+
+def test_index_page_is_served(site):
+    r = site.get("/")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]
-    assert 'id="term-input"' in r.text and 'id="map"' in r.text
+    assert 'id="root"' in r.text
 
 
-@pytest.mark.parametrize(
-    "path, kind",
-    [
-        ("/static/app.js", "javascript"),
-        ("/static/map.js", "javascript"),
-        ("/static/app.css", "css"),
-        ("/static/theme.css", "css"),
-    ],
-)
-def test_static_assets_are_served(client, path, kind):
-    r = client.get(path)
+def test_missing_build_says_how_to_build(tmp_path):
+    r = TestClient(create_app(dist_dir=tmp_path / "nothing")).get("/")
+    assert r.status_code == 503 and "npm run build" in r.text
+
+
+@pytest.mark.parametrize("path, kind", [("/assets/index-abc.js", "javascript"), ("/assets/index-abc.css", "css")])
+def test_built_assets_are_served(site, path, kind):
+    r = site.get(path)
     assert r.status_code == 200 and kind in r.headers["content-type"]
 
 
-def test_map_script_has_no_emoji_and_no_full_macs(client):
+@pytest.mark.parametrize("path", ["/assets/../index.html", "/assets/%2e%2e/index.html", "/assets/nope.js", "/static/app.js"])
+def test_assets_do_not_leave_their_folder(site, path):
+    assert site.get(path).status_code == 404
+
+
+def frontend_source():
+    return {p.name: p.read_text(encoding="utf-8") for p in FRONTEND_SRC.rglob("*") if p.suffix in (".js", ".jsx", ".css")}
+
+
+def test_frontend_keeps_the_ids_scripts_rely_on():
+    """tools/capture.py and the README checks find the page by these ids."""
+    src = "\n".join(frontend_source().values())
+    for hook in ('id="term-input"', 'id="term-form"', 'id="map"', 'id="map-tip"', 'id="status-line"',
+                 'id="goal-line"', 'id="replay-btn"', 'id="reset-btn"', 'id="briefing-drawer"', "id={`node-${host.name}`}"):
+        assert hook in src, hook
+
+
+def test_map_has_no_emoji_and_shortens_macs():
     """The map draws its own SVG icons, and shows MACs only in short form."""
-    js = client.get("/static/map.js").text
-    assert "🔒" not in js  # the old lock emoji
-    assert "shortMacs" in js
-
-
-@pytest.mark.parametrize("path", ["/static/../app.py", "/static/%2e%2e/app.py", "/static/nope.js"])
-def test_static_does_not_leave_its_folder(client, path):
-    assert client.get(path).status_code == 404
+    src = frontend_source()
+    assert all("\U0001F512" not in text for text in src.values())  # the old lock emoji
+    assert "shortMacs(host.mac)" in src["NetworkMap.jsx"] and "shortMacs(row.mac)" in src["NetworkMap.jsx"]
+    assert "shortMacs(anim.label)" in src["packets.js"]
 
 
 def test_api_docs_are_off(client):

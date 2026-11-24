@@ -1,6 +1,6 @@
 """WCAG contrast check for the page's theme tokens.
 
-Reads playground/server/static/theme.css, resolves the DARK (``:root``) and
+Reads frontend/src/styles/theme.css, resolves the DARK (``:root``) and
 LIGHT (``[data-theme="light"]``) token sets, and computes the contrast ratio
 for every text/background pair the page uses.
 
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-THEME_CSS = Path(__file__).resolve().parents[1] / "playground" / "server" / "static" / "theme.css"
+THEME_CSS = Path(__file__).resolve().parents[1] / "frontend" / "src" / "styles" / "theme.css"
 
 NORMAL = 4.5
 LARGE = 3.0

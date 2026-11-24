@@ -30,6 +30,17 @@ Then:
 pip install -r requirements.txt
 ```
 
+The browser page is a React app in `frontend/`, built with Vite. Building it needs [Node.js](https://nodejs.org/) 20.19 or newer (22 LTS works). Build it once, and again after changing anything in `frontend/`:
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+This writes `frontend/dist/`, which the Python server serves. `dist/` and `node_modules/` are not committed.
+
 ### Run the demo
 
 The browser demo is ARP Level 1 on a single page. Start the server:
@@ -38,9 +49,11 @@ The browser demo is ARP Level 1 on a single page. Start the server:
 python -m playground.server
 ```
 
-Then open <http://127.0.0.1:8000>. The page opens straight into the level; there is no menu or login. Press Ctrl+C in the terminal to stop the server.
+Then open <http://127.0.0.1:8000>. The page opens straight into the level; there is no menu or login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
 
 The server listens on **127.0.0.1 only**, so it can be reached from this computer and nothing else on your network. This is fixed in `playground/server/__main__.py`. Do not start it with `--host 0.0.0.0` or put it behind a public address: it has no accounts and one shared session.
+
+**Working on the page:** run the Python server as above, and in a second terminal run `npm run dev` in `frontend/`. Then open <http://127.0.0.1:5173>: changes to the React code show up straight away, and requests to `/api` are passed to the server on port 8000. The dev server also listens on 127.0.0.1 only.
 
 To run the same engine without a browser, `python demo.py` prints the attack with and without the defence, and `python -m playground.shell` starts the terminal version (see [Try it](#try-it)).
 
@@ -70,7 +83,15 @@ python -m tools.capture details captures/details
 - `states` saves screenshots of the start, mid-attack, goal-reached and defended-replay states, in both themes at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
 - `details` checks the host details tooltip: before discovery neither the tooltip nor the page holds a full MAC or your IP; after `ip addr` and `arp-scan -l` the tooltips show the full addresses; Reset hides them again; focus, Esc and tap work; the replay shows everything. It also saves screenshots, and exits with status 1 if any check fails.
 
-Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address. The `captures/` folder is ignored by git.
+Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
+
+To compare two sets of screenshots (for example before and after a change to the page):
+
+```bash
+python -m tools.compare captures/before/states captures/after/states captures/diff
+```
+
+It prints the share of pixels that changed in each pair and where, and writes a diff image with the changes in magenta.
 
 ## The browser demo
 

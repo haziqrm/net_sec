@@ -2,6 +2,9 @@
 
 Plain HTTP, one session shared by whoever opens the page, nothing stored on disk.
 Run with ``python -m playground.server`` (binds to 127.0.0.1 only).
+
+The page itself is the React app in ``frontend/``. Build it once with
+``npm ci && npm run build`` in that folder; this server then serves ``frontend/dist``.
 """
 
 from __future__ import annotations
@@ -11,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -20,7 +23,15 @@ from playground.server.view import build_replay, run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+# Shown at / when the frontend has not been built yet.
+BUILD_NEEDED = """<!doctype html><meta charset="utf-8"><title>Build the frontend</title>
+<p>The page has not been built yet. In the project folder run:</p>
+<pre>cd frontend
+npm ci
+npm run build</pre>
+<p>then reload this page. See the README, "Run the demo".</p>"""
 
 
 class CommandIn(BaseModel):
@@ -56,7 +67,7 @@ class Game:
         return build_replay(self.level, history)
 
 
-def create_app(level: Level = ARP_LEVEL_1) -> FastAPI:
+def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> FastAPI:
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
     game = Game(level)
     app.state.game = game
@@ -77,11 +88,16 @@ def create_app(level: Level = ARP_LEVEL_1) -> FastAPI:
     def replay() -> Dict[str, Any]:
         return game.replay()
 
-    @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+    index_html = dist_dir / "index.html"
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    @app.get("/", include_in_schema=False, response_model=None)
+    def index() -> FileResponse | HTMLResponse:
+        if index_html.is_file():
+            return FileResponse(index_html)
+        return HTMLResponse(BUILD_NEEDED, status_code=503)
+
+    # Built JS/CSS (hashed file names). check_dir=False: the server starts before a build.
+    app.mount("/assets", StaticFiles(directory=dist_dir / "assets", check_dir=False), name="assets")
     return app
 
 
