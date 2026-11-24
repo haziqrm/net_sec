@@ -360,6 +360,37 @@ div.log-line { padding-left: 27px; }
 
 /* ----- terminal with Hint / Worked Example / Reset underneath ----- */
 .terminal-panel { grid-area: term; display: flex; flex-direction: column; }
+/* coach slot: one card between the terminal and its buttons; no space at all when empty */
+.coach {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px 8px 12px;
+  max-height: 96px; /* about three lines; scrolls beyond that */
+  overflow-y: auto;
+  background: var(--panel-raised);
+  border: 2px solid var(--edge);
+  border-left-width: 6px;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--panel-deep), inset 0 1px 0 var(--bevel-hi);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.coach[hidden] { display: none; }
+.coach-success { border-left-color: var(--accent); }
+.coach-info { border-left-color: var(--traffic); }
+.coach-warn { border-left-color: var(--poison); }
+.coach-error { border-left-color: var(--danger); }
+.coach-body { flex: 1; min-width: 0; }
+.coach-label { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
+.coach-text { font-weight: 700; color: var(--ink); }
+.coach-success .coach-text { color: var(--accent); }
+.coach-warn .coach-text { color: var(--poison); }
+.coach-error .coach-text { color: var(--danger); }
+.coach-detail { color: var(--ink-dim); }
+.coach-close { flex-shrink: 0; display: inline-flex; padding: 4px; box-shadow: 0 2px 0 var(--key-edge); }
+.coach-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
 .controls { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding-top: 10px; }
 .key { padding: 10px 14px; font-weight: 700; }
 .terminal {

@@ -7,12 +7,13 @@ using only the standard library. The demo must already be running.
 Usage:
     python -m tools.capture states  <out_dir>   # four states x two themes x two sizes
     python -m tools.capture details <out_dir>   # host-details checks and screenshots
+    python -m tools.capture layout  <out_dir>   # declutter checks: cards, legend, coach slot
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details`` exits with status 1 if any check fails.
+``details`` and ``layout`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -336,9 +337,59 @@ def run_details(page, out):
     return 1 if failures else 0
 
 
+# ----- layout: only the victim's card, legend of present states, coach slot ---------
+
+def run_layout(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    term_h = "document.getElementById('term').getBoundingClientRect().height"
+    legend = "[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')"
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        h0 = page.eval(term_h)
+        check(page.eval("document.getElementById('coach').hidden"), "start: coach slot hidden")
+        check(page.eval("document.getElementById('coach').getBoundingClientRect().height === 0"), "start: coach slot takes no space")
+        check(page.eval("document.querySelectorAll('#layer-badges .badge').length === 1 && !!document.getElementById('badge-victim')"),
+              "only the victim's ARP card is on the map")
+        check(page.eval("!!document.getElementById('captured-counter')"), "captured counter beside YOU")
+        check(page.eval("!document.querySelector('.teaching') && !document.getElementById('defence-switch')"),
+              "no teaching-view tag or disabled defence switch")
+        check(page.eval(legend) == "normal", "start: legend shows normal only")
+        page.shot(os.path.join(out, f"{theme}-1280x720-1-start.png"))
+
+        page.type(["ip addr"], 1200)
+        check(not page.eval("document.getElementById('coach').hidden"), "ip addr: coach shows feedback")
+        check("own IP and MAC" in (page.eval("document.getElementById('coach').innerText") or ""), "coach has the command's feedback")
+        page.type(["arp-scan -l", SOLUTION[2]], 3500)
+        check(page.eval(legend) == "poisoned,bypassed", "mid-attack: legend shows poisoned, bypassed")
+        page.shot(os.path.join(out, f"{theme}-1280x720-2-mid-attack.png"))
+        page.type(SOLUTION[3:], 4500)
+        check(page.eval(legend) == "intercepted,bypassed", "goal: legend shows intercepted, bypassed")
+        check("captured: 1" in page.eval("document.getElementById('captured-counter').textContent"), "goal: counter shows 1")
+        page.shot(os.path.join(out, f"{theme}-1280x720-3-goal.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-terminal-coach.png"), ".terminal-panel")
+
+        page.eval("document.querySelector('#coach .coach-close').click(); 1")
+        time.sleep(0.3)
+        check(abs(page.eval(term_h) - h0) < 0.5, "dismissed: terminal back to its full height")
+        page.click("replay-btn", 9)
+        check(page.eval("document.getElementById('coach').hidden"), "replay: coach slot hidden")
+        check(page.eval(legend) == "normal", "replay: legend shows normal only")
+        page.shot(os.path.join(out, f"{theme}-1280x720-4-defended-replay.png"))
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details"])
+    parser.add_argument("mode", choices=["states", "details", "layout"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -349,7 +400,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = (run_states if args.mode == "states" else run_details)(page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

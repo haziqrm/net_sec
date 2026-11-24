@@ -36,6 +36,7 @@ export default function App() {
   const [replay, setReplay] = useState({ on: false, text: "" });
   const [briefingOpen, setBriefingOpen] = useState(true);
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
+  const [coach, setCoach] = useState(null); // the coach slot under the terminal
 
   const nextId = useRef(0);
   const levelStart = useRef(Date.now());
@@ -121,10 +122,13 @@ export default function App() {
           if (name === "arp-scan") discovered.current.scan = true;
         }
         render(resp.snapshot);
+        // What happened, next to where the student is typing (also in the log).
+        setCoach({ kind: "feedback", level: resp.feedback.level, text: resp.feedback.message, detail: resp.feedback.hint });
       }
     } catch (err) {
       termWrite(err.message, "term-dim");
       logNote(err.message, "error");
+      setCoach({ kind: "feedback", level: "error", text: err.message });
     }
     scrollTerminal();
   };
@@ -133,6 +137,7 @@ export default function App() {
     try {
       const { snapshot } = await resetGame();
       showReplayView(false);
+      setCoach(null);
       levelStart.current = Date.now();
       setTermLines([]);
       setLog([]);
@@ -164,6 +169,7 @@ export default function App() {
     }
     const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
     showReplayView(true, `The victim now has a locked entry for the gateway. Re-running ${whose}…`);
+    setCoach(null); // the replay explains itself in its banner and the log
     termWrite("--- replay with a static ARP entry (your game is unchanged) ---", "term-replay");
     logNote(`Replay started: ${whose} against the defended network.`, "info");
 
@@ -250,6 +256,8 @@ export default function App() {
           onSubmit={onSubmit}
           onHistory={onHistory}
           onReset={() => enqueue(reset)}
+          coach={coach}
+          onDismissCoach={() => setCoach(null)}
         />
         <EventLog entries={log} />
       </main>

@@ -1,6 +1,8 @@
-// Terminal panel: output, the prompt line, and Hint / Worked Example / Reset underneath.
+// Terminal panel: output, the prompt line, the coach slot, and Hint / Worked Example /
+// Reset underneath.
 // Text from the server is rendered as text, never as HTML.
 import { useLayoutEffect, useRef } from "react";
+import Coach from "./Coach.jsx";
 
 export const PROMPT = "attacker#";
 
@@ -12,9 +14,11 @@ export const PROMPT = "attacker#";
  *   onSubmit: (line: string) => void,
  *   onHistory: (dir: -1 | 1) => string | null,
  *   onReset: () => void,
+ *   coach: ?import("./Coach.jsx").CoachMessage,
+ *   onDismissCoach: () => void,
  * }} props
  */
-export default function Terminal({ lines, scrollTick, inputRef, onSubmit, onHistory, onReset }) {
+export default function Terminal({ lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach }) {
   const termRef = useRef(null);
 
   // Scroll to the bottom when an action asks for it (after a command, each replay frame).
@@ -75,6 +79,7 @@ export default function Terminal({ lines, scrollTick, inputRef, onSubmit, onHist
           />
         </form>
       </div>
+      <Coach message={coach} onDismiss={onDismissCoach} />
       <div className="controls">
         <button id="hint-btn" type="button" className="key" disabled title="Hints come in a later step">Hint</button>
         <button id="example-btn" type="button" className="key" disabled title="The worked example comes in a later step">
