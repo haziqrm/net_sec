@@ -20,10 +20,12 @@ export const PROMPT = "attacker#";
  *   onNextHint: () => void,
  *   hintDisabled: boolean,
  *   readOnly: ?("defended"|"example"),
+ *   onExample: () => void,
+ *   exampleDisabled: boolean,
  * }} props
  */
 export default function Terminal({
-  lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly,
+  lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled,
 }) {
   const termRef = useRef(null);
 
@@ -87,10 +89,10 @@ export default function Terminal({
           />
         </form>
       </div>
-      <Coach message={coach} onDismiss={onDismissCoach} onNextHint={onNextHint} />
+      <Coach message={coach} onDismiss={onDismissCoach} onNextHint={onNextHint} onExample={onExample} />
       <div className="controls">
         <button id="hint-btn" type="button" className="key" disabled={hintDisabled} onClick={onHint}>Hint</button>
-        <button id="example-btn" type="button" className="key" disabled title="The worked example comes in a later step">
+        <button id="example-btn" type="button" className="key" disabled={exampleDisabled} onClick={onExample}>
           Worked Example
         </button>
         <button id="reset-btn" type="button" className="key" onClick={onReset}>Reset</button>

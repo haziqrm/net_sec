@@ -9,12 +9,13 @@ Usage:
     python -m tools.capture details <out_dir>   # host-details checks and screenshots
     python -m tools.capture layout  <out_dir>   # declutter checks: cards, legend, coach slot
     python -m tools.capture hints   <out_dir>   # hint checks: levels, log lines, dismiss and re-open
+    python -m tools.capture example <out_dir>   # worked example: confirm, stepper, exit clean-up
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout`` and ``hints`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints`` and ``example`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -153,6 +154,15 @@ class Page:
     def click(self, element_id, wait_s):
         self.eval(f"document.getElementById('{element_id}').click(); 1")
         time.sleep(wait_s)
+
+    def wait_for(self, expr, timeout_s=20):
+        """Poll until a JS expression is truthy; returns whether it became so."""
+        end = time.time() + timeout_s
+        while time.time() < end:
+            if self.eval(expr):
+                return True
+            time.sleep(0.2)
+        return False
 
     def mouse(self, x, y):
         self.dt.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
@@ -428,7 +438,8 @@ def run_hints(page, out):
         check(page.eval(label) == "Hint 3 of 3", "Next hint shows Hint 3 of 3")
         check(page.eval(f"{coach}.querySelector('code')?.textContent") == "help arpspoof", "level 3: `help arpspoof` shown as code")
         check(page.eval("!document.getElementById('next-hint-btn')"), "level 3: no Next hint button")
-        check("last hint" in page.eval(f"{coach}.innerText"), "level 3: last-hint note")
+        check("Last hint" in page.eval(f"{coach}.innerText") and page.eval("!!document.getElementById('hint-example-btn')"),
+              "level 3: last-hint note and worked-example offer")
         check(page.eval(f"!{addr}.test({coach}.innerText)"), "level 3: no IP or MAC in the hint")
         check(page.eval(f"{coach}.scrollHeight <= {coach}.clientHeight + 1"), "level 3: card fits without scrolling")
         page.shot(os.path.join(out, f"{theme}-1280x720-hint-level3.png"))
@@ -455,9 +466,120 @@ def run_hints(page, out):
     return 1 if failures else 0
 
 
+# ----- worked example: confirm, stepper, captions, exit clean-up --------------------
+
+def run_example(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    state = "fetch('/api/state').then(r => r.text())"
+    pos = "(document.getElementById('walk-pos')?.textContent || '')"
+    label = "document.querySelector('#coach .coach-label')?.textContent || ''"
+    term = "document.getElementById('term-out').innerText"
+    examples_in_term = f"({term}.match(/\\[example\\] attacker#/g) || []).length"
+    examples_in_log = "[...document.querySelectorAll('#log .log-cmd')].filter(e => e.textContent.startsWith('EXAMPLE')).length"
+    dialog_open = "document.getElementById('example-dialog').open"
+    hidden_addrs = "!/aa:aa:aa:aa:aa:0[15]|10\\.0\\.0\\.[15]\\b/.test(document.body.innerHTML)"
+
+    def step_to(n):
+        page.click("walk-next", 0.1)
+        return page.wait_for(f"{pos} === 'Step {n} of 6' && document.getElementById('walk-next')?.disabled === false")
+
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        page.type(["ip addr"], 1200)
+        before = page.eval(state)
+
+        page.click("example-btn", 0.4)
+        check(page.eval(dialog_open), "Worked Example asks to confirm first")
+        check("full solution" in page.eval("document.getElementById('example-dialog').innerText"), "dialog says it shows the full solution")
+        page.shot(os.path.join(out, f"{theme}-1280x720-1-confirm.png"))
+        page.click("example-cancel", 0.4)
+        check(not page.eval(dialog_open) and page.eval("!document.getElementById('stepper')"), "Cancel closes it and starts nothing")
+
+        page.click("example-btn", 0.4)
+        page.click("example-confirm", 1.0)
+        check(page.eval("document.querySelector('#replay-banner strong')?.textContent") == "Worked example.", "banner: Worked example.")
+        check(page.eval(pos) == "Ready: 6 steps", "stepper: Ready: 6 steps")
+        check(page.eval(label) == "Worked example", "coach shows the example's opening card")
+        check(page.eval("document.getElementById('term-input').disabled"), "terminal is read-only")
+        check(page.eval("document.getElementById('hint-btn').disabled && document.getElementById('example-btn').disabled"),
+              "Hint and Worked Example disabled during the example")
+        check(page.eval("document.getElementById('walk-back').disabled"), "Back disabled at the start")
+
+        for n in (1, 2, 3):
+            check(step_to(n), f"Next reaches step {n}")
+        check(page.eval(label) == "Worked example · step 3 of 6", "caption label: step 3 of 6")
+        check("Nothing is wrong yet" in page.eval("document.getElementById('coach').innerText"), "caption for step 3")
+        check(page.eval(examples_in_term) == 3, "terminal shows the 3 example commands")
+        check(page.eval(examples_in_log) == 3, "log has 3 EXAMPLE command lines")
+        check(step_to(4), "Next reaches step 4 (arpspoof)")
+        check("believes it" in page.eval("document.getElementById('coach').innerText"), "caption for step 4")
+        page.shot(os.path.join(out, f"{theme}-1280x720-2-mid-step.png"))
+
+        page.click("walk-back", 0.5)
+        check(page.eval(pos) == "Step 3 of 6", "Back goes to step 3")
+        check(page.eval(examples_in_term) == 3 and page.eval(examples_in_log) == 3, "Back removes step 4's terminal and log lines")
+        check("Nothing is wrong yet" in page.eval("document.getElementById('coach').innerText"), "Back shows step 3's caption")
+        check(page.eval("[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')") == "normal",
+              "Back redraws step 3's map (not poisoned)")
+
+        page.click("walk-auto", 0.3)
+        check(page.eval("document.getElementById('walk-auto').textContent") == "Pause", "Auto-play turns into Pause")
+        check(page.wait_for(f"{pos} === 'Step 6 of 6' && !!document.getElementById('walk-try')", 40), "Auto-play runs to step 6")
+        check("captured: 1" in page.eval("document.getElementById('captured-counter').textContent"), "end: captured 1 on the map")
+        check("try it yourself" in page.eval("document.getElementById('replay-text').textContent"), "end: banner says try it yourself")
+        page.shot(os.path.join(out, f"{theme}-1280x720-3-end.png"))
+
+        page.click("walk-exit", 1.0)
+        check(page.eval("!document.getElementById('stepper') && document.getElementById('replay-banner').hidden"), "exit: stepper and banner gone")
+        check(page.eval(examples_in_term) == 0 and "worked example" not in page.eval(term), "exit: example lines removed from the terminal")
+        check(page.eval(examples_in_log) == 0, "exit: EXAMPLE lines removed from the log")
+        check(page.eval("[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed (6 steps)')"),
+              "exit: log line Worked example viewed (6 steps)")
+        check(page.eval(hidden_addrs), "exit: no victim or gateway address anywhere in the DOM")
+        check(page.eval(state) == before, "/api/state identical before and after the example")
+        check(not page.eval("document.getElementById('term-input').disabled"), "exit: terminal usable again")
+
+        # The last hint offers the worked example.
+        page.click("hint-btn", 0.3)
+        page.click("next-hint-btn", 0.3)
+        page.click("next-hint-btn", 0.3)
+        check(page.eval("!!document.getElementById('hint-example-btn')"), "hint 3 offers the worked example")
+        page.click("hint-example-btn", 0.4)
+        check(page.eval(dialog_open), "the offer opens the confirm dialog")
+        page.shot(os.path.join(out, f"{theme}-closeup-hint3-offer.png"), ".terminal-panel")
+        page.click("example-cancel", 0.3)
+
+        # Partly viewed, then Reset and try it yourself.
+        page.click("example-btn", 0.3)
+        page.click("example-confirm", 1.0)
+        step_to(1)
+        page.click("walk-exit", 1.0)
+        check(page.eval("[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed (1 of 6 steps)')"),
+              "partial view logged as 1 of 6 steps")
+        page.click("example-btn", 0.3)
+        page.click("example-confirm", 1.0)
+        page.click("walk-auto", 0.3)
+        page.wait_for("!!document.getElementById('walk-try')", 40)
+        page.click("walk-try", 1.5)
+        check(page.eval("!document.getElementById('stepper')") and "Type help for commands." in page.eval(term)
+              and page.eval(examples_in_term) == 0, "Reset and try it yourself starts a fresh game")
+        check(page.eval(hidden_addrs) and "IP ?" in page.eval("document.getElementById('map').textContent"),
+              "fresh game: addresses hidden again")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -468,7 +590,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

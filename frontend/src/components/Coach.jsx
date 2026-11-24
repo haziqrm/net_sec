@@ -32,8 +32,8 @@ function WithCode({ text }) {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
-/** @param {{message: ?CoachMessage, onDismiss: () => void, onNextHint: () => void}} props */
-export default function Coach({ message, onDismiss, onNextHint }) {
+/** @param {{message: ?CoachMessage, onDismiss: () => void, onNextHint: () => void, onExample: () => void}} props */
+export default function Coach({ message, onDismiss, onNextHint, onExample }) {
   const closeRef = useRef(null);
   const kind = message && message.kind;
   const isHint = kind === "hint";
@@ -61,7 +61,12 @@ export default function Coach({ message, onDismiss, onNextHint }) {
                 {message.hint < message.total ? (
                   <button id="next-hint-btn" type="button" className="key coach-next" onClick={next}>Next hint</button>
                 ) : (
-                  <div className="coach-detail">That was the last hint for this step.</div>
+                  <div className="coach-offer">
+                    <span className="coach-detail">Last hint. Still stuck?</span>
+                    <button id="hint-example-btn" type="button" className="key coach-next" onClick={onExample}>
+                      Worked example
+                    </button>
+                  </div>
                 )}
               </>
             ) : (

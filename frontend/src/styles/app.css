@@ -206,10 +206,20 @@ button:disabled { opacity: .55; cursor: default; }
 .log > li.replay, .log > li.example { background: var(--panel-raised); }
 /* walkthrough stepper under the map */
 .stepper { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border: 2px solid var(--traffic); border-radius: 10px; background: var(--panel-raised); }
-.stepper button { padding: 6px 12px; font-weight: 700; }
+.stepper button { padding: 6px 12px; font-weight: 700; white-space: nowrap; }
 .stepper-pos { min-width: 9em; text-align: center; font-weight: 700; color: var(--ink); }
 .stepper-gap { flex: 1; }
 #walk-auto[aria-pressed="true"] { border-color: var(--traffic); }
+.stepper-go, .confirm-go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.coach-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
+.coach-offer .coach-next { margin-top: 0; }
+/* worked-example confirm dialog */
+dialog.confirm { max-width: 420px; padding: 18px 20px; color: var(--ink); background: var(--panel-raised); border: 2px solid var(--traffic); border-radius: 12px; }
+dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog.confirm h2 { margin: 0 0 8px; font-size: 16px; }
+dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.confirm-actions button { padding: 8px 14px; font-weight: 700; }
 .log > li.summary .log-text { color: var(--traffic); }
 .log > li.summary { border-color: var(--traffic); background: var(--panel-raised); }
 .term-replay { color: var(--term-replay); }
@@ -384,7 +394,7 @@ div.log-line { padding-left: 27px; }
   line-height: 1.45;
 }
 .coach[hidden] { display: none; }
-.coach-hint { border-left-color: var(--focus); max-height: 150px; }
+.coach-hint { border-left-color: var(--focus); max-height: 170px; }
 .coach-caption { border-left-color: var(--traffic); max-height: 150px; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }

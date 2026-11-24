@@ -21,6 +21,7 @@ import Drawer from "./components/Drawer.jsx";
 import MapPanel from "./components/MapPanel.jsx";
 import Terminal, { PROMPT } from "./components/Terminal.jsx";
 import EventLog from "./components/EventLog.jsx";
+import ExampleDialog from "./components/ExampleDialog.jsx";
 import NetworkMap from "./map/NetworkMap.jsx";
 import HostTip from "./map/HostTip.jsx";
 
@@ -44,11 +45,12 @@ export default function App() {
   const [termLines, setTermLines] = useState([]);
   const [scrollTick, setScrollTick] = useState(0);
   const [log, setLog] = useState([]);
-  // The walkthrough player, or null: {mode, intro, text, index, total, playing, done}.
+  // The walkthrough player, or null: {mode, intro, text, index, total, playing, busy, done}.
   const [walk, setWalk] = useState(null);
   const [briefingOpen, setBriefingOpen] = useState(true);
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
+  const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog
 
   const nextId = useRef(0);
   const levelStart = useRef(Date.now());
@@ -242,7 +244,7 @@ export default function App() {
     walkIndex.current = i;
     walkSeen.current = Math.max(walkSeen.current, i);
     if (mode === "example") setCoach(captionCard(i));
-    setWalk((s) => s && { ...s, index: i });
+    setWalk((s) => s && { ...s, index: i, busy: true }); // Back and Next wait for the packets
     termEcho(frame.line, w.prompt, "term-replay", i);
     for (const out of frame.output) termWrite(out, outputClass(out), i);
     scrollTerminal();
@@ -250,6 +252,7 @@ export default function App() {
     await animate(frame.animations);
     if (walkData.current !== data) return; // reset or exit while the packets moved
     setMapView({ snap: frame.snapshot, reveal: null });
+    setWalk((s) => s && { ...s, busy: false });
     if (last) {
       termWrite(mode === "defended" ? "--- end of replay ---" : "--- end of worked example ---", "term-replay", i);
       scrollTerminal();
@@ -380,6 +383,12 @@ export default function App() {
     onNext: () => { stopPlaying(); enqueue(stepForward); },
     onAuto: () => (walkPlaying.current ? stopPlaying() : enqueue(autoPlay)),
     onExit: () => { stopPlaying(); enqueue(exitWalk); },
+    onTry: () => { stopPlaying(); enqueue(exitWalk); enqueue(reset); },
+  };
+  const askExample = () => { if (!replaying.current) setConfirmExample(true); };
+  const startExample = () => {
+    setConfirmExample(false);
+    enqueue(() => startWalk("example"));
   };
   const onHistory = (dir) => {
     const h = history.current;
@@ -435,9 +444,12 @@ export default function App() {
           onHint={openHint}
           onNextHint={nextHint}
           hintDisabled={!gameSnap || gameSnap.goal.met || !!walk}
+          onExample={askExample}
+          exampleDisabled={!level || !!walk}
         />
         <EventLog entries={log} />
       </main>
+      <ExampleDialog open={confirmExample} onConfirm={startExample} onClose={() => setConfirmExample(false)} />
     </>
   );
 }

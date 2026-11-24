@@ -7,27 +7,35 @@ const TITLE = { defended: "Replay: defended network.", example: "Worked example.
 
 /**
  * @typedef {{mode: "defended"|"example", text: string, index: number, total: number,
- *            playing: boolean, done: boolean}} Walk
+ *            playing: boolean, busy: boolean, done: boolean}} Walk
  */
 
 /** Back, step count, Next, Auto-play and Exit, under the map while a walkthrough is on. */
-function Stepper({ walk, onBack, onNext, onAuto, onExit }) {
+function Stepper({ walk, onBack, onNext, onAuto, onExit, onTry }) {
   const where = walk.index < 0 ? `Ready: ${walk.total} steps` : `Step ${walk.index + 1} of ${walk.total}`;
   return (
     <div id="stepper" className="stepper" role="group" aria-label={TITLE[walk.mode]}>
-      <button id="walk-back" type="button" onClick={onBack} disabled={walk.index < 0 || walk.playing}>Back</button>
+      <button id="walk-back" type="button" onClick={onBack} disabled={walk.index < 0 || walk.playing || walk.busy}>Back</button>
       <span id="walk-pos" className="stepper-pos" aria-live="polite">{where}</span>
-      <button id="walk-next" type="button" onClick={onNext} disabled={walk.done || walk.playing}>Next</button>
-      <button id="walk-auto" type="button" onClick={onAuto} disabled={walk.done} aria-pressed={walk.playing}>
-        {walk.playing ? "Pause" : "Auto-play"}
-      </button>
+      {/* At the end, Next and Auto-play make way for what to do next. */}
+      {!walk.done && (
+        <>
+          <button id="walk-next" type="button" onClick={onNext} disabled={walk.playing || walk.busy}>Next</button>
+          <button id="walk-auto" type="button" onClick={onAuto} aria-pressed={walk.playing}>
+            {walk.playing ? "Pause" : "Auto-play"}
+          </button>
+        </>
+      )}
       <span className="stepper-gap" />
+      {walk.done && walk.mode === "example" && (
+        <button id="walk-try" type="button" className="stepper-go" onClick={onTry}>Reset and try it yourself</button>
+      )}
       <button id="walk-exit" type="button" onClick={onExit}>Back to your game</button>
     </div>
   );
 }
 
-export default function MapPanel({ snap, walk, onBack, onNext, onAuto, onExit, briefingOpen, drawer, children }) {
+export default function MapPanel({ snap, walk, onBack, onNext, onAuto, onExit, onTry, briefingOpen, drawer, children }) {
   const status = snap ? statusOf(snap) : { text: "Status: …", cls: "" };
   return (
     <section className={"panel plate map-panel" + (walk ? " replaying" : "")} aria-label="Network map">
@@ -45,7 +53,7 @@ export default function MapPanel({ snap, walk, onBack, onNext, onAuto, onExit, b
         {children}
         {drawer}
       </div>
-      {walk && <Stepper walk={walk} onBack={onBack} onNext={onNext} onAuto={onAuto} onExit={onExit} />}
+      {walk && <Stepper walk={walk} onBack={onBack} onNext={onNext} onAuto={onAuto} onExit={onExit} onTry={onTry} />}
       <div className="map-foot">
         <p id="status-line" className={("status-line " + status.cls).trim()} aria-live="polite">{status.text}</p>
         {/* Only the cable states on the map right now. */}
