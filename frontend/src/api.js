@@ -33,3 +33,11 @@ export const sendCommand = (line) => api("POST", "/api/command", { line });
 
 /** @returns {Promise<import("./types").ReplayResponse>} */
 export const getReplay = () => api("POST", "/api/replay");
+
+/**
+ * Record that a hint was shown. Steps and levels count from 1.
+ * @param {number} step
+ * @param {number} level
+ * @returns {Promise<{hints_used: {step: number, level: number, clock: number}[]}>}
+ */
+export const postHint = (step, level) => api("POST", "/api/hint", { step, level });

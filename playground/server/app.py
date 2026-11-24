@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -38,6 +38,13 @@ class CommandIn(BaseModel):
     line: str = Field(max_length=MAX_LINE)
 
 
+class HintIn(BaseModel):
+    """A hint the student has just opened: goal step and hint level, both from 1."""
+
+    step: int = Field(ge=1)
+    level: int = Field(ge=1)
+
+
 class Game:
     """The single live session. A lock keeps concurrent requests from interleaving."""
 
@@ -45,10 +52,13 @@ class Game:
         self.level = level
         self.lock = threading.Lock()
         self.session: Session = level.new_session()
+        # Hints opened in this game, in order. Kept in memory only, for later logging.
+        self.hints_used: List[Dict[str, int]] = []
 
     def reset(self) -> Dict[str, Any]:
         with self.lock:
             self.session = self.level.new_session()
+            self.hints_used = []
             return {"snapshot": snapshot(self.session, self.level)}
 
     def state(self) -> Dict[str, Any]:
@@ -59,6 +69,15 @@ class Game:
         with self.lock:
             self.session, response = run_line(self.level, self.session, line)
             return response
+
+    def hint(self, step: int, level: int) -> Dict[str, Any]:
+        """Record that hint ``level`` of goal step ``step`` was shown."""
+        steps = self.level.goal_steps
+        if step > len(steps) or level > len(steps[step - 1].hints):
+            raise HTTPException(status_code=422, detail="No such hint.")
+        with self.lock:
+            self.hints_used.append({"step": step, "level": level, "clock": self.session.network.clock})
+            return {"hints_used": list(self.hints_used)}
 
     def replay(self) -> Dict[str, Any]:
         """Replay against the defended network. The live session is not changed."""
@@ -83,6 +102,10 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
     @app.post("/api/command")
     def command(body: CommandIn) -> Dict[str, Any]:
         return game.command(body.line)
+
+    @app.post("/api/hint")
+    def hint(body: HintIn) -> Dict[str, Any]:
+        return game.hint(body.step, body.level)
 
     @app.post("/api/replay")
     def replay() -> Dict[str, Any]:
