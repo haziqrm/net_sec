@@ -27,6 +27,23 @@ import { useRef } from "react";
  * @typedef {FeedbackMessage | HintMessage | CaptionMessage} CoachMessage
  */
 
+// Small drawn marks for the label: a tick, a warning triangle, a cross, an "i", a
+// light bulb (hint) and a play mark (worked example).
+const ICON = {
+  success: "M5 12.5l4.5 4.5L19 7.5",
+  warn: "M12 4l9 16H3z M12 10v4 M12 17.5v.01",
+  error: "M6 6l12 12M18 6L6 18",
+  info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v6 M12 7.5v.01",
+  hint: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
+  caption: "M7 4l12 8-12 8z",
+};
+
+function KindIcon({ name }) {
+  return (
+    <svg className="coach-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[name] || ICON.info} /></svg>
+  );
+}
+
 /** Text with `backticked` parts as <code>. Rendered as text, never as HTML. */
 function WithCode({ text }) {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
@@ -54,7 +71,7 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
       {message && (
         <>
           <div className="coach-body">
-            <div className="coach-label">{label}</div>
+            <div className="coach-label"><KindIcon name={kind === "feedback" ? message.level : kind} />{label}</div>
             {isHint ? (
               <>
                 <div className="coach-text"><WithCode text={message.text} /></div>

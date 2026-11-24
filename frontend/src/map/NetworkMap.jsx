@@ -155,10 +155,7 @@ function ArpCard({ host, p, reveal, ownerOfIp }) {
         return (
           <g key={row.ip}>
             {row.changed && (
-              <>
-                <rect x={x + 4} y={ry + 1} width={BADGE_W - 8} height={ROW_H - 2} rx={5} className="row-changed" />
-                <rect x={x + 4} y={ry + 1} width={5} height={ROW_H - 2} rx={2} className="row-changed-bar" />
-              </>
+              <rect x={x + 4} y={ry + 1} width={BADGE_W - 8} height={ROW_H - 2} rx={5} className="row-changed" />
             )}
             <text x={x + 14} y={ry + 22} className="badge-row">
               <tspan>{`${row.ip} → ${shortMacs(row.mac)} `}</tspan>

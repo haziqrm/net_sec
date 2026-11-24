@@ -203,7 +203,7 @@ button:disabled { opacity: .55; cursor: default; }
 .replay-banner[hidden] { display: none; }
 .replay-banner button { flex-shrink: 0; }
 .map-panel.replaying { border-color: var(--traffic); outline: 2px dashed var(--traffic); outline-offset: 3px; }
-.log > li.replay, .log > li.example { background: var(--panel-raised); }
+
 /* walkthrough stepper under the map */
 .stepper { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border: 2px solid var(--traffic); border-radius: 10px; background: var(--panel-raised); }
 .stepper button { padding: 6px 12px; font-weight: 700; white-space: nowrap; }
@@ -221,7 +221,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .confirm-actions button { padding: 8px 14px; font-weight: 700; }
 .log > li.summary .log-text { color: var(--traffic); }
-.log > li.summary { border-color: var(--traffic); background: var(--panel-raised); }
+.log > li.summary .log-text { font-weight: 700; }
 .term-replay { color: var(--term-replay); }
 .term-replay .prompt { color: var(--term-replay); }
 
@@ -294,7 +294,6 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .owner { fill: var(--accent); }
 .owner-bad { fill: var(--danger); font-weight: 700; }
 .row-changed { fill: var(--highlight); }
-.row-changed-bar { fill: var(--poison); }
 .chip-bg { fill: var(--poison); }
 .chip-text { font-size: 21px; font-weight: 700; fill: var(--poison-ink); }
 .lock-icon { fill: none; stroke: var(--lock); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -351,12 +350,12 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 /* ----- event log: full width, oldest first, timestamped ----- */
 .log-panel { grid-area: log; display: flex; flex-direction: column; }
 .log { position: relative; list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-.log > li { border-left: 4px solid var(--edge); margin-bottom: 3px; background: var(--panel-raised); border-radius: 0 6px 6px 0; }
-.log > li.success { border-color: var(--accent); }
-.log > li.info { border-color: var(--traffic); }
-.log > li.warn { border-color: var(--poison); }
-.log > li.error { border-color: var(--danger); }
-.log > li.event { border-color: var(--edge-soft); margin-left: 14px; }
+/* Rows are told apart by thin dividers, indentation and text colour; no accent stripes.
+   A command and the events it caused form one group: the divider goes above the command. */
+.log > li { border-top: 1px solid var(--edge-soft); }
+.log > li:first-child { border-top: none; }
+.log > li.event { border-top: none; margin-left: 22px; }
+.log > li.event .log-line { padding-top: 1px; padding-bottom: 1px; }
 /* one line per entry; long text is cut with an ellipsis, the rest is behind the expander */
 .log-line { display: flex; align-items: baseline; gap: 10px; padding: 3px 10px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; }
 summary.log-line { cursor: pointer; list-style: none; }
@@ -392,23 +391,23 @@ div.log-line { padding-left: 27px; }
   overflow-y: auto;
   background: var(--panel-raised);
   border: 2px solid var(--edge);
-  border-left-width: 6px;
   border-radius: 10px;
   box-shadow: 0 4px 0 var(--panel-deep), inset 0 1px 0 var(--bevel-hi);
   font-size: 13px;
   line-height: 1.45;
 }
 .coach[hidden] { display: none; }
-.coach-hint { border-left-color: var(--focus); max-height: 170px; }
-.coach-caption { border-left-color: var(--traffic); max-height: 150px; }
+.coach-hint, .coach-caption { max-height: 170px; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
-.coach-success { border-left-color: var(--accent); }
-.coach-info { border-left-color: var(--traffic); }
-.coach-warn { border-left-color: var(--poison); }
-.coach-error { border-left-color: var(--danger); }
 .coach-body { flex: 1; min-width: 0; }
-.coach-label { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
+.coach-label { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
+/* a small drawn mark beside the label says what kind of message it is */
+.coach-icon { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.coach-success .coach-icon { color: var(--accent); }
+.coach-warn .coach-icon { color: var(--poison); }
+.coach-error .coach-icon { color: var(--danger); }
+.coach-hint .coach-icon, .coach-caption .coach-icon, .coach-info .coach-icon { color: var(--traffic); }
 .coach-text { font-weight: 700; color: var(--ink); }
 .coach-success .coach-text { color: var(--accent); }
 .coach-warn .coach-text { color: var(--poison); }

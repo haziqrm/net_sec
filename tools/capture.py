@@ -392,6 +392,18 @@ def run_layout(page, out):
         check("captured: 1" in page.eval("document.getElementById('captured-counter').textContent"), "goal: counter shows 1")
         page.shot(os.path.join(out, f"{theme}-1280x720-3-goal.png"))
         page.shot(os.path.join(out, f"{theme}-closeup-terminal-coach.png"), ".terminal-panel")
+        # No coloured left-edge stripes anywhere: no element whose left border is
+        # thicker than its right one, and no bar drawn at the left of a changed ARP row.
+        page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = true); 1")
+        stripes = page.eval("""[...document.querySelectorAll('body *')].filter(el => {
+            const c = getComputedStyle(el); const l = parseFloat(c.borderLeftWidth), r = parseFloat(c.borderRightWidth);
+            return c.borderLeftStyle !== 'none' && l > r; }).map(el => el.id || el.className.baseVal || el.className)""")
+        check(stripes == [] and page.eval("!document.querySelector('.row-changed-bar')"),
+              "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
+        page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = false);"
+                  " const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; 1")
+        time.sleep(0.2)
+        page.shot(os.path.join(out, f"{theme}-closeup-event-log.png"), ".log-panel")
 
         page.eval("document.querySelector('#coach .coach-close').click(); 1")
         time.sleep(0.3)
