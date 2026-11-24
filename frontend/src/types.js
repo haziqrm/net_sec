@@ -107,13 +107,14 @@
  */
 
 /**
- * @typedef {CommandResponse & {line: string}} ReplayFrame
+ * @typedef {CommandResponse & {line: string, caption?: string}} ReplayFrame
  */
 
 /**
  * Response of POST /api/replay.
  * @typedef {Object} ReplayResponse
- * @property {"yours"|"solution"} source
+ * @property {"defended"|"example"} mode
+ * @property {"yours"|"recorded"|"walkthrough"} source
  * @property {string[]} lines
  * @property {Snapshot} start
  * @property {ReplayFrame[]} frames

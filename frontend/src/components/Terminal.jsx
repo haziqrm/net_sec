@@ -19,10 +19,11 @@ export const PROMPT = "attacker#";
  *   onHint: () => void,
  *   onNextHint: () => void,
  *   hintDisabled: boolean,
+ *   readOnly: ?("defended"|"example"),
  * }} props
  */
 export default function Terminal({
-  lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled,
+  lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly,
 }) {
   const termRef = useRef(null);
 
@@ -50,7 +51,7 @@ export default function Terminal({
   };
 
   const focusInput = () => {
-    if (!window.getSelection().toString()) inputRef.current.focus();
+    if (!readOnly && !window.getSelection().toString()) inputRef.current.focus();
   };
 
   return (
@@ -81,6 +82,8 @@ export default function Terminal({
             spellCheck={false}
             autoCapitalize="off"
             onKeyDown={keyDown}
+            disabled={!!readOnly}
+            placeholder={readOnly ? `${readOnly === "example" ? "Worked example" : "Replay"}: use the buttons under the map` : undefined}
           />
         </form>
       </div>

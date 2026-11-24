@@ -14,7 +14,10 @@ export async function api(method, path, body) {
     opts.body = JSON.stringify(body);
   }
   const res = await fetch(path, opts);
-  if (res.status === 422) throw new Error("The server could not accept that line (max 200 characters).");
+  if (res.status === 422) {
+    throw new Error(path === "/api/command" ? "The server could not accept that line (max 200 characters)."
+      : "The server could not accept that request.");
+  }
   if (!res.ok) throw new Error(`Server error ${res.status}.`);
   return res.json();
 }
@@ -31,8 +34,12 @@ export const getState = () => api("GET", "/api/state");
  */
 export const sendCommand = (line) => api("POST", "/api/command", { line });
 
-/** @returns {Promise<import("./types").ReplayResponse>} */
-export const getReplay = () => api("POST", "/api/replay");
+/**
+ * Frames for the walkthrough player.
+ * @param {"defended"|"example"} mode
+ * @returns {Promise<import("./types").ReplayResponse>}
+ */
+export const getReplay = (mode = "defended") => api("POST", "/api/replay", { mode });
 
 /**
  * Record that a hint was shown. Steps and levels count from 1.

@@ -5,7 +5,12 @@
 //   2. the packets travel across the map, which still shows the OLD state,
 //   3. only then is the new snapshot committed to state and drawn,
 // so an ARP card changes at the moment its packet lands. All actions (commands,
-// reset, replay) run one at a time through the action queue.
+// reset, walkthrough steps) run one at a time through the action queue.
+//
+// The defended replay and the worked example share one walkthrough player: the
+// server sends a start snapshot and one frame per command, and the player steps
+// through them (Back, Next, Auto-play, Exit). While it runs the terminal is
+// read-only and the map shows every address; the live game is not touched.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getReplay, getState, postHint, resetGame, sendCommand } from "./api.js";
 import { outputClass, stamp } from "./format.js";
@@ -19,8 +24,14 @@ import EventLog from "./components/EventLog.jsx";
 import NetworkMap from "./map/NetworkMap.jsx";
 import HostTip from "./map/HostTip.jsx";
 
-const REPLAY_PROMPT = "[replay] attacker#";
 const FRAME_PAUSE_MS = 600;
+const CAPTION_PAUSE_MS = 2600; // auto-play in the worked example: time to read the caption
+
+/** How each walkthrough looks: log tag and class, terminal prompt, auto-play pause. */
+const WALK = {
+  defended: { tag: "REPLAY", cls: "replay", prompt: "[replay] attacker#", pause: FRAME_PAUSE_MS },
+  example: { tag: "EXAMPLE", cls: "example", prompt: "[example] attacker#", pause: CAPTION_PAUSE_MS },
+};
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function App() {
@@ -33,7 +44,8 @@ export default function App() {
   const [termLines, setTermLines] = useState([]);
   const [scrollTick, setScrollTick] = useState(0);
   const [log, setLog] = useState([]);
-  const [replay, setReplay] = useState({ on: false, text: "" });
+  // The walkthrough player, or null: {mode, intro, text, index, total, playing, done}.
+  const [walk, setWalk] = useState(null);
   const [briefingOpen, setBriefingOpen] = useState(true);
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
@@ -42,7 +54,12 @@ export default function App() {
   const levelStart = useRef(Date.now());
   const history = useRef([]);
   const historyPos = useRef(0);
-  const replaying = useRef(false);
+  const replaying = useRef(false); // a walkthrough is on screen
+  const walkData = useRef(null); // the server's ReplayResponse
+  const walkMode = useRef(null);
+  const walkIndex = useRef(-1); // last frame drawn; -1 is the start snapshot
+  const walkSeen = useRef(-1); // furthest frame reached
+  const walkPlaying = useRef(false);
   const inputRef = useRef(null);
   const map = useRef(null); // imperative handle: map.current.animate(animations)
 
@@ -55,29 +72,33 @@ export default function App() {
 
   // ----- terminal and log helpers (append only) ---------------------------------
   const id = () => ++nextId.current;
-  const termWrite = (text, cls = "") => setTermLines((ls) => [...ls, { id: id(), text, cls }]);
-  const termEcho = (text, prompt = PROMPT, cls = "term-echo") =>
-    setTermLines((ls) => [...ls, { id: id(), echo: true, prompt, text, cls }]);
+  // `walk` marks terminal lines and log entries that belong to a walkthrough frame, so
+  // Back can take them away again (and leaving the worked example removes them all).
+  const termWrite = (text, cls = "", walk = undefined) => setTermLines((ls) => [...ls, { id: id(), text, cls, walk }]);
+  const termEcho = (text, prompt = PROMPT, cls = "term-echo", walk = undefined) =>
+    setTermLines((ls) => [...ls, { id: id(), echo: true, prompt, text, cls, walk }]);
   const scrollTerminal = () => setScrollTick((t) => t + 1);
   const addLog = (entry) => setLog((ls) => [...ls, { id: id(), time: stamp(levelStart.current), ...entry }]);
 
-  const logEntry = (line, resp, isReplay = false) => {
+  /** @param {?{tag: string, cls: string}} w  the walkthrough, or null for the live game */
+  const logEntry = (line, resp, w = null, walk = undefined) => {
     const fb = resp.feedback;
-    const cls = isReplay ? "replay" : "";
+    const cls = w ? w.cls : "";
     addLog({
-      level: fb.level, cls, cmd: `${isReplay ? "REPLAY " : ""}${PROMPT} ${line}`, text: fb.message,
+      level: fb.level, cls, walk, cmd: `${w ? w.tag + " " : ""}${PROMPT} ${line}`, text: fb.message,
       details: fb.hint ? { hint: fb.hint } : undefined,
     });
     for (const ev of resp.events) {
       addLog({
-        level: "event", cls, tag: ev.kind, text: ev.text,
+        level: "event", cls, walk, tag: ev.kind, text: ev.text,
         details: { why: ev.why, trace: ev.trace },
         // In the replay, open the checks behind a rejection: they are the point of it.
-        open: isReplay && ev.kind === "rejected",
+        open: !!w && ev.kind === "rejected",
       });
     }
   };
-  const logNote = (text, level, note) => addLog({ level, text, details: note ? { note } : undefined });
+  const logNote = (text, level, note, extra = {}) =>
+    addLog({ level, text, details: note ? { note } : undefined, ...extra });
 
   const animate = async (animations) => {
     if (map.current) await map.current.animate(animations);
@@ -91,24 +112,8 @@ export default function App() {
 
   // ----- actions -------------------------------------------------------------------
 
-  const showReplayView = (on, text = "") => {
-    replaying.current = on;
-    setReplay({ on, text });
-  };
-
-  const backToGame = async () => {
-    try {
-      const { snapshot } = await getState();
-      showReplayView(false);
-      render(snapshot);
-      termWrite("--- back to your game ---", "term-replay");
-    } catch (err) {
-      logNote(err.message, "error");
-    }
-  };
-
   const runCommand = async (line) => {
-    if (replaying.current) await backToGame();
+    if (replaying.current) return; // the terminal is read-only during a walkthrough
     termEcho(line);
     if (line.trim()) history.current.push(line);
     historyPos.current = history.current.length;
@@ -142,7 +147,7 @@ export default function App() {
   const reset = async () => {
     try {
       const { snapshot } = await resetGame();
-      showReplayView(false);
+      clearWalk();
       setCoach(null);
       levelStart.current = Date.now();
       setTermLines([]);
@@ -164,39 +169,154 @@ export default function App() {
     if (inputRef.current) inputRef.current.focus();
   };
 
-  // Re-runs the winning commands against a network where the victim has a static ARP
-  // entry for the gateway. The live game on the server is not changed.
-  const runReplay = async () => {
+  // ----- the walkthrough player (defended replay and worked example) -------------
+
+  const clearWalk = () => {
+    walkPlaying.current = false;
+    walkData.current = null;
+    walkMode.current = null;
+    replaying.current = false;
+    setWalk(null);
+  };
+
+  /** The coach card for the worked example at frame `i` (-1 before the first). */
+  const captionCard = (i) => {
+    const data = walkData.current;
+    if (i < 0) {
+      return { kind: "caption", step: 0, total: data.frames.length,
+               text: "Press Next to run the first command, or Auto-play to run them all." };
+    }
+    return { kind: "caption", step: i + 1, total: data.frames.length, text: data.frames[i].caption };
+  };
+
+  // Fetch the frames and show the start. The defended replay then plays itself; the
+  // worked example waits for Next or Auto-play.
+  const startWalk = async (mode) => {
     let data;
     try {
-      data = await getReplay();
+      data = await getReplay(mode);
     } catch (err) {
       logNote(err.message, "error");
       return;
     }
-    const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
-    showReplayView(true, `The victim now has a locked entry for the gateway. Re-running ${whose}…`);
-    setCoach(null); // the replay explains itself in its banner and the log
-    termWrite("--- replay with a static ARP entry (your game is unchanged) ---", "term-replay");
-    logNote(`Replay started: ${whose} against the defended network.`, "info");
-
-    setMapView({ snap: data.start, reveal: null });
-    await wait(FRAME_PAUSE_MS);
-
-    for (const frame of data.frames) {
-      termEcho(frame.line, REPLAY_PROMPT, "term-replay");
-      for (const out of frame.output) termWrite(out, outputClass(out));
-      scrollTerminal();
-      logEntry(frame.line, frame, true);
-      await animate(frame.animations);
-      setMapView({ snap: frame.snapshot, reveal: null });
-      await wait(FRAME_PAUSE_MS);
+    const w = WALK[mode];
+    walkData.current = data;
+    walkMode.current = mode;
+    walkIndex.current = -1;
+    walkSeen.current = -1;
+    replaying.current = true;
+    let intro, header, note;
+    if (mode === "defended") {
+      const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
+      intro = `The victim now has a locked entry for the gateway. Re-running ${whose}…`;
+      header = "--- replay with a static ARP entry (your game is unchanged) ---";
+      note = `Replay started: ${whose} against the defended network.`;
+    } else {
+      intro = "The full solution, on a separate copy of the network. Your own game is unchanged.";
+      header = "--- worked example (your game is unchanged) ---";
+      note = "Worked example started.";
     }
-
-    termWrite("--- end of replay ---", "term-replay");
+    setWalk({ mode, intro, text: intro, index: -1, total: data.frames.length, playing: false, done: false });
+    // The replay explains itself in its banner and the log; the example uses the coach.
+    setCoach(mode === "example" ? captionCard(-1) : null);
+    termWrite(header, "term-replay", -1);
     scrollTerminal();
-    logNote(data.goal_met ? "The defence did not stop the attack." : "Why the attack failed", "summary", data.summary);
-    setReplay((r) => ({ ...r, text: data.summary }));
+    logNote(note, "info", undefined, { cls: w.cls, walk: -1 });
+    setMapView({ snap: data.start, reveal: null });
+    if (mode === "defended") {
+      await wait(FRAME_PAUSE_MS);
+      await autoPlay();
+    }
+  };
+
+  // Run the next frame: type it out, log it, move the packets, then draw it.
+  const stepForward = async () => {
+    const data = walkData.current;
+    const mode = walkMode.current;
+    if (!data) return;
+    const i = walkIndex.current + 1;
+    if (i >= data.frames.length) return;
+    const w = WALK[mode];
+    const frame = data.frames[i];
+    const last = i === data.frames.length - 1;
+    walkIndex.current = i;
+    walkSeen.current = Math.max(walkSeen.current, i);
+    if (mode === "example") setCoach(captionCard(i));
+    setWalk((s) => s && { ...s, index: i });
+    termEcho(frame.line, w.prompt, "term-replay", i);
+    for (const out of frame.output) termWrite(out, outputClass(out), i);
+    scrollTerminal();
+    logEntry(frame.line, frame, w, i);
+    await animate(frame.animations);
+    if (walkData.current !== data) return; // reset or exit while the packets moved
+    setMapView({ snap: frame.snapshot, reveal: null });
+    if (last) {
+      termWrite(mode === "defended" ? "--- end of replay ---" : "--- end of worked example ---", "term-replay", i);
+      scrollTerminal();
+      if (mode === "defended") {
+        logNote(data.goal_met ? "The defence did not stop the attack." : "Why the attack failed", "summary",
+                data.summary, { cls: w.cls, walk: i });
+      } else {
+        logNote("Worked example complete", "summary", data.summary, { cls: w.cls, walk: i });
+      }
+      setWalk((s) => s && { ...s, done: true, text: data.summary });
+    }
+  };
+
+  // Go back one frame: redraw it without animation and take away the later lines.
+  const stepBack = () => {
+    const data = walkData.current;
+    if (!data || walkIndex.current < 0) return;
+    const i = walkIndex.current - 1;
+    walkIndex.current = i;
+    setTermLines((ls) => ls.filter((l) => l.walk === undefined || l.walk <= i));
+    setLog((ls) => ls.filter((e) => e.walk === undefined || e.walk <= i));
+    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, reveal: null });
+    setWalk((s) => s && { ...s, index: i, done: false, text: s.intro });
+    if (walkMode.current === "example") setCoach(captionCard(i));
+    scrollTerminal();
+  };
+
+  // Next, with a pause between frames, until the end or until Pause is pressed.
+  const autoPlay = async () => {
+    const data = walkData.current;
+    if (!data) return;
+    walkPlaying.current = true;
+    setWalk((s) => s && { ...s, playing: true });
+    const pause = WALK[walkMode.current].pause;
+    while (walkPlaying.current && walkData.current === data && walkIndex.current < data.frames.length - 1) {
+      await stepForward();
+      if (walkIndex.current < data.frames.length - 1) await wait(pause);
+    }
+    walkPlaying.current = false;
+    setWalk((s) => s && { ...s, playing: false });
+  };
+
+  // Back to the live game. Leaving the worked example also takes its lines out of the
+  // terminal and the log (they hold addresses the student may not have found yet).
+  const exitWalk = async () => {
+    const data = walkData.current;
+    const mode = walkMode.current;
+    if (!data) return;
+    const seen = walkSeen.current + 1;
+    const total = data.frames.length;
+    clearWalk();
+    setCoach(null);
+    if (mode === "example") {
+      setTermLines((ls) => ls.filter((l) => l.walk === undefined));
+      setLog((ls) => ls.filter((e) => e.walk === undefined));
+      logNote(`Worked example viewed (${seen === total ? `${total} steps` : `${seen} of ${total} steps`})`, "info");
+    } else {
+      termWrite("--- back to your game ---", "term-replay");
+    }
+    scrollTerminal();
+    try {
+      const { snapshot } = await getState();
+      render(snapshot);
+    } catch (err) {
+      logNote(err.message, "error");
+    }
+    if (inputRef.current) inputRef.current.focus();
   };
 
   // ----- hints -------------------------------------------------------------------
@@ -253,6 +373,14 @@ export default function App() {
   }, [level]);
 
   const onSubmit = (line) => enqueue(() => runCommand(line));
+  // Pause stops auto-play at once; the other buttons stop it, then wait their turn.
+  const stopPlaying = () => { walkPlaying.current = false; };
+  const walkControls = {
+    onBack: () => { stopPlaying(); enqueue(stepBack); },
+    onNext: () => { stopPlaying(); enqueue(stepForward); },
+    onAuto: () => (walkPlaying.current ? stopPlaying() : enqueue(autoPlay)),
+    onExit: () => { stopPlaying(); enqueue(exitWalk); },
+  };
   const onHistory = (dir) => {
     const h = history.current;
     if (dir < 0 && historyPos.current > 0) {
@@ -278,16 +406,16 @@ export default function App() {
         goal={gameSnap && gameSnap.goal}
         briefingOpen={briefingOpen}
         onBriefing={() => setBriefingOpen((o) => !o)}
-        replaying={replay.on}
-        onReplay={() => enqueue(runReplay)}
+        replaying={!!walk}
+        onReplay={() => enqueue(() => startWalk("defended"))}
         theme={theme}
         onTheme={toggleTheme}
       />
       <main className="stage">
         <MapPanel
           snap={mapView.snap}
-          replay={replay}
-          onBack={() => enqueue(backToGame)}
+          walk={walk}
+          {...walkControls}
           briefingOpen={briefingOpen}
           drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing} />}
         >
@@ -300,12 +428,13 @@ export default function App() {
           inputRef={inputRef}
           onSubmit={onSubmit}
           onHistory={onHistory}
-          onReset={() => enqueue(reset)}
+          onReset={() => { stopPlaying(); enqueue(reset); }}
+          readOnly={walk ? walk.mode : null}
           coach={coach}
           onDismissCoach={() => setCoach(null)}
           onHint={openHint}
           onNextHint={nextHint}
-          hintDisabled={!gameSnap || gameSnap.goal.met || replay.on}
+          hintDisabled={!gameSnap || gameSnap.goal.met || !!walk}
         />
         <EventLog entries={log} />
       </main>

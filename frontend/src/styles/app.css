@@ -203,7 +203,13 @@ button:disabled { opacity: .55; cursor: default; }
 .replay-banner[hidden] { display: none; }
 .replay-banner button { flex-shrink: 0; }
 .map-panel.replaying { border-color: var(--traffic); outline: 2px dashed var(--traffic); outline-offset: 3px; }
-.log > li.replay { background: var(--panel-raised); }
+.log > li.replay, .log > li.example { background: var(--panel-raised); }
+/* walkthrough stepper under the map */
+.stepper { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border: 2px solid var(--traffic); border-radius: 10px; background: var(--panel-raised); }
+.stepper button { padding: 6px 12px; font-weight: 700; }
+.stepper-pos { min-width: 9em; text-align: center; font-weight: 700; color: var(--ink); }
+.stepper-gap { flex: 1; }
+#walk-auto[aria-pressed="true"] { border-color: var(--traffic); }
 .log > li.summary .log-text { color: var(--traffic); }
 .log > li.summary { border-color: var(--traffic); background: var(--panel-raised); }
 .term-replay { color: var(--term-replay); }
@@ -379,6 +385,7 @@ div.log-line { padding-left: 27px; }
 }
 .coach[hidden] { display: none; }
 .coach-hint { border-left-color: var(--focus); max-height: 150px; }
+.coach-caption { border-left-color: var(--traffic); max-height: 150px; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
 .coach-success { border-left-color: var(--accent); }
