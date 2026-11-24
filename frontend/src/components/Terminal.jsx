@@ -1,7 +1,7 @@
 // Terminal panel: output, the prompt line, the coach slot, and Hint / Worked Example /
 // Reset underneath.
 // Text from the server is rendered as text, never as HTML.
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import Coach from "./Coach.jsx";
 
 export const PROMPT = "attacker#";
@@ -28,12 +28,39 @@ export default function Terminal({
   lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled,
 }) {
   const termRef = useRef(null);
+  const outRef = useRef(null);
+  // Whether the terminal is following the newest line. It stops only when the student
+  // scrolls up to read, and starts again when they scroll back down or run a command.
+  const pinned = useRef(true);
 
-  // Scroll to the bottom when an action asks for it (after a command, each replay frame).
-  useLayoutEffect(() => {
+  const toBottom = () => {
     const term = termRef.current;
-    if (term) term.scrollTop = term.scrollHeight;
+    if (term && pinned.current) term.scrollTop = term.scrollHeight;
+  };
+
+  // A command or replay frame always brings the newest line and the prompt into view.
+  useLayoutEffect(() => {
+    pinned.current = true;
+    toBottom();
   }, [scrollTick]);
+
+  // New output keeps the view at the bottom while pinned.
+  useLayoutEffect(toBottom, [lines]);
+
+  // So does any change of size: the coach card appearing or going (the terminal gets
+  // shorter or taller), the window being resized, or the output growing.
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(toBottom);
+    if (termRef.current) observer.observe(termRef.current);
+    if (outRef.current) observer.observe(outRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const onScroll = () => {
+    const term = termRef.current;
+    pinned.current = term.scrollTop + term.clientHeight >= term.scrollHeight - 4;
+  };
 
   const submit = (event) => {
     event.preventDefault();
@@ -61,8 +88,8 @@ export default function Terminal({
       <div className="panel-head">
         <h2>Terminal</h2>
       </div>
-      <div id="term" className="terminal" aria-live="polite" ref={termRef} onClick={focusInput}>
-        <div id="term-out">
+      <div id="term" className="terminal" aria-live="polite" ref={termRef} onClick={focusInput} onScroll={onScroll}>
+        <div id="term-out" ref={outRef}>
           {lines.map((l) =>
             l.echo ? (
               <div key={l.id} className={l.cls}>

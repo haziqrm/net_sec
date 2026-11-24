@@ -12,12 +12,13 @@ Usage:
     python -m tools.capture example <out_dir>   # worked example: confirm, stepper, exit clean-up
     python -m tools.capture packets <out_dir>   # packet glow, trail and ring; reduced motion
     python -m tools.capture defence <out_dir>   # defence switch: confirm, locked entry, rejection
+    python -m tools.capture terminal <out_dir>  # newest line and prompt stay in view
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets`` and ``defence`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence`` and ``terminal`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -727,9 +728,84 @@ def run_defence(page, out):
     return 1 if failures else 0
 
 
+# ----- terminal: the newest line and the prompt stay in view ------------------------
+
+# Both the last output line and the prompt line lie fully inside the terminal's box.
+TERM_IN_VIEW = """(() => {
+  const box = document.getElementById('term').getBoundingClientRect();
+  const last = document.getElementById('term-out').lastElementChild;
+  const inside = (el) => { const r = el.getBoundingClientRect(); return r.top >= box.top - 1 && r.bottom <= box.bottom + 1; };
+  return {last: !!last && inside(last), prompt: inside(document.getElementById('term-form')),
+          overflow: document.getElementById('term').scrollHeight > box.height + 1}; })()"""
+
+
+def run_terminal(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    coach_shown = "!document.getElementById('coach').hidden"
+
+    def in_view(what, need_overflow=True):
+        time.sleep(0.4)  # let the card's layout and the resize observer settle
+        v = page.eval(TERM_IN_VIEW)
+        check(v["last"] and v["prompt"] and (v["overflow"] or not need_overflow), what)
+
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        page.type(["help", "help", "ip addr"], 1500)
+        check(page.eval(coach_shown), "ip addr: coach card shown")
+        in_view("coach card appears: newest line and prompt in view")
+        page.eval("document.querySelector('#coach .coach-close').click(); 1")
+        in_view("coach card dismissed: newest line and prompt in view")
+        page.type(["arp-scan -l"], 1500)
+        in_view("arp-scan: newest line and prompt in view")
+        page.click("hint-btn", 0.3)
+        page.click("next-hint-btn", 0.3)
+        page.click("next-hint-btn", 0.3)
+        in_view("tallest card (hint 3): newest line and prompt in view")
+        page.eval("document.querySelector('#coach .coach-close').click(); 1")
+
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+        page.type(["help", "ip addr", "arp-scan -l"], 2000)
+        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
+                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        time.sleep(0.2)
+        check(page.eval("!!document.querySelector('#layer-packets .packet-dot')"), "defence on: arpspoof packet still moving")
+        in_view("defence on, arpspoof mid-animation: newest line and prompt in view")
+        time.sleep(2.5)
+        check(page.eval(coach_shown) and "refused" in page.eval("document.getElementById('coach').innerText"),
+              "defence on: arpspoof feedback in the coach card")
+        in_view("defence on, arpspoof: newest line and prompt in view")
+        page.shot(os.path.join(out, f"{theme}-1280x720-defended-arpspoof.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-defended-arpspoof.png"), ".terminal-panel")
+
+        page.dt.call("Emulation.setDeviceMetricsOverride", width=1280, height=600, deviceScaleFactor=1, mobile=False)
+        in_view("window resized smaller: newest line and prompt in view")
+        page.dt.call("Emulation.setDeviceMetricsOverride", width=1280, height=720, deviceScaleFactor=1, mobile=False)
+        in_view("window resized back: newest line and prompt in view")
+
+        # Scrolling up to read is respected until the next command.
+        page.eval("document.getElementById('term').scrollTop = 0; 1")
+        time.sleep(0.3)
+        page.eval("document.querySelector('#coach .coach-close')?.click(); 1")
+        time.sleep(0.4)
+        check(page.eval("document.getElementById('term').scrollTop") == 0, "scrolled up: stays where the student put it")
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -740,7 +816,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
