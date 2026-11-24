@@ -297,6 +297,39 @@ def winning_lines(level: Level, history: Tuple[str, ...]) -> List[str]:
     return []
 
 
+def build_frames(level: Level, lines: List[str], defence: bool) -> Tuple[Session, Json, List[Json]]:
+    """Run ``lines`` on a fresh copy of the level, one frame per line.
+
+    The copy has nothing to do with the live game. Returns the final session, the
+    starting snapshot and the frames.
+    """
+    session = level.new_session(defence=defence)
+    start = snapshot(session, level, defence=defence)
+    frames = []
+    for line in lines:
+        session, response = run_line(level, session, line, defence=defence)
+        frames.append({"line": line, **response})
+    return session, start, frames
+
+
+def build_example(level: Level) -> Json:
+    """The worked example: the level's walkthrough on an undefended copy, with captions."""
+    steps = level.walkthrough
+    session, start, frames = build_frames(level, [s.line for s in steps], defence=False)
+    frames = [{**f, "caption": s.caption} for f, s in zip(frames, steps)]
+    met = goal_json(session.network, level)["met"]
+    return {
+        "mode": "example",
+        "source": "walkthrough",
+        "lines": [s.line for s in steps],
+        "start": start,
+        "frames": frames,
+        "goal_met": met,
+        "summary": "That is the whole attack. Now reset and try it yourself." if met
+        else "The worked example did not reach the goal.",
+    }
+
+
 def build_replay(level: Level, history: Tuple[str, ...]) -> Json:
     """Re-run the winning lines against the defended network, one frame per line.
 
@@ -310,12 +343,7 @@ def build_replay(level: Level, history: Tuple[str, ...]) -> Json:
         source = "recorded"
     lines = [*lines, "tcpdump"]
 
-    session = level.new_session(defence=True)
-    start = snapshot(session, level, defence=True)
-    frames = []
-    for line in lines:
-        session, response = run_line(level, session, line, defence=True)
-        frames.append({"line": line, **response})
+    session, start, frames = build_frames(level, lines, defence=True)
 
     met = goal_json(session.network, level)["met"]
     rejected = [e for f in frames for e in f["events"] if e["kind"] == "rejected"]
@@ -330,6 +358,7 @@ def build_replay(level: Level, history: Tuple[str, ...]) -> Json:
     else:
         summary = "Nothing was captured with the defence on."
     return {
+        "mode": "defended",
         "source": source,
         "lines": lines,
         "start": start,

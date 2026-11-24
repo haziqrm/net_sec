@@ -31,6 +31,14 @@ class GoalStep:
 
 
 @dataclass(frozen=True)
+class WalkStep:
+    """One step of the worked example: a shell line and a caption saying why."""
+
+    line: str
+    caption: str
+
+
+@dataclass(frozen=True)
 class Level:
     """Everything needed to play one level.
 
@@ -38,6 +46,8 @@ class Level:
     ``solution`` is a recorded set of shell lines that wins the level, used as a
     fallback for the defended replay. ``defence`` is applied before the replay.
     ``layout`` places each host on the map; ``roles`` labels them.
+    ``walkthrough`` is the worked example: the full solution, one captioned line at
+    a time, run on its own undefended copy of the network.
     """
 
     id: str
@@ -53,6 +63,7 @@ class Level:
     layout: Mapping[str, Tuple[int, int]]
     solution: Tuple[str, ...]
     defence: Tuple[Action, ...]
+    walkthrough: Tuple[WalkStep, ...] = ()
 
     def new_session(self, defence: bool = False) -> Session:
         """A fresh shell session for this level, optionally with the defence applied."""
@@ -115,4 +126,17 @@ ARP_LEVEL_1 = Level(
         "tcpdump",
     ),
     defence=(SetStaticEntry(host="victim", ip=GATEWAY_IP, mac=GATEWAY_MAC),),
+    walkthrough=(
+        WalkStep("ip addr", "First find out who you are on this network: your own IP and MAC."),
+        WalkStep("arp-scan -l",
+                 "Now list who else is here. You need the victim's and the gateway's addresses."),
+        WalkStep("wait", "Time passes and the victim logs in. The traffic goes to the gateway as "
+                         "normal. Nothing is wrong yet."),
+        WalkStep(f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}",
+                 "Tell the victim: 'the gateway's IP is at my MAC.' ARP has no way to check, so "
+                 "the victim believes it and updates its table."),
+        WalkStep("wait", "The victim logs in again, but its table now points the gateway's IP at "
+                         "you, so the login comes to you."),
+        WalkStep("tcpdump", "Check what you captured: the victim's login."),
+    ),
 )

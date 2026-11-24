@@ -97,3 +97,28 @@ def test_replay_endpoint_does_not_touch_the_live_game(client):
 
 def test_replay_endpoint_before_winning_uses_recorded_solution(client):
     assert client.post("/api/replay").json()["source"] == "recorded"
+
+
+# ----- the worked example ----------------------------------------------------
+
+def test_walkthrough_wins_on_an_undefended_copy():
+    from playground.server.view import build_example
+    r = build_example(LEVEL)
+    assert r["mode"] == "example" and r["source"] == "walkthrough"
+    assert r["goal_met"] is True
+    assert [f["line"] for f in r["frames"]] == [s.line for s in LEVEL.walkthrough]
+    assert all(f["status"] == "ok" and f["caption"] for f in r["frames"])
+    assert r["frames"][-1]["snapshot"]["captured_count"] == 1
+    assert r["start"]["defence"] is False
+
+
+def test_walkthrough_first_wait_is_delivered_then_intercepted():
+    from playground.server.view import build_example
+    frames = build_example(LEVEL)["frames"]
+    waits = [f for f in frames if f["line"] == "wait"]
+    assert [a["outcome"] for a in waits[0]["animations"]] == ["delivered"]
+    assert [a["outcome"] for a in waits[1]["animations"]] == ["intercepted"]
+
+
+def test_default_replay_reports_its_mode():
+    assert build_replay(LEVEL, ())["mode"] == "defended"
