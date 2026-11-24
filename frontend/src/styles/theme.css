@@ -25,7 +25,6 @@
 
   /* states */
   --accent: #39ff9f;      /* normal, success */
-  --accent-ink: #03140b;  /* text on an accent fill */
   --poison: #ffb020;      /* poisoned, warnings */
   --danger: #ff5a69;      /* intercepted, rejected, errors */
   --traffic: #4cc9f0;     /* victim traffic, info */
@@ -67,7 +66,6 @@
   --ink-dim: #4b5868;
 
   --accent: #0a6e49;
-  --accent-ink: #f6f2e8;
   --poison: #8a4e00;
   --danger: #ad1b32;
   --traffic: #1a56a0;

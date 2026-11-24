@@ -29,7 +29,7 @@ export default function TopBar({ level, goal, briefingOpen, onBriefing, replayin
         <button
           id="replay-btn"
           type="button"
-          className="replay-btn"
+          className="replay-btn primary"
           hidden={!(goal && goal.met)}
           disabled={replaying}
           onClick={onReplay}

@@ -71,7 +71,12 @@ button {
   color: var(--key-ink);
   cursor: pointer;
 }
-button:hover { border-color: var(--accent); }
+button:hover { border-color: var(--ink); }
+/* Colour on this page means the network: green normal or done, amber poisoned or a
+   warning, red the attacker or a capture, blue the victim's traffic. The interface
+   itself (buttons, borders, markers) uses ink and edges. A primary action is the
+   inverse: ink fill, panel-coloured text. */
+.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 700; }
 button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
@@ -143,15 +148,15 @@ button:disabled { opacity: .55; cursor: default; }
 .status-line { margin: 0; font-size: 14px; font-weight: 700; }
 .status-line.state-poisoned { color: var(--poison); }
 .status-line.state-goal { color: var(--accent); }
-.status-line.state-defended { color: var(--traffic); }
+.status-line.state-defended { color: var(--ink); }
 
 /* defence switch (top right of the map panel) */
 .switch { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 13px; font-weight: 700; }
 .switch-track { position: relative; width: 38px; height: 20px; border-radius: 999px; border: 2px solid var(--edge); background: var(--panel-raised); }
 .switch-knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-dim); transition: left .15s; }
-.switch[aria-checked="true"] .switch-knob { left: 20px; background: var(--accent); }
+.switch[aria-checked="true"] .switch-knob { left: 20px; background: var(--ink); }
 .switch-state { min-width: 2.5em; color: var(--ink-dim); }
-.switch[aria-checked="true"] .switch-state { color: var(--accent); }
+.switch[aria-checked="true"] .switch-state { color: var(--ink); }
 
 /* ----- briefing drawer: slides over the map, never takes its space ----- */
 .drawer {
@@ -178,7 +183,7 @@ button:disabled { opacity: .55; cursor: default; }
 .drawer-head h2 { margin: 0; }
 .drawer-close { padding: 2px 10px; font-size: 12px; }
 .drawer p { margin: 0 0 8px; font-size: 13px; }
-.briefing-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.briefing-btn[aria-expanded="true"] { border-color: var(--ink); }
 .goal-steps { list-style: none; padding: 0; margin: 0 0 12px; font-size: 13px; }
 .goal-steps li { padding: 2px 0 2px 24px; position: relative; }
 .goal-steps li::before { content: "○"; position: absolute; left: 4px; color: var(--ink-dim); }
@@ -190,8 +195,6 @@ button:disabled { opacity: .55; cursor: default; }
 }
 
 /* defended replay */
-.replay-btn { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
-.replay-btn:hover { filter: brightness(1.1); }
 /* Inside a panel, parts are set off by thin dividers, not boxed as cards of their own. */
 .replay-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--ink); border-top: 1px solid var(--edge-soft); border-bottom: 1px solid var(--edge-soft); padding: 6px 2px; font-size: 13px; margin: 2px 0 4px; }
 .replay-banner[hidden] { display: none; }
@@ -208,25 +211,25 @@ button:disabled { opacity: .55; cursor: default; }
 .speed button { border: 0; border-radius: 0; padding: 6px 10px; background: transparent; color: var(--ink-dim); }
 .speed button + button { border-left: 1px solid var(--edge); }
 .speed button[aria-checked="true"] { background: var(--ink); color: var(--panel); }
-.map-panel.replaying { border-color: var(--traffic); outline: 2px dashed var(--traffic); outline-offset: 3px; }
+.map-panel.replaying { outline: 2px dashed var(--ink-dim); outline-offset: 3px; }
 
 /* walkthrough stepper under the map */
 .stepper { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 6px 0 2px; border-top: 1px solid var(--edge-soft); }
 .stepper button { padding: 6px 12px; font-weight: 700; white-space: nowrap; }
 .stepper-pos { min-width: 9em; text-align: center; font-weight: 700; color: var(--ink); }
 .stepper-gap { flex: 1; }
-#walk-auto[aria-pressed="true"] { border-color: var(--traffic); }
-.stepper-go, .confirm-go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#walk-auto[aria-pressed="true"] { border-color: var(--ink); }
+
 .coach-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
 .coach-offer .coach-next { margin-top: 0; }
 /* worked-example confirm dialog */
-dialog.confirm { max-width: 420px; padding: 18px 20px; color: var(--ink); background: var(--panel-raised); border: 2px solid var(--traffic); border-radius: 12px; }
+dialog.confirm { max-width: 420px; padding: 18px 20px; color: var(--ink); background: var(--panel-raised); border: 2px solid var(--edge); border-radius: 12px; }
 dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.55); }
 dialog.confirm h2 { margin: 0 0 8px; font-size: 16px; }
 dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .confirm-actions button { padding: 8px 14px; font-weight: 700; }
-.log > li.summary .log-text { color: var(--traffic); }
+.log > li.summary .log-text { color: var(--ink); }
 .log > li.summary .log-text { font-weight: 700; }
 .term-replay { color: var(--term-replay); }
 .term-replay .prompt { color: var(--term-replay); }
@@ -371,7 +374,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .log-line { display: flex; align-items: baseline; gap: 10px; padding: 3px 10px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; }
 summary.log-line { cursor: pointer; list-style: none; }
 summary.log-line::-webkit-details-marker { display: none; }
-summary.log-line::before { content: "▸"; color: var(--traffic); flex-shrink: 0; transition: transform .1s; }
+summary.log-line::before { content: "▸"; color: var(--ink-dim); flex-shrink: 0; transition: transform .1s; }
 details[open] > summary.log-line::before { transform: rotate(90deg); }
 div.log-line { padding-left: 27px; }
 .log-time { color: var(--ink-dim); font-variant-numeric: tabular-nums; flex-shrink: 0; }
@@ -426,7 +429,7 @@ div.log-line { padding-left: 27px; }
 .coach-success .coach-icon { color: var(--accent); }
 .coach-warn .coach-icon { color: var(--poison); }
 .coach-error .coach-icon { color: var(--danger); }
-.coach-hint .coach-icon, .coach-caption .coach-icon, .coach-info .coach-icon { color: var(--traffic); }
+.coach-hint .coach-icon, .coach-caption .coach-icon, .coach-info .coach-icon { color: var(--ink-dim); }
 .coach-text { font-weight: 700; color: var(--ink); }
 .coach-success .coach-text { color: var(--accent); }
 .coach-warn .coach-text { color: var(--poison); }

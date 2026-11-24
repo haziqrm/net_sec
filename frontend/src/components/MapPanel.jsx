@@ -45,7 +45,7 @@ function Stepper({ walk, onBack, onNext, onAuto, onExit, onTry, onSpeed }) {
       )}
       <span className="stepper-gap" />
       {walk.done && walk.mode === "example" && (
-        <button id="walk-try" type="button" className="stepper-go" onClick={onTry}>Reset and try it yourself</button>
+        <button id="walk-try" type="button" className="stepper-go primary" onClick={onTry}>Reset and try it yourself</button>
       )}
       <button id="walk-exit" type="button" onClick={onExit}>Back to your game</button>
     </div>

@@ -23,7 +23,7 @@ export default function ConfirmDialog({ id, open, title, text, confirmLabel, onC
       <p>{text}</p>
       <div className="confirm-actions">
         <button id={`${id}-cancel`} type="button" onClick={onClose}>Cancel</button>
-        <button id={`${id}-confirm`} type="button" className="confirm-go" onClick={onConfirm} autoFocus>
+        <button id={`${id}-confirm`} type="button" className="confirm-go primary" onClick={onConfirm} autoFocus>
           {confirmLabel}
         </button>
       </div>

@@ -367,6 +367,18 @@ FLAT = """[%s].every(s => { const e = document.querySelector(s); if (!e) return 
     && parseFloat(c.borderRightWidth) === 0 && parseFloat(c.borderTopLeftRadius) === 0 && c.boxShadow === 'none'; })"""
 
 
+# Interface parts (buttons, panels, the dialog, the walkthrough outline) that use one of
+# the network colours for a border, outline or fill. Colour is kept for the network.
+CHROME_COLOURS = """(() => { const probe = document.createElement('i'); document.body.appendChild(probe);
+  const rgb = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+  const net = new Set(['--accent', '--poison', '--danger', '--traffic'].map(rgb)); probe.remove();
+  return [...document.querySelectorAll('button, .plate, .panel, dialog, .map-panel')].filter(e => {
+    const c = getComputedStyle(e);
+    return [c.borderTopColor, c.outlineColor, c.backgroundColor].some(x => net.has(x))
+      && (parseFloat(c.borderTopWidth) > 0 || parseFloat(c.outlineWidth) > 0 || net.has(c.backgroundColor)); })
+    .map(e => e.id || e.className); })()"""
+
+
 def run_layout(page, out):
     failures = []
 
@@ -412,6 +424,8 @@ def run_layout(page, out):
             return c.borderLeftStyle !== 'none' && l > r; }).map(el => el.id || el.className.baseVal || el.className)""")
         check(stripes == [] and page.eval("!document.querySelector('.row-changed-bar')"),
               "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
+        chrome = page.eval(CHROME_COLOURS)
+        check(chrome == [], "colour means the network: none on the interface at the goal" + (f": {chrome}" if chrome else ""))
         # Two radii: 12 for plates (panels, drawer, dialog, host plates and the outlines
         # around them), 6 for everything on them. The switch's round track and knob are shapes.
         radii = page.eval("""(() => { const seen = new Set();
@@ -454,6 +468,9 @@ def run_layout(page, out):
         check(page.eval("document.getElementById('coach').hidden"), "replay: coach slot hidden")
         check(page.eval(legend) == "normal", "replay: legend shows normal only")
         check(page.eval(FLAT % "'#replay-banner', '#stepper'"), "no card in a card: the replay banner and stepper are not boxed")
+        chrome = page.eval(CHROME_COLOURS)
+        check(chrome == [], "colour means the network: no network colour on buttons, panels or the replay outline"
+              + (f": {chrome}" if chrome else ""))
         page.shot(os.path.join(out, f"{theme}-1280x720-4-defended-replay.png"))
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
