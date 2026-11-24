@@ -16,6 +16,8 @@ import Drawer from "./components/Drawer.jsx";
 import MapPanel from "./components/MapPanel.jsx";
 import Terminal, { PROMPT } from "./components/Terminal.jsx";
 import EventLog from "./components/EventLog.jsx";
+import NetworkMap from "./map/NetworkMap.jsx";
+import HostTip from "./map/HostTip.jsx";
 
 const REPLAY_PROMPT = "[replay] attacker#";
 const FRAME_PAUSE_MS = 600;
@@ -33,6 +35,7 @@ export default function App() {
   const [log, setLog] = useState([]);
   const [replay, setReplay] = useState({ on: false, text: "" });
   const [briefingOpen, setBriefingOpen] = useState(true);
+  const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
 
   const nextId = useRef(0);
   const levelStart = useRef(Date.now());
@@ -237,7 +240,8 @@ export default function App() {
           briefingOpen={briefingOpen}
           drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing} />}
         >
-          <svg id="map" viewBox="0 0 820 390" role="group" aria-label="Network map. Hover, focus or tap a host for details." />
+          <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} />
+          <HostTip snap={mapView.snap} reveal={mapView.reveal} tip={tip} setTip={setTip} />
         </MapPanel>
         <Terminal
           lines={termLines}
