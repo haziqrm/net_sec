@@ -359,6 +359,14 @@ def run_details(page, out):
 
 # ----- layout: only the victim's card, legend of present states, coach slot ---------
 
+# Whether the given elements sit flat in their panel: no fill of their own, no side
+# borders and no rounded box (dividers above or below are fine).
+FLAT = """[%s].every(s => { const e = document.querySelector(s); if (!e) return false;
+  const c = getComputedStyle(e);
+  return /rgba\\(0, 0, 0, 0\\)|transparent/.test(c.backgroundColor) && parseFloat(c.borderLeftWidth) === 0
+    && parseFloat(c.borderRightWidth) === 0 && parseFloat(c.borderTopLeftRadius) === 0 && c.boxShadow === 'none'; })"""
+
+
 def run_layout(page, out):
     failures = []
 
@@ -429,12 +437,14 @@ def run_layout(page, out):
         time.sleep(0.2)
         page.shot(os.path.join(out, f"{theme}-closeup-event-log.png"), ".log-panel")
 
+        check(page.eval(FLAT % "'#coach'"), "no card in a card: the coach slot is set off by dividers, not boxed")
         page.eval("document.querySelector('#coach .coach-close').click(); 1")
         time.sleep(0.3)
         check(abs(page.eval(term_h) - h0) < 0.5, "dismissed: terminal back to its full height")
         page.click("replay-btn", 9)
         check(page.eval("document.getElementById('coach').hidden"), "replay: coach slot hidden")
         check(page.eval(legend) == "normal", "replay: legend shows normal only")
+        check(page.eval(FLAT % "'#replay-banner', '#stepper'"), "no card in a card: the replay banner and stepper are not boxed")
         page.shot(os.path.join(out, f"{theme}-1280x720-4-defended-replay.png"))
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
