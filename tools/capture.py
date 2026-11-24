@@ -10,12 +10,13 @@ Usage:
     python -m tools.capture layout  <out_dir>   # declutter checks: cards, legend, coach slot
     python -m tools.capture hints   <out_dir>   # hint checks: levels, log lines, dismiss and re-open
     python -m tools.capture example <out_dir>   # worked example: confirm, stepper, exit clean-up
+    python -m tools.capture packets <out_dir>   # packet glow, trail and ring; reduced motion
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints`` and ``example`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example`` and ``packets`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -577,9 +578,84 @@ def run_example(page, out):
     return 1 if failures else 0
 
 
+# ----- packets: glow, trail and arrival ring; reduced motion ------------------------
+
+# Submits a line, then reads the packets layer at the given times (ms after submit).
+SAMPLE = """(async () => {
+  const i = document.getElementById('term-input');
+  i.value = %s; document.getElementById('term-form').requestSubmit();
+  const t0 = performance.now(), out = [];
+  for (const at of %s) {
+    await new Promise(r => setTimeout(r, Math.max(0, at - (performance.now() - t0))));
+    const layer = document.getElementById('layer-packets'), dot = layer.querySelector('.packet-dot');
+    out.push({at, dot: dot ? [+dot.getAttribute('cx'), +dot.getAttribute('cy')] : null,
+              halo: !!layer.querySelector('.packet-halo'), ghosts: layer.querySelectorAll('.packet-ghost').length,
+              ring: !!layer.querySelector('.packet-ring'), mark: !!layer.querySelector('.packet-mark'),
+              blur: dot ? getComputedStyle(layer.querySelector('.packet-halo')).filter : ''});
+  }
+  return out; })()"""
+
+
+def run_packets(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    victim_port = [216, 166]  # where the victim's plate meets the bus (geometry.js)
+    for theme in ("dark", "light"):
+        print(theme)
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        page.type(SOLUTION[:2], 1500)
+
+        s = page.eval(SAMPLE % (json.dumps(SOLUTION[2]), "[300, 600, 1250]"))
+        a, b, end = s
+        check(a["dot"] and b["dot"] and a["dot"] != b["dot"], "the ARP packet moves along the cable")
+        check(a["halo"] and "blur" in a["blur"], "it glows (blurred halo)")
+        check(a["ghosts"] == 4, "it has a trail of 4 ghost dots")
+        check(end["dot"] is None and end["ring"], "on arrival the dot goes and a ring spreads out")
+        time.sleep(1.5)
+
+        # Mid-flight screenshots: the forged reply (amber), then the victim's login (blue).
+        page.eval(f"(() => {{ const i = document.getElementById('term-input'); i.value = 'wait';"
+                  f" document.getElementById('term-form').requestSubmit(); return 1; }})()")
+        time.sleep(0.5)
+        page.shot(os.path.join(out, f"{theme}-1280x720-traffic-mid-flight.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-traffic-mid-flight.png"), ".map-panel")
+        time.sleep(2.5)
+        page.click("reset-btn", 1.0)
+        page.type(SOLUTION[:2], 1500)
+        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
+                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        time.sleep(0.5)
+        page.shot(os.path.join(out, f"{theme}-closeup-arp-mid-flight.png"), ".map-panel")
+        time.sleep(2.5)
+
+        # Reduced motion: no travel, no trail, no ring; the dot waits at its destination.
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        page.click("reset-btn", 1.0)
+        page.type(SOLUTION[:2], 1500)
+        s = page.eval(SAMPLE % (json.dumps(SOLUTION[2]), "[120, 380, 700]"))
+        a, b, end = s
+        check(a["dot"] == victim_port and b["dot"] == victim_port, "reduced motion: the dot stays at the victim")
+        check(a["ghosts"] == 0 and b["ghosts"] == 0, "reduced motion: no trail")
+        check(not any(x["ring"] for x in s), "reduced motion: no arrival ring")
+        check(end["dot"] is None and end["mark"], "reduced motion: then the outcome mark shows")
+        time.sleep(1.0)
+        check(page.eval("document.getElementById('status-line').textContent").lower().find("poison") >= 0,
+              "reduced motion: the map still updates")
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -590,7 +666,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

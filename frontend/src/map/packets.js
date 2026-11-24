@@ -1,13 +1,22 @@
 // Packet animation. Imperative on purpose: dots are added to the packets layer,
 // moved with requestAnimationFrame, and removed, without any React state updates per
 // frame. React never renders children into that layer, so it leaves these alone.
+//
+// A packet is a dot with a soft glow (a blurred halo) and a short trail of fading
+// ghost dots behind it; when it lands, a ring spreads out from where it arrived.
+// With reduced motion nothing travels: the glowing dot is shown at its destination
+// for a moment, with no trail and no ring, and then the outcome mark appears.
 // @ts-check
 import { shortMacs } from "../format.js";
-import { NODE_H, NODE_W, VIEW_W } from "./geometry.js";
+import { BUS_Y, NODE_H, NODE_W } from "./geometry.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TRAVEL_MS = 1000;
 const MARK_MS = 700;
+const STILL_MS = 450; // reduced motion: how long the dot is shown at its destination
+const RING_MS = 420;
+const TRAIL = 4; // ghost dots behind a moving packet
+const TRAIL_GAP = 0.09; // how far behind each ghost is, as a share of the trip
 const OUTCOME_MARK = {
   accepted: { text: "✓ accepted", cls: "mark-ok" },
   delivered: { text: "✓ delivered", cls: "mark-ok" },
@@ -93,23 +102,64 @@ async function animatePacket(layer, geo, anim) {
   if (!layer || !geo || !geo.port[anim.from] || !geo.port[anim.to]) return;
   const path = [geo.port[anim.from], geo.junction, geo.port[anim.to]];
 
-  const g = svg("g", { class: `packet packet-${anim.kind}` });
-  const dot = svg("circle", { r: 11, cx: path[0].x, cy: path[0].y, class: "packet-dot" });
-  const label = svg("text", { x: path[0].x, y: path[0].y - 22, class: "packet-label", "text-anchor": "middle" },
-    shortMacs(anim.label));
-  g.append(dot, label);
-  layer.appendChild(g);
+  const still = reducedMotion();
+  const start = still ? path[path.length - 1] : path[0];
+  const at = (node, p) => {
+    node.setAttribute("cx", String(p.x));
+    node.setAttribute("cy", String(p.y));
+  };
 
-  if (!reducedMotion()) {
+  const g = svg("g", { class: `packet packet-${anim.kind}` });
+  const ghosts = [];
+  if (!still) {
+    for (let i = TRAIL; i >= 1; i--) {
+      const ghost = svg("circle", {
+        r: 11 - i * 1.6, cx: start.x, cy: start.y, class: "packet-ghost",
+        "fill-opacity": (0.55 * (1 - i / (TRAIL + 1))).toFixed(2),
+      });
+      ghosts.unshift(ghost); // ghosts[0] is the nearest one
+      g.appendChild(ghost);
+    }
+  }
+  const halo = svg("circle", { r: 20, cx: start.x, cy: start.y, class: "packet-halo" });
+  const dot = svg("circle", { r: 11, cx: start.x, cy: start.y, class: "packet-dot" });
+  // The label rides above the bus on a small plate, kept in the gap between the
+  // victim's and the gateway's plates so it never covers a host's name.
+  const labelBg = svg("rect", { class: "packet-label-bg", rx: 6, height: 30 });
+  const label = svg("text", { class: "packet-label", "text-anchor": "middle" }, shortMacs(anim.label));
+  g.append(halo, dot, labelBg, label);
+  layer.appendChild(g);
+  const width = label.getComputedTextLength() + 16;
+  const busEnds = Object.entries(geo.port).filter(([n]) => n !== "attacker").map(([, q]) => q.x);
+  const lo = Math.min(...busEnds) + width / 2 + 8;
+  const hi = Math.max(...busEnds) - width / 2 - 8;
+  labelBg.setAttribute("width", String(width));
+  const place = (p) => {
+    at(halo, p);
+    at(dot, p);
+    const x = lo <= hi ? Math.min(hi, Math.max(lo, p.x)) : (lo + hi) / 2;
+    const y = Math.min(p.y, BUS_Y) - 26;
+    label.setAttribute("x", String(x));
+    label.setAttribute("y", String(y));
+    labelBg.setAttribute("x", String(x - width / 2));
+    labelBg.setAttribute("y", String(y - 22));
+  };
+  place(start);
+
+  if (still) {
+    await wait(STILL_MS);
+  } else {
     await tween(TRAVEL_MS, (t) => {
-      const p = along(path, ease(t));
-      dot.setAttribute("cx", String(p.x));
-      dot.setAttribute("cy", String(p.y));
-      label.setAttribute("x", String(Math.min(VIEW_W - 140, Math.max(140, p.x))));
-      label.setAttribute("y", String(p.y - 22));
+      const k = ease(t);
+      place(along(path, k));
+      // Each ghost trails a little further behind; they all catch up on arrival.
+      const spread = 1 - t * t * t; // full length most of the way, closing up at the end
+      ghosts.forEach((ghost, i) => at(ghost, along(path, Math.max(0, k - (i + 1) * TRAIL_GAP * spread))));
     });
   }
   g.remove();
+
+  if (!still) arrivalRing(layer, path[path.length - 1], anim.kind);
 
   const mark = OUTCOME_MARK[anim.outcome];
   if (mark) {
@@ -123,6 +173,16 @@ async function animatePacket(layer, geo, anim) {
     await wait(MARK_MS);
     m.remove();
   }
+}
+
+/** A ring that spreads out and fades where a packet lands. Not awaited. */
+function arrivalRing(layer, p, kind) {
+  const ring = svg("circle", { r: 11, cx: p.x, cy: p.y, class: `packet-ring packet-ring-${kind}` });
+  layer.appendChild(ring);
+  tween(RING_MS, (t) => {
+    ring.setAttribute("r", String(11 + 26 * t));
+    ring.setAttribute("stroke-opacity", (1 - t).toFixed(2));
+  }).then(() => ring.remove());
 }
 
 /** Play animations one after another; resolves when the last one has finished. */

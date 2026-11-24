@@ -335,8 +335,13 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 
 /* moving packets */
 .packet-dot { stroke: var(--panel-deep); stroke-width: 3; }
-.packet-arp .packet-dot { fill: var(--poison); }
-.packet-traffic .packet-dot { fill: var(--traffic); }
+.packet-arp .packet-dot, .packet-arp .packet-ghost, .packet-arp .packet-halo { fill: var(--poison); }
+.packet-traffic .packet-dot, .packet-traffic .packet-ghost, .packet-traffic .packet-halo { fill: var(--traffic); }
+.packet-halo { opacity: .45; filter: blur(5px); }
+.packet-label-bg { fill: var(--panel-raised); stroke: var(--edge); stroke-width: 2; }
+.packet-ring { fill: none; stroke-width: 3; }
+.packet-ring-arp { stroke: var(--poison); }
+.packet-ring-traffic { stroke: var(--traffic); }
 .packet-label { font-size: 21px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
 .packet-mark { font-size: 22px; font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
 .mark-ok { fill: var(--accent); }
