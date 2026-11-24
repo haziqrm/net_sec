@@ -378,6 +378,9 @@ div.log-line { padding-left: 27px; }
   line-height: 1.45;
 }
 .coach[hidden] { display: none; }
+.coach-hint { border-left-color: var(--focus); max-height: 150px; }
+.coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--term-bg); color: var(--term-ink); }
+.key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
 .coach-success { border-left-color: var(--accent); }
 .coach-info { border-left-color: var(--traffic); }
 .coach-warn { border-left-color: var(--poison); }

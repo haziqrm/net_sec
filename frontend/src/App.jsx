@@ -7,7 +7,7 @@
 // so an ARP card changes at the moment its packet lands. All actions (commands,
 // reset, replay) run one at a time through the action queue.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getReplay, getState, resetGame, sendCommand } from "./api.js";
+import { getReplay, getState, postHint, resetGame, sendCommand } from "./api.js";
 import { outputClass, stamp } from "./format.js";
 import { useActionQueue } from "./hooks/useActionQueue.js";
 import { useTheme } from "./hooks/useTheme.js";
@@ -49,6 +49,9 @@ export default function App() {
   // What the student has found out in this game. The map hides the attacker's own
   // address until ip addr works, and the other hosts' addresses until arp-scan does.
   const discovered = useRef({ self: false, scan: false });
+
+  // Hints: for each goal step, how many levels the student has opened (0 to 3).
+  const hintsShown = useRef([]);
 
   // ----- terminal and log helpers (append only) ---------------------------------
   const id = () => ++nextId.current;
@@ -122,8 +125,11 @@ export default function App() {
           if (name === "arp-scan") discovered.current.scan = true;
         }
         render(resp.snapshot);
-        // What happened, next to where the student is typing (also in the log).
-        setCoach({ kind: "feedback", level: resp.feedback.level, text: resp.feedback.message, detail: resp.feedback.hint });
+        // What happened, next to where the student is typing (also in the log). An open
+        // hint stays while its step is still to do; the feedback is in the log anyway.
+        const feedback = { kind: "feedback", level: resp.feedback.level, text: resp.feedback.message, detail: resp.feedback.hint };
+        const steps = resp.snapshot.goal.steps;
+        setCoach((c) => (c && c.kind === "hint" && !steps[c.step].met ? c : feedback));
       }
     } catch (err) {
       termWrite(err.message, "term-dim");
@@ -145,6 +151,7 @@ export default function App() {
       history.current = [];
       historyPos.current = 0;
       discovered.current = { self: false, scan: false };
+      hintsShown.current = [];
       setLevel(snapshot.level);
       render(snapshot);
       termWrite("This is a simulation: nothing touches your real network.", "term-dim");
@@ -190,6 +197,44 @@ export default function App() {
     scrollTerminal();
     logNote(data.goal_met ? "The defence did not stop the attack." : "Why the attack failed", "summary", data.summary);
     setReplay((r) => ({ ...r, text: data.summary }));
+  };
+
+  // ----- hints -------------------------------------------------------------------
+  // Hint opens the first unmet goal step at the level the student last reached (level 1
+  // the first time). Next hint goes one level further. Each level is recorded once.
+
+  const hintCard = (step, hint) => {
+    const hints = level.hints[step];
+    return { kind: "hint", step, hint, total: hints.length, text: hints[hint - 1] };
+  };
+
+  const recordHint = async (step, hint) => {
+    hintsShown.current[step] = hint;
+    addLog({ level: "info", text: `Hint used (step ${step + 1}, level ${hint})` });
+    try {
+      await postHint(step + 1, hint);
+    } catch (err) {
+      logNote(err.message, "error");
+    }
+  };
+
+  const openHint = () => {
+    if (!level || !gameSnap || gameSnap.goal.met || replaying.current) return;
+    const step = gameSnap.goal.steps.findIndex((s) => !s.met);
+    if (step < 0 || !level.hints[step] || !level.hints[step].length) return;
+    let shown = hintsShown.current[step] || 0;
+    if (!shown) {
+      shown = 1;
+      recordHint(step, shown);
+    }
+    setCoach(hintCard(step, shown));
+  };
+
+  const nextHint = () => {
+    if (!coach || coach.kind !== "hint" || coach.hint >= coach.total) return;
+    const hint = coach.hint + 1;
+    recordHint(coach.step, hint);
+    setCoach(hintCard(coach.step, hint));
   };
 
   // ----- wiring --------------------------------------------------------------------
@@ -258,6 +303,9 @@ export default function App() {
           onReset={() => enqueue(reset)}
           coach={coach}
           onDismissCoach={() => setCoach(null)}
+          onHint={openHint}
+          onNextHint={nextHint}
+          hintDisabled={!gameSnap || gameSnap.goal.met || replay.on}
         />
         <EventLog entries={log} />
       </main>

@@ -8,12 +8,13 @@ Usage:
     python -m tools.capture states  <out_dir>   # four states x two themes x two sizes
     python -m tools.capture details <out_dir>   # host-details checks and screenshots
     python -m tools.capture layout  <out_dir>   # declutter checks: cards, legend, coach slot
+    python -m tools.capture hints   <out_dir>   # hint checks: levels, log lines, dismiss and re-open
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details`` and ``layout`` exit with status 1 if any check fails.
+``details``, ``layout`` and ``hints`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -387,9 +388,76 @@ def run_layout(page, out):
     return 1 if failures else 0
 
 
+# ----- hints: graded hints in the coach slot ----------------------------------------
+
+def run_hints(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    coach = "document.getElementById('coach')"
+    label = f"{coach}.querySelector('.coach-label')?.textContent || ''"
+    used = "[...document.querySelectorAll('#log .log-line')].filter(e => e.textContent.includes('Hint used')).map(e => e.textContent)"
+    addr = r"/\d{1,3}(\.\d{1,3}){3}|([0-9a-f]{2}:){2,}/i"
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        check(not page.eval("document.getElementById('hint-btn').disabled"), "start: Hint button enabled")
+        page.click("hint-btn", 0.4)
+        check(page.eval(label) == "Hint 1 of 3", "Hint opens level 1")
+        check("who is on the network" in page.eval(f"{coach}.innerText"), "level 1 is step 1's nudge")
+        check(any("Hint used (step 1, level 1)" in t for t in page.eval(used)), "log: Hint used (step 1, level 1)")
+        check(page.eval(f"!{addr}.test({coach}.innerText)"), "level 1: no IP or MAC in the hint")
+        page.shot(os.path.join(out, f"{theme}-1280x720-hint-level1.png"))
+
+        page.click("next-hint-btn", 0.4)
+        check(page.eval(label) == "Hint 2 of 3", "Next hint shows Hint 2 of 3")
+        check(any("Hint used (step 1, level 2)" in t for t in page.eval(used)), "log: Hint used (step 1, level 2)")
+        page.eval(f"{coach}.querySelector('.coach-close').click(); 1")
+        time.sleep(0.3)
+        check(page.eval(f"{coach}.hidden"), "Dismiss hides the hint")
+        page.click("hint-btn", 0.4)
+        check(page.eval(label) == "Hint 2 of 3", "Hint again re-opens level 2")
+        check(len(page.eval(used)) == 2, "re-opening does not log or record again")
+
+        page.click("next-hint-btn", 0.4)
+        check(page.eval(label) == "Hint 3 of 3", "Next hint shows Hint 3 of 3")
+        check(page.eval(f"{coach}.querySelector('code')?.textContent") == "help arpspoof", "level 3: `help arpspoof` shown as code")
+        check(page.eval("!document.getElementById('next-hint-btn')"), "level 3: no Next hint button")
+        check("last hint" in page.eval(f"{coach}.innerText"), "level 3: last-hint note")
+        check(page.eval(f"!{addr}.test({coach}.innerText)"), "level 3: no IP or MAC in the hint")
+        check(page.eval(f"{coach}.scrollHeight <= {coach}.clientHeight + 1"), "level 3: card fits without scrolling")
+        page.shot(os.path.join(out, f"{theme}-1280x720-hint-level3.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-hint-level3.png"), ".terminal-panel")
+
+        page.type(["ip addr"], 1200)
+        check(page.eval(label) == "Hint 3 of 3", "a command keeps the hint while its step is unmet")
+        page.type(["arp-scan -l", SOLUTION[2]], 3500)
+        check(page.eval(label) == "Last command", "step met: the coach shows the feedback instead")
+        page.click("hint-btn", 0.4)
+        check(page.eval(label) == "Hint 1 of 3" and "time pass" in page.eval(f"{coach}.innerText"),
+              "Hint now opens step 2 at level 1")
+        check(any("Hint used (step 2, level 1)" in t for t in page.eval(used)), "log: Hint used (step 2, level 1)")
+        page.type(SOLUTION[3:], 4500)
+        check(page.eval("document.getElementById('hint-btn').disabled"), "goal met: Hint button disabled")
+        page.click("replay-btn", 1)
+        check(page.eval("document.getElementById('hint-btn').disabled"), "replay: Hint button disabled")
+        time.sleep(8)
+        page.click("reset-btn", 1)
+        page.click("hint-btn", 0.4)
+        check(page.eval(label) == "Hint 1 of 3" and "who is on the network" in page.eval(f"{coach}.innerText"),
+              "reset: Hint starts again at step 1, level 1")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -400,7 +468,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

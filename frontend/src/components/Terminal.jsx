@@ -16,9 +16,14 @@ export const PROMPT = "attacker#";
  *   onReset: () => void,
  *   coach: ?import("./Coach.jsx").CoachMessage,
  *   onDismissCoach: () => void,
+ *   onHint: () => void,
+ *   onNextHint: () => void,
+ *   hintDisabled: boolean,
  * }} props
  */
-export default function Terminal({ lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach }) {
+export default function Terminal({
+  lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled,
+}) {
   const termRef = useRef(null);
 
   // Scroll to the bottom when an action asks for it (after a command, each replay frame).
@@ -79,9 +84,9 @@ export default function Terminal({ lines, scrollTick, inputRef, onSubmit, onHist
           />
         </form>
       </div>
-      <Coach message={coach} onDismiss={onDismissCoach} />
+      <Coach message={coach} onDismiss={onDismissCoach} onNextHint={onNextHint} />
       <div className="controls">
-        <button id="hint-btn" type="button" className="key" disabled title="Hints come in a later step">Hint</button>
+        <button id="hint-btn" type="button" className="key" disabled={hintDisabled} onClick={onHint}>Hint</button>
         <button id="example-btn" type="button" className="key" disabled title="The worked example comes in a later step">
           Worked Example
         </button>

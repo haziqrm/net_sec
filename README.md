@@ -79,10 +79,12 @@ python -m tools.contrast
 python -m tools.capture states captures/states
 python -m tools.capture details captures/details
 python -m tools.capture layout captures/layout
+python -m tools.capture hints captures/hints
 ```
 
 - `states` saves screenshots of the start, mid-attack, goal-reached and defended-replay states, in both themes at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
 - `layout` checks the decluttered layout: only the victim's ARP card is on the map, the captured counter is there, the legend lists only the cable states shown (normal at the start; poisoned and bypassed mid-attack; intercepted and bypassed at the goal; normal in the replay), and the coach slot is hidden and takes no space until a command runs, and gives the terminal its full height back when dismissed. It saves screenshots and exits with status 1 if any check fails.
+- `hints` checks the Hint button: it opens level 1 of the first unfinished step, **Next hint** goes to levels 2 and 3, each new level adds a "Hint used" line to the log, dismissing and pressing Hint again shows the same level without logging it again, no hint contains an IP or MAC, a command keeps the hint open until its step is done, the button is disabled once the goal is met and during the replay, and Reset starts the hints again. It saves screenshots of levels 1 and 3 and exits with status 1 if any check fails.
 - `details` checks the host details tooltip: before discovery neither the tooltip nor the page holds a full MAC or your IP; after `ip addr` and `arp-scan -l` the tooltips show the full addresses; Reset hides them again; focus, Esc and tap work; the replay shows everything. It also saves screenshots, and exits with status 1 if any check fails.
 
 Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
@@ -104,6 +106,7 @@ The page has a top bar, the network map, the terminal and the event log:
 - **Host details**: hover over a host, tab to it, or tap it on a touch screen to see its details in a tooltip (Esc closes it). The tooltip shows only what you have discovered: before that it says "Your address isn't known yet." or "Not discovered yet." After `ip addr`, your own host shows its role, interface, full IP and MAC, your ARP table and how many packets you have captured. After `arp-scan -l`, the other hosts show their role, full IP and MAC, and their ARP table (teaching view).
 - **Discovery**: the map only shows what you have found out. Your own host is shown as YOU with no address until `ip addr` works, and the other hosts' addresses (and the victim's ARP card) stay hidden until `arp-scan -l` works. **Reset** hides them again. The defended replay shows every address.
 - **Terminal** (right): the same commands as the terminal version. Type `help` to list them. Up and Down recall earlier commands. After each command, a card under the terminal (the coach slot) repeats what happened and what to try next; × dismisses it. When it is empty it takes no space. **Reset** starts the level again.
+- **Hints**: **Hint** opens a hint for the first goal step you have not done yet, in the same card. Each step has three hints, from a nudge to the shape of the command, and none of them gives an address. **Next hint** shows the next one; after the third the card says it was the last. Dismiss the card and press **Hint** again to see the same hint, not a new one. While a hint is open it stays after your commands until its step is done; then the card goes back to showing the last command. Each new hint adds a line such as "Hint used (step 1, level 2)" to the event log, and the server keeps a list of the hints used in the game (cleared by Reset). Hint is disabled once the goal is met and during the replay.
 - **Event log** (bottom): one line per command and one per event, oldest first, with the time since the level started. Click a line to expand it and see why it happened and the checks the simulation made.
 
 You still have to find your own IP and MAC (`ip addr`) and type them into `arpspoof` yourself.
