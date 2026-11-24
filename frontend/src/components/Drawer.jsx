@@ -1,0 +1,26 @@
+// Briefing drawer: slides over the left of the map (the map moves aside while it is open).
+export default function Drawer({ open, level, goal, onClose }) {
+  return (
+    <aside id="briefing-drawer" className={"drawer" + (open ? "" : " closed")} aria-label="Briefing">
+      <div className="drawer-head">
+        <h2>Briefing</h2>
+        <button id="briefing-close" type="button" className="drawer-close" aria-label="Close briefing" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div id="briefing">
+        {(level ? level.briefing : []).map((line, i) => (
+          <p key={i}>{line}</p>
+        ))}
+      </div>
+      <h2>Goal</h2>
+      <p id="goal-text">{level ? level.goal_text : ""}</p>
+      <ul id="goal-steps" className="goal-steps">
+        {(goal ? goal.steps : []).map((s, i) => (
+          <li key={i} className={s.met ? "met" : ""}>{s.text}</li>
+        ))}
+      </ul>
+      <p className="sim-note">Simulation only. Nothing here touches a real network.</p>
+    </aside>
+  );
+}

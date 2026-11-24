@@ -2,6 +2,9 @@
 
 * { box-sizing: border-box; }
 
+/* React mounts into #root; let its children lay out as direct children of body */
+#root { display: contents; }
+
 body {
   margin: 0;
   display: flex;

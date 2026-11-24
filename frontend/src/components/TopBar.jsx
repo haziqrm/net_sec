@@ -1,0 +1,52 @@
+// Top bar: Briefing button and "ARP › Level 1" on the left; goal, replay and theme on the right.
+import { levelCrumb, levelSubtitle } from "../format.js";
+
+export default function TopBar({ level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme }) {
+  const target = theme === "light" ? "dark" : "light";
+  const themeName = `Switch to ${target} mode`;
+  return (
+    <header className="topbar plate">
+      <div className="crumb">
+        <button
+          id="briefing-btn"
+          type="button"
+          className="briefing-btn"
+          aria-expanded={briefingOpen ? "true" : "false"}
+          aria-controls="briefing-drawer"
+          onClick={onBriefing}
+        >
+          Briefing
+        </button>
+        <h1>
+          <span id="crumb">{level ? levelCrumb(level) : "ARP › Level 1"}</span>{" "}
+          <span id="level-sub" className="level-sub">{level ? levelSubtitle(level) : ""}</span>
+        </h1>
+      </div>
+      <div className="topbar-right">
+        <p id="goal-line" className={"goal-line" + (goal && goal.met ? " met" : "")} aria-live="polite">
+          {!goal ? "Goal: …" : goal.met ? `✓ Goal reached: ${goal.text}` : `Goal: ${goal.text}`}
+        </p>
+        <button
+          id="replay-btn"
+          type="button"
+          className="replay-btn"
+          hidden={!(goal && goal.met)}
+          disabled={replaying}
+          onClick={onReplay}
+        >
+          Replay with static ARP entry
+        </button>
+        <button id="theme-btn" type="button" className="theme-toggle" aria-label={themeName} title={themeName} onClick={onTheme}>
+          <svg className="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+          </svg>
+          <svg className="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+          <span id="theme-label" aria-hidden="true">{target === "light" ? "Light mode" : "Dark mode"}</span>
+        </button>
+      </div>
+    </header>
+  );
+}
