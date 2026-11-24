@@ -47,11 +47,11 @@ function Cable({ id, a, b, state }) {
   );
 }
 
+// A cable's state as a plain label: coloured text cut out of the cable by a halo in
+// the map's own background colour, not a filled box.
 function Tag({ x, y, text, cls }) {
-  const w = text.length * CH + 20;
   return (
     <g className={`tag ${cls}`}>
-      <rect x={x - w / 2} y={y - 17} width={w} height={32} rx={8} className="tag-bg" />
       <text x={x} y={y + 6} textAnchor="middle" className="tag-text">{text}</text>
     </g>
   );
@@ -76,8 +76,8 @@ function Tags({ snap, geo }) {
   const { port, junction } = geo;
   const midDrop = (junction.y + (port.attacker ? port.attacker.y : junction.y)) / 2;
   const tagX = (text) => Math.max(junction.x, (port.victim ? port.victim.x : 0) + (text.length * CH + 20) / 2 + 10);
-  const drop = toAttacker === "intercepted" ? ["INTERCEPTED (not forwarded)", "tag-intercepted"]
-    : toAttacker === "poisoned" ? ["POISONED", "tag-poisoned"] : null;
+  const drop = toAttacker === "intercepted" ? ["intercepted (not forwarded)", "tag-intercepted"]
+    : toAttacker === "poisoned" ? ["poisoned", "tag-poisoned"] : null;
   return (
     <g id="layer-tags">
       {drop && <Tag x={tagX(drop[0])} y={midDrop} text={drop[0]} cls={drop[1]} />}
@@ -130,7 +130,6 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
   else { x = p.x + NODE_W / 2 + 20; y = p.y - NODE_H / 2 - 6; }
 
   const changed = !hidden && host.arp.some((r) => r.changed);
-  const chipW = 7 * CH + 16;
   return (
     <g id={`badge-${host.name}`} className={"badge" + (changed ? " badge-changed" : "") + (lit ? " lit" : "")}>
       {lit && <rect x={x - 8} y={y - 8} width={BADGE_W + 16} height={h + 16} rx={14} className="spot-ring" />}
@@ -138,11 +137,9 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
       <text x={x + 12} y={y + 24} className="badge-title">
         {host.name === "attacker" ? "your ARP table" : `${host.name}'s ARP table`}
       </text>
+      {/* Changed by the last command: a word in the warning colour, not a filled chip. */}
       {changed && (
-        <>
-          <rect x={x + BADGE_W - chipW - 8} y={y + 6} width={chipW} height={24} rx={6} className="chip-bg" />
-          <text x={x + BADGE_W - chipW / 2 - 8} y={y + 24} textAnchor="middle" className="chip-text">UPDATED</text>
-        </>
+        <text x={x + BADGE_W - 12} y={y + 24} textAnchor="end" className="chip-text">updated</text>
       )}
       {rows.map((row, i) => {
         const ry = y + BADGE_HEAD + i * ROW_H;
