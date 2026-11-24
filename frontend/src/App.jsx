@@ -26,6 +26,7 @@ import NetworkMap from "./map/NetworkMap.jsx";
 import HostTip from "./map/HostTip.jsx";
 
 const FRAME_PAUSE_MS = 600;
+const REVEAL_MS = 800; // worked example: time between hosts appearing after arp-scan
 const CAPTION_PAUSE_MS = 2600; // auto-play in the worked example: time to read the caption
 
 /** How each walkthrough looks: log tag and class, terminal prompt, auto-play pause. */
@@ -41,7 +42,8 @@ export default function App() {
 
   const [level, setLevel] = useState(null);
   const [gameSnap, setGameSnap] = useState(null); // drives the goal bar and drawer
-  const [mapView, setMapView] = useState({ snap: null, reveal: null }); // what the map draws
+  // What the map draws: a snapshot, what may be shown of it, and hosts to highlight.
+  const [mapView, setMapView] = useState({ snap: null, reveal: null, spot: null });
   const [termLines, setTermLines] = useState([]);
   const [scrollTick, setScrollTick] = useState(0);
   const [log, setLog] = useState([]);
@@ -113,7 +115,7 @@ export default function App() {
   // The goal bar and the map, from the live game.
   const render = (snap) => {
     setGameSnap(snap);
-    setMapView({ snap, reveal: { ...discovered.current } });
+    setMapView({ snap, reveal: { ...discovered.current }, spot: null });
   };
 
   // ----- actions -------------------------------------------------------------------
@@ -192,13 +194,35 @@ export default function App() {
   };
 
   /** The coach card for the worked example at frame `i` (-1 before the first). */
-  const captionCard = (i) => {
+  const captionCard = (i, done = false) => {
     const data = walkData.current;
     if (i < 0) {
       return { kind: "caption", step: 0, total: data.frames.length,
                text: "Press Next to run the first command, or Auto-play to run them all." };
     }
-    return { kind: "caption", step: i + 1, total: data.frames.length, text: data.frames[i].caption };
+    const frame = data.frames[i];
+    return { kind: "caption", step: i + 1, total: data.frames.length, text: frame.caption,
+             detail: done && frame.result ? frame.result : undefined };
+  };
+
+  // The worked example starts hidden, like a new game, and its own frames reveal the
+  // addresses: ip addr your own, arp-scan the others. The replay shows everything.
+  const walkReveal = (i) => {
+    if (walkMode.current !== "example") return null;
+    const r = { self: false, scan: false };
+    for (const f of walkData.current.frames.slice(0, i + 1)) {
+      if (f.status !== "ok") continue;
+      const name = f.line.trim().split(/\s+/)[0];
+      if (name === "ip") r.self = true;
+      if (name === "arp-scan") r.scan = true;
+    }
+    return r;
+  };
+
+  /** Hosts in the order arp-scan printed them (gateway first, then the victim). */
+  const scanOrder = (frame) => {
+    const byIp = Object.fromEntries(frame.snapshot.hosts.map((h) => [h.ip, h.name]));
+    return frame.output.map((l) => byIp[l.trim().split(/\s+/)[0]]).filter((n) => n && n !== "attacker");
   };
 
   // Fetch the frames and show the start. The defended replay then plays itself; the
@@ -234,7 +258,7 @@ export default function App() {
     termWrite(header, "term-replay", -1);
     scrollTerminal();
     logNote(note, "info", undefined, { cls: w.cls, walk: -1 });
-    setMapView({ snap: data.start, reveal: null });
+    setMapView({ snap: data.start, reveal: walkReveal(-1), spot: null });
     if (mode === "defended") {
       await wait(FRAME_PAUSE_MS);
       await autoPlay();
@@ -261,7 +285,21 @@ export default function App() {
     logEntry(frame.line, frame, w, i);
     await animate(frame.animations);
     if (walkData.current !== data) return; // reset or exit while the packets moved
-    setMapView({ snap: frame.snapshot, reveal: null });
+    const before = walkReveal(i - 1);
+    const after = walkReveal(i);
+    if (after && after.scan && !before.scan) {
+      // arp-scan: the hosts appear one at a time, each highlighted as it does.
+      const shown = [];
+      for (const name of scanOrder(frame)) {
+        shown.push(name);
+        setMapView({ snap: frame.snapshot, reveal: { ...after, scan: [...shown] }, spot: [name] });
+        await wait(REVEAL_MS);
+        if (walkData.current !== data) return;
+      }
+    }
+    const spot = after && after.self && !before.self ? ["attacker"] : null;
+    setMapView({ snap: frame.snapshot, reveal: after, spot });
+    if (mode === "example") setCoach(captionCard(i, true));
     setWalk((s) => s && { ...s, busy: false });
     if (last) {
       termWrite(mode === "defended" ? "--- end of replay ---" : "--- end of worked example ---", "term-replay", i);
@@ -284,9 +322,9 @@ export default function App() {
     walkIndex.current = i;
     setTermLines((ls) => ls.filter((l) => l.walk === undefined || l.walk <= i));
     setLog((ls) => ls.filter((e) => e.walk === undefined || e.walk <= i));
-    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, reveal: null });
+    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, reveal: walkReveal(i), spot: null });
     setWalk((s) => s && { ...s, index: i, done: false, text: s.intro });
-    if (walkMode.current === "example") setCoach(captionCard(i));
+    if (walkMode.current === "example") setCoach(captionCard(i, true));
     scrollTerminal();
   };
 
@@ -446,7 +484,7 @@ export default function App() {
           briefingOpen={briefingOpen}
           drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing} />}
         >
-          <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} />
+          <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} spot={mapView.spot} />
           <HostTip snap={mapView.snap} reveal={mapView.reveal} tip={tip} setTip={setTip} />
         </MapPanel>
         <Terminal

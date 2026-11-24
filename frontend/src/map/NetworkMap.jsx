@@ -4,7 +4,7 @@
 // MACs on the map are always short ("..:09"). Full MACs appear only in the terminal
 // and, once discovered, in the host details tooltip.
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
-import { linkStates, shortMacs } from "../format.js";
+import { knows, linkStates, shortMacs } from "../format.js";
 import { animatePackets } from "./packets.js";
 import {
   BADGE_HEAD, BADGE_W, BUS_Y, CH, ICON, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry,
@@ -88,9 +88,9 @@ function Tags({ snap, geo }) {
   );
 }
 
-function HostNode({ host, p, reveal, described }) {
+function HostNode({ host, p, reveal, described, lit }) {
   const isYou = host.name === "attacker";
-  const known = isYou ? reveal.self : reveal.scan;
+  const known = knows(reveal, host.name);
   const x = p.x - NODE_W / 2;
   const y = p.y - NODE_H / 2;
   const tx = x + 74;
@@ -98,7 +98,7 @@ function HostNode({ host, p, reveal, described }) {
   return (
     <g
       id={`node-${host.name}`}
-      className={`node node-${host.name}`}
+      className={`node node-${host.name}` + (lit ? " lit" : "")}
       tabIndex={0}
       data-host={host.name}
       aria-label={isYou ? "your host (you)" : `${host.role} host`}
@@ -112,13 +112,15 @@ function HostNode({ host, p, reveal, described }) {
       <text x={tx} y={y + 30} className="node-role">{isYou ? "YOU" : host.role}</text>
       <text x={tx} y={y + 57} className="node-addr">{known ? host.ip : "IP ?"}</text>
       <text x={tx} y={y + 82} className="node-addr">{known ? shortMacs(host.mac) : "MAC ?"}</text>
+      {/* The worked example's highlight: a drawn outline, not only a colour. */}
+      {lit && <rect x={x - 10} y={y - 10} width={NODE_W + 20} height={NODE_H + 26} rx={18} className="spot-ring" />}
     </g>
   );
 }
 
 // ARP card (teaching view). Before arp-scan it says "scan to discover" and holds no rows.
 function ArpCard({ host, p, reveal, ownerOfIp }) {
-  const hidden = host.name !== "attacker" && !reveal.scan;
+  const hidden = !knows(reveal, host.name);
   const rows = hidden || !host.arp.length ? [null] : host.arp;
   const h = BADGE_HEAD + rows.length * ROW_H + 8;
   let x;
@@ -186,9 +188,10 @@ function CapturedCounter({ p, count }) {
 
 /**
  * @param {{snap: import("../types").Snapshot|null, reveal: import("../types").Reveal, tipHost: ?string}} props
- * ``reveal`` null shows every address (replays).
+ * ``reveal`` null shows every address (replays). ``spot`` lists hosts to outline (the
+ * worked example points at what changed).
  */
-const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost }, ref) {
+const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot }, ref) {
   const packets = useRef(null);
   const geo = useMemo(() => (snap ? geometry(snap.hosts) : null), [snap]);
   const geoRef = useRef(geo);
@@ -199,7 +202,6 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost }, ref
     animate: (animations) => animatePackets(packets.current, geoRef.current, animations),
   }), []);
 
-  const shown = reveal || { self: true, scan: true };
   const ownerOfIp = {};
   if (snap) for (const h of snap.hosts) ownerOfIp[h.ip] = h.name;
 
@@ -215,14 +217,15 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost }, ref
       {snap && <Cables snap={snap} geo={geo} />}
       <g id="layer-nodes">
         {snap && snap.hosts.map((h) => (
-          <HostNode key={h.name} host={h} p={geo.pos[h.name]} reveal={shown} described={tipHost === h.name} />
+          <HostNode key={h.name} host={h} p={geo.pos[h.name]} reveal={reveal} described={tipHost === h.name}
+            lit={!!spot && spot.includes(h.name)} />
         ))}
       </g>
       {/* Only the victim's ARP card stays on the map; the gateway's and your own table
           are in the host details tooltip. */}
       <g id="layer-badges">
         {snap && snap.hosts.filter((h) => h.name === "victim").map((h) => (
-          <ArpCard key={h.name} host={h} p={geo.pos[h.name]} reveal={shown} ownerOfIp={ownerOfIp} />
+          <ArpCard key={h.name} host={h} p={geo.pos[h.name]} reveal={reveal} ownerOfIp={ownerOfIp} />
         ))}
         {snap && geo.pos.attacker && <CapturedCounter p={geo.pos.attacker} count={snap.captured_count} />}
       </g>

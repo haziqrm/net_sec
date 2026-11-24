@@ -8,6 +8,7 @@
 // as the focus or key event has been handled.
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { knows } from "../format.js";
 
 const IFACE = "eth0"; // as printed by ip addr
 
@@ -27,7 +28,7 @@ function ArpList({ host, ownerKnown, ownerOfIp }) {
   return (
     <div className="tip-arp">
       {host.arp.map((row) => {
-        const owner = ownerKnown && row.owner ? ` (${row.owner})` : "";
+        const owner = row.owner && ownerKnown(row.owner) ? ` (${row.owner})` : "";
         const wrong = ownerOfIp[row.ip] !== undefined && ownerOfIp[row.ip] !== row.owner;
         return (
           <div key={row.ip} className={"tip-row" + (wrong ? " tip-wrong" : "")}>
@@ -44,8 +45,7 @@ function TipContent({ snap, reveal, name }) {
   const host = snap.hosts.find((h) => h.name === name);
   if (!host) return null;
   const isYou = name === "attacker";
-  const shown = reveal || { self: true, scan: true };
-  const known = isYou ? shown.self : shown.scan;
+  const known = knows(reveal, name);
   const title = <div className="tip-title">{isYou ? "YOU" : host.role}</div>;
   if (!known) {
     return (
@@ -69,13 +69,13 @@ function TipContent({ snap, reveal, name }) {
       {isYou ? (
         <>
           <div className="tip-head">your ARP table</div>
-          <ArpList host={host} ownerKnown={shown.scan} ownerOfIp={ownerOfIp} />
+          <ArpList host={host} ownerKnown={(o) => knows(reveal, o)} ownerOfIp={ownerOfIp} />
           <Field label="captured" value={`${count} packet${count === 1 ? "" : "s"}`} />
         </>
       ) : (
         <>
           <div className="tip-head">ARP table [teaching view]</div>
-          <ArpList host={host} ownerKnown ownerOfIp={ownerOfIp} />
+          <ArpList host={host} ownerKnown={() => true} ownerOfIp={ownerOfIp} />
         </>
       )}
     </>

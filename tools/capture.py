@@ -142,6 +142,8 @@ class Page:
     def open(self, theme, width, height):
         """Load the page fresh in a theme and size; the game resets on load."""
         self.dt.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+        # A headless page never has focus, so focus events would not fire without this.
+        self.dt.call("Emulation.setFocusEmulationEnabled", enabled=True)
         self.dt.call("Page.navigate", url=self.url)
         time.sleep(1.2)
         self.eval(f"localStorage.setItem('theme', '{theme}'); localStorage.removeItem('briefingOpen'); 1")
@@ -282,7 +284,9 @@ def run_details(page, out):
             check(page.eval(f"!{IP}.test(document.getElementById('map-tip').innerText)"), f"start: {host} tooltip has no IP")
             check(dom_clean(), f"start: DOM clean with {host} tooltip open")
 
-        # Keyboard focus and Esc.
+        # Keyboard focus and Esc (move the pointer away first so a hover tooltip isn't counted).
+        away()
+        check(page.eval("document.getElementById('map-tip').hidden"), "pointer away: tooltip closed")
         r = page.eval("""(() => { document.getElementById('node-gateway').focus();
           const open = !document.getElementById('map-tip').hidden;
           const linked = document.getElementById('node-gateway').getAttribute('aria-describedby') === 'map-tip';
@@ -506,12 +510,64 @@ def run_example(page, out):
 
     def step_to(n):
         page.click("walk-next", 0.1)
-        return page.wait_for(f"{pos} === 'Step {n} of 6' && document.getElementById('walk-next')?.disabled === false")
+        return page.wait_for(f"{pos} === 'Step {n} of 6' && document.getElementById('walk-next')?.disabled === false", 40)
+
+    # Discovery in the worked example: the addresses start hidden, as in a new game.
+    html = "document.body.innerHTML"
+    has = lambda pattern: page.eval(f"/{pattern}/.test({html})")
+    you_addr, other_addr = r"10\.0\.0\.9|aa:aa:aa:aa:aa:09", r"10\.0\.0\.[15]\b|aa:aa:aa:aa:aa:0[15]"
+    node = "document.querySelector('#node-{}').textContent"
+
+    def tip(host):
+        page.eval(f"document.getElementById('node-{host}').focus(); 1")
+        time.sleep(0.2)
+        t = page.eval("document.getElementById('map-tip').hidden ? '' : document.getElementById('map-tip').innerText")
+        page.eval("document.activeElement.blur(); 1")
+        return t or ""
+
+    def run_gating(theme):
+        page.click("example-btn", 0.4)
+        page.click("example-confirm", 1.0)
+        check(not has(you_addr) and not has(other_addr), "example ready: no address anywhere in the page")
+        check("IP ?" in page.eval(node.format("attacker")) and "IP ?" in page.eval(node.format("victim")),
+              "example ready: YOU, victim and gateway show IP ?")
+        check("isn't known" in tip("attacker") and "Not discovered" in tip("victim"), "example ready: tooltips say not known")
+
+        check(step_to(1), "step 1 (ip addr) done")
+        check(has(you_addr) and not has(other_addr), "after step 1: your address only, nothing of the others")
+        check("10.0.0.9" in page.eval(node.format("attacker")), "after step 1: YOU shows 10.0.0.9")
+        check(page.eval("!!document.querySelector('#node-attacker .spot-ring')"), "after step 1: YOU is highlighted")
+        check("Now you know your own address" in page.eval("document.getElementById('coach').innerText"),
+              "after step 1: caption says you know your own address")
+        check("10.0.0.9" in tip("attacker") and "Not discovered" in tip("victim"), "after step 1: tooltips follow")
+        page.shot(os.path.join(out, f"{theme}-1280x720-reveal-step1.png"))
+
+        page.click("walk-next", 0.1)
+        one_at_a_time = page.wait_for(
+            "document.querySelector('#node-gateway').textContent.includes('10.0.0.1')"
+            " && document.querySelector('#node-victim').textContent.includes('IP ?')"
+            " && !!document.querySelector('#node-gateway .spot-ring')", 10)
+        check(one_at_a_time, "step 2: the gateway appears first, highlighted, the victim still hidden")
+        page.shot(os.path.join(out, f"{theme}-1280x720-reveal-step2-gateway.png"))
+        check(page.wait_for("document.querySelector('#node-victim').textContent.includes('10.0.0.5')"
+                            " && !!document.querySelector('#node-victim .spot-ring')", 10),
+              "step 2: then the victim appears, highlighted")
+        page.wait_for(f"document.getElementById('walk-next')?.disabled === false", 10)
+        check(has(other_addr) and "10.0.0.5" in tip("victim") and "10.0.0.1" in tip("gateway"),
+              "after step 2: the others' addresses, tooltips too")
+        page.click("walk-back", 0.5)
+        check("IP ?" in page.eval(node.format("victim")) and "Not discovered" in tip("victim"),
+              "Back to step 1: the victim is hidden again")
+        page.click("walk-exit", 1.0)
+        check(not has(other_addr) and not has(you_addr), "exit: nothing the example revealed is left in the page")
+        check(page.eval(state) == fresh, "the example did not change the live game")
 
     for theme in ("dark", "light"):
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
+        fresh = page.eval(state)
+        run_gating(theme)
         page.type(["ip addr"], 1200)
         page.wait_for("(document.getElementById('coach').innerText || '').includes('own IP and MAC')", 10)
         before = page.eval(state)

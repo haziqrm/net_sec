@@ -107,7 +107,7 @@
  */
 
 /**
- * @typedef {CommandResponse & {line: string, caption?: string}} ReplayFrame
+ * @typedef {CommandResponse & {line: string, caption?: string, result?: string}} ReplayFrame
  */
 
 /**
@@ -124,8 +124,9 @@
 
 /**
  * What the student has found out: own address (ip addr), other hosts (arp-scan -l).
- * null means show everything (replays).
- * @typedef {?{self: boolean, scan: boolean}} Reveal
+ * ``scan`` may list the hosts revealed so far (the worked example reveals them one at
+ * a time). null means show everything (the defended replay).
+ * @typedef {?{self: boolean, scan: boolean|string[]}} Reveal
  */
 
 export {};

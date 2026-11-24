@@ -23,6 +23,7 @@ import { useRef } from "react";
  * @property {number} step       worked-example step, from 1 (0 before the first)
  * @property {number} total
  * @property {string} text
+ * @property {string} [detail]   what the step showed, once it has run
  *
  * @typedef {FeedbackMessage | HintMessage | CaptionMessage} CoachMessage
  */

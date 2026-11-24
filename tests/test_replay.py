@@ -112,6 +112,14 @@ def test_walkthrough_wins_on_an_undefended_copy():
     assert r["start"]["defence"] is False
 
 
+def test_walkthrough_discovery_steps_say_what_you_now_know():
+    from playground.server.view import build_example
+    frames = {f["line"]: f for f in build_example(LEVEL)["frames"]}
+    assert frames["ip addr"]["result"] == "Now you know your own address."
+    assert "gateway" in frames["arp-scan -l"]["result"] and "victim" in frames["arp-scan -l"]["result"]
+    assert all("result" in f for f in frames.values())
+
+
 def test_walkthrough_first_wait_is_delivered_then_intercepted():
     from playground.server.view import build_example
     frames = build_example(LEVEL)["frames"]

@@ -32,10 +32,12 @@ class GoalStep:
 
 @dataclass(frozen=True)
 class WalkStep:
-    """One step of the worked example: a shell line and a caption saying why."""
+    """One step of the worked example: a shell line, a caption saying why, and an
+    optional ``result`` line shown once the step has run (what you now know)."""
 
     line: str
     caption: str
+    result: str = ""
 
 
 @dataclass(frozen=True)
@@ -127,9 +129,11 @@ ARP_LEVEL_1 = Level(
     ),
     defence=(SetStaticEntry(host="victim", ip=GATEWAY_IP, mac=GATEWAY_MAC),),
     walkthrough=(
-        WalkStep("ip addr", "First find out who you are on this network: your own IP and MAC."),
+        WalkStep("ip addr", "First find out who you are on this network: your own IP and MAC.",
+                 result="Now you know your own address."),
         WalkStep("arp-scan -l",
-                 "Now list who else is here. You need the victim's and the gateway's addresses."),
+                 "Now list who else is here. You need the victim's and the gateway's addresses.",
+                 result="Now you know the gateway's and the victim's addresses."),
         WalkStep("wait", "Time passes and the victim logs in. The traffic goes to the gateway as "
                          "normal. Nothing is wrong yet."),
         WalkStep(f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}",
