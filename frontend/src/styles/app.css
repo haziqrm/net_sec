@@ -12,8 +12,10 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 var(--mono);
+  font: 14px/1.45 var(--sans);
 }
+/* Mono is kept for what you would type or copy: commands, times, addresses, tables. */
+code, .log-cmd, .log-time, .tip-value, .tip-row { font-family: var(--mono); }
 
 /* ----- background: a slowly drifting grid, then scanlines and a vignette on top ----- */
 body::before,
@@ -66,8 +68,8 @@ button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 v
   button { transition: none; }
 }
 
-h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
-h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-dim); margin: 0 0 8px; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 14px; font-weight: 600; color: var(--ink); margin: 0 0 8px; }
 
 button {
   font: inherit;
@@ -208,7 +210,7 @@ button:disabled { opacity: .55; cursor: default; }
 .walk-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .walk-pos { font-size: 20px; font-weight: 800; color: var(--ink); white-space: nowrap; }
-.walk-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink); letter-spacing: 0; text-transform: none; }
+.walk-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink); }
 .walk-caption { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink); }
 .speed { display: inline-flex; border: 2px solid var(--edge); border-radius: 8px; overflow: hidden; }
 .speed button { border: 0; border-radius: 0; padding: 6px 10px; background: transparent; color: var(--ink-dim); }
@@ -238,7 +240,9 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .term-replay .prompt { color: var(--term-replay); }
 
 /* ----- map (SVG units; the smallest text is 21 units, 13px+ on screen at 1280x720) ----- */
-#map text { font-family: var(--mono); }
+#map text { font-family: var(--sans); }
+/* Addresses and table rows stay mono, as does text whose box is sized per character. */
+#map .node-addr, #map .badge-row, #map .packet-label, #map .badge-extra, #map .tag-text, #map .chip-text { font-family: var(--mono); }
 
 /* cables: dark casing, coloured core, thin shine; the pattern differs per state, not just the colour */
 .cable path { fill: none; stroke-linecap: round; }
@@ -264,7 +268,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .junction.cable-bypassed { fill: var(--ink-dim); }
 
 .tag-bg { stroke: var(--panel-deep); stroke-width: 2; }
-.tag-text { font-size: 21px; font-weight: 700; letter-spacing: .02em; }
+.tag-text { font-size: 21px; font-weight: 700; }
 .tag-intercepted .tag-bg { fill: var(--danger); }
 .tag-intercepted .tag-text { fill: var(--danger-ink); }
 .tag-poisoned .tag-bg { fill: var(--poison); }
@@ -293,7 +297,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .node-victim .node-icon { stroke: var(--traffic); }
 .node-attacker .node-icon { stroke: var(--danger); }
 .node-role { font-size: 24px; font-weight: 700; fill: var(--ink); }
-.node-attacker .node-role { fill: var(--danger); letter-spacing: .08em; }
+.node-attacker .node-role { fill: var(--danger); }
 .node-addr { font-size: 21px; fill: var(--ink-dim); }
 
 /* ARP cards (teaching view) */
@@ -436,7 +440,7 @@ div.log-line { padding-left: 27px; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
 .coach-body { flex: 1; min-width: 0; }
-.coach-label { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
+.coach-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }
 /* a small drawn mark beside the label says what kind of message it is */
 .coach-icon { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .coach-success .coach-icon { color: var(--accent); }

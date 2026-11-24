@@ -404,6 +404,18 @@ def run_layout(page, out):
             return c.borderLeftStyle !== 'none' && l > r; }).map(el => el.id || el.className.baseVal || el.className)""")
         check(stripes == [] and page.eval("!document.querySelector('.row-changed-bar')"),
               "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
+        # Type: a sans for the interface, mono only for the terminal, commands and addresses,
+        # and no letter-spaced capitals.
+        fonts = page.eval("""(() => { const f = (s) => { const e = document.querySelector(s);
+              return e ? (/mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily) ? 'mono' : 'sans') : 'none'; };
+            return {body: f('body'), heading: f('.map-panel h2'), status: f('#status-line'), logText: f('#log .log-text'),
+                    role: f('#node-victim .node-role'), term: f('#term'), cmd: f('#log .log-cmd'), addr: f('#node-victim .node-addr')}; })()""")
+        check(fonts["body"] == fonts["heading"] == fonts["status"] == fonts["logText"] == fonts["role"] == "sans",
+              f"type: the interface text is sans ({fonts})")
+        check(fonts["term"] == fonts["cmd"] == fonts["addr"] == "mono", "type: terminal, commands and addresses stay mono")
+        check(page.eval("""[...document.querySelectorAll('body *')].every(e => { const c = getComputedStyle(e);
+            return c.textTransform !== 'uppercase' && !(parseFloat(c.letterSpacing) > 0.5); })"""),
+              "type: no CSS capitals or letter-spacing")
         page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = false);"
                   " const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; 1")
         time.sleep(0.2)
