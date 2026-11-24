@@ -18,10 +18,16 @@ LOGIN_PAYLOAD = "POST /login user=alice"
 
 @dataclass(frozen=True)
 class GoalStep:
-    """One part of the goal: text for the student and a spec for ``check_goal``."""
+    """One part of the goal: text for the student and a spec for ``check_goal``.
+
+    ``hints`` are graded, most general first: a nudge, a pointer, then the shape of
+    the command with no values filled in. They never contain the student's own
+    addresses. Text between backticks is shown as code.
+    """
 
     text: str
     spec: Mapping[str, Any]
+    hints: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,10 +81,22 @@ ARP_LEVEL_1 = Level(
         GoalStep(
             "Poison the victim's ARP entry for the gateway",
             {"type": "arp_poisoned", "victim": "victim", "ip": GATEWAY_IP, "attacker": "attacker"},
+            hints=(
+                "Before you can lie convincingly, you need to know who is on the network and who you are.",
+                "Two commands show your own address and the other hosts. Run both and note the "
+                "victim's and gateway's IPs.",
+                "Send the victim a forged ARP reply claiming the gateway's IP belongs to your MAC. "
+                "arpspoof takes a target, a MAC and an IP to claim; `help arpspoof` shows its usage.",
+            ),
         ),
         GoalStep(
             "Capture the victim's traffic",
             {"type": "traffic_captured", "attacker": "attacker", "src": "victim"},
+            hints=(
+                "The victim only sends when it has something to send. How can you let time pass?",
+                "`wait` lets the victim log in. Then check what you captured.",
+                "Run `wait`, then `tcpdump`.",
+            ),
         ),
     ),
     allowed=frozenset(

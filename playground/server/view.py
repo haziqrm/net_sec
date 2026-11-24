@@ -119,6 +119,7 @@ def snapshot(
         "level": {
             "id": level.id, "title": level.title, "briefing": list(level.briefing),
             "goal_text": level.goal_text, "allowed": sorted(level.allowed),
+            "hints": [list(s.hints) for s in level.goal_steps],
         },
         "hosts": hosts,
         "links": link_states(net, level),

@@ -8,6 +8,7 @@
  * @property {string[]} briefing    one paragraph per item
  * @property {string} goal_text
  * @property {string[]} allowed     commands allowed in the level
+ * @property {string[][]} hints      per goal step: [nudge, pointer, command shape]; `code` in backticks
  */
 
 /**
