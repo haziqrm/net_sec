@@ -17,15 +17,12 @@ body {
 /* Mono is kept for what you would type or copy: commands, times, addresses, tables. */
 code, .log-cmd, .log-time, .tip-value, .tip-row { font-family: var(--mono); }
 
-/* ----- background: a slowly drifting grid, then scanlines and a vignette on top ----- */
-body::before,
-body::after {
+/* ----- background: a slowly drifting grid ----- */
+body::before {
   content: "";
   position: fixed;
   pointer-events: none;
   z-index: -1;
-}
-body::before {
   inset: -80px;
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
@@ -34,16 +31,11 @@ body::before {
   animation: grid-drift 30s linear infinite;
   will-change: transform;
 }
-body::after {
-  inset: 0;
-  background:
-    repeating-linear-gradient(0deg, var(--scan) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 55%, var(--vignette) 100%);
-}
 @keyframes grid-drift { to { transform: translate(40px, 40px); } }
 html.paused body::before { animation-play-state: paused; } /* tab hidden */
 
-/* ----- raised "game plate": darker copy below, bevel edges, soft glow in dark mode ----- */
+/* ----- raised "game plate": darker copy below and bevel edges. The only glow on the
+   page is the moving packet's, so it stands out. ----- */
 .plate {
   background: var(--panel);
   border: 2px solid var(--edge);
@@ -51,7 +43,6 @@ html.paused body::before { animation-play-state: paused; } /* tab hidden */
   box-shadow:
     0 6px 0 var(--panel-deep),
     0 10px 22px var(--shadow),
-    0 0 28px var(--plate-glow),
     inset 0 1px 0 var(--bevel-hi),
     inset 0 -3px 0 var(--bevel-lo);
 }
@@ -255,12 +246,6 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .cable-bypassed .cable-shine { display: none; }
 .cable-poisoned .cable-core { stroke: var(--poison); stroke-dasharray: 18 10; }
 .cable-intercepted .cable-core { stroke: var(--danger); }
-[data-theme="dark"] .cable-normal .cable-core,
-[data-theme="dark"] .cable-intercepted .cable-core,
-[data-theme="dark"] .cable-poisoned .cable-core { filter: drop-shadow(0 0 4px currentColor); }
-[data-theme="dark"] .cable-normal { color: var(--accent); }
-[data-theme="dark"] .cable-poisoned { color: var(--poison); }
-[data-theme="dark"] .cable-intercepted { color: var(--danger); }
 .junction { stroke: var(--panel-deep); stroke-width: 4; fill: var(--accent); }
 .junction.cable-idle { fill: var(--idle); }
 .junction.cable-poisoned { fill: var(--poison); }
@@ -289,7 +274,6 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .node-victim .node-plate { stroke: var(--traffic); }
 .node-gateway .node-plate { stroke: var(--ink-dim); }
 .node-attacker .node-plate { stroke: var(--danger); }
-[data-theme="dark"] .node-attacker .node-plate { filter: drop-shadow(0 0 6px var(--danger)); }
 .node-icon { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .node-victim .node-icon { stroke: var(--traffic); }
 .node-attacker .node-icon { stroke: var(--danger); }
@@ -341,7 +325,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
   color: var(--ink);
   border: 2px solid var(--edge);
   border-radius: 10px;
-  box-shadow: 0 5px 0 var(--panel-deep), 0 10px 20px var(--shadow), 0 0 22px var(--plate-glow), inset 0 1px 0 var(--bevel-hi);
+  box-shadow: 0 5px 0 var(--panel-deep), 0 10px 20px var(--shadow), inset 0 1px 0 var(--bevel-hi);
   font-size: 13px;
   line-height: 1.45;
   pointer-events: none;

@@ -16,12 +16,8 @@
   --edge: #24463a;
   --edge-soft: #1a2c26;
   --shadow: rgba(0, 0, 0, 0.65);
-  --glow: rgba(57, 255, 159, 0.16);
-  --plate-glow: rgba(57, 255, 159, 0.10);  /* soft halo around raised panels */
   --bevel-hi: rgba(160, 255, 210, 0.10);   /* light top edge of a plate */
   --bevel-lo: rgba(0, 0, 0, 0.55);         /* dark bottom edge of a plate */
-  --scan: rgba(57, 255, 160, 0.015);       /* scanlines over the page */
-  --vignette: rgba(0, 0, 0, 0.55);
 
   /* text */
   --ink: #d6f5e5;
@@ -64,12 +60,8 @@
   --edge: #1b2a3a;
   --edge-soft: #a9b4bf;
   --shadow: rgba(27, 42, 58, 0.35);
-  --glow: rgba(10, 110, 73, 0.10);
-  --plate-glow: rgba(0, 0, 0, 0);
   --bevel-hi: rgba(255, 255, 255, 0.85);
   --bevel-lo: rgba(27, 42, 58, 0.18);
-  --scan: rgba(0, 0, 0, 0);
-  --vignette: rgba(27, 42, 58, 0.14);
 
   --ink: #14202e;
   --ink-dim: #4b5868;

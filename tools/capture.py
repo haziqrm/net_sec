@@ -404,6 +404,14 @@ def run_layout(page, out):
             return c.borderLeftStyle !== 'none' && l > r; }).map(el => el.id || el.className.baseVal || el.className)""")
         check(stripes == [] and page.eval("!document.querySelector('.row-changed-bar')"),
               "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
+        # One glow: no plate halos, cable glows, attacker glow or scanlines (the moving
+        # packet keeps its halo; none is moving here).
+        glows = page.eval("""[...document.querySelectorAll('body *')].filter(e => {
+            const c = getComputedStyle(e);
+            return (c.filter && c.filter !== 'none') || /rgba?\\([^)]*\\) 0px 0px [1-9]/.test(c.boxShadow); })
+          .map(e => e.id || (e.className.baseVal ?? e.className))""")
+        check(glows == [] and page.eval("getComputedStyle(document.body, '::after').content") in ("none", "normal"),
+              "one glow: nothing else glows at rest, no scanlines" + (f": {glows[:5]}" if glows else ""))
         # Type: a sans for the interface, mono only for the terminal, commands and addresses,
         # and no letter-spaced capitals.
         fonts = page.eval("""(() => { const f = (s) => { const e = document.querySelector(s);
