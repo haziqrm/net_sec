@@ -1,0 +1,32 @@
+// Asks before something the student cannot undo or that gives the game away: showing
+// the worked example, or restarting with the defence switched on or off.
+// A native <dialog>: modal, keeps focus inside, and Esc cancels it.
+import { useEffect, useRef } from "react";
+
+/**
+ * @param {{id: string, open: boolean, title: string, text: string, confirmLabel: string,
+ *          onConfirm: () => void, onClose: () => void}} props
+ */
+export default function ConfirmDialog({ id, open, title, text, confirmLabel, onConfirm, onClose }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog id={`${id}-dialog`} className="plate confirm" ref={ref} onClose={onClose} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <p>{text}</p>
+      <div className="confirm-actions">
+        <button id={`${id}-cancel`} type="button" onClick={onClose}>Cancel</button>
+        <button id={`${id}-confirm`} type="button" className="confirm-go" onClick={onConfirm} autoFocus>
+          {confirmLabel}
+        </button>
+      </div>
+    </dialog>
+  );
+}

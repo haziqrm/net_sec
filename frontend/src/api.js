@@ -22,8 +22,12 @@ export async function api(method, path, body) {
   return res.json();
 }
 
-/** @returns {Promise<{snapshot: import("./types").Snapshot}>} */
-export const resetGame = () => api("POST", "/api/reset");
+/**
+ * Start the level again, with the defence (a static ARP entry) on or off.
+ * @param {boolean} [defence]
+ * @returns {Promise<{snapshot: import("./types").Snapshot}>}
+ */
+export const resetGame = (defence = false) => api("POST", "/api/reset", { defence });
 
 /** @returns {Promise<{snapshot: import("./types").Snapshot}>} */
 export const getState = () => api("GET", "/api/state");

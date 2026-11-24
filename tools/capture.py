@@ -11,12 +11,13 @@ Usage:
     python -m tools.capture hints   <out_dir>   # hint checks: levels, log lines, dismiss and re-open
     python -m tools.capture example <out_dir>   # worked example: confirm, stepper, exit clean-up
     python -m tools.capture packets <out_dir>   # packet glow, trail and ring; reduced motion
+    python -m tools.capture defence <out_dir>   # defence switch: confirm, locked entry, rejection
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example`` and ``packets`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets`` and ``defence`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -371,8 +372,9 @@ def run_layout(page, out):
         check(page.eval("document.querySelectorAll('#layer-badges .badge').length === 1 && !!document.getElementById('badge-victim')"),
               "only the victim's ARP card is on the map")
         check(page.eval("!!document.getElementById('captured-counter')"), "captured counter beside YOU")
-        check(page.eval("!document.querySelector('.teaching') && !document.getElementById('defence-switch')"),
-              "no teaching-view tag or disabled defence switch")
+        check(page.eval("!document.querySelector('.teaching')"), "no teaching-view tag")
+        check(page.eval("document.getElementById('defence-switch')?.getAttribute('aria-checked') === 'false'"),
+              "defence switch is there and off")
         check(page.eval(legend) == "normal", "start: legend shows normal only")
         page.shot(os.path.join(out, f"{theme}-1280x720-1-start.png"))
 
@@ -455,7 +457,8 @@ def run_hints(page, out):
               "Hint now opens step 2 at level 1")
         check(any("Hint used (step 2, level 1)" in t for t in page.eval(used)), "log: Hint used (step 2, level 1)")
         page.type(SOLUTION[3:], 4500)
-        check(page.eval("document.getElementById('hint-btn').disabled"), "goal met: Hint button disabled")
+        check(page.wait_for("document.getElementById('goal-line').classList.contains('met')", 10)
+              and page.eval("document.getElementById('hint-btn').disabled"), "goal met: Hint button disabled")
         page.click("replay-btn", 1)
         check(page.eval("document.getElementById('hint-btn').disabled"), "replay: Hint button disabled")
         time.sleep(8)
@@ -495,6 +498,7 @@ def run_example(page, out):
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
         page.type(["ip addr"], 1200)
+        page.wait_for("(document.getElementById('coach').innerText || '').includes('own IP and MAC')", 10)
         before = page.eval(state)
 
         page.click("example-btn", 0.4)
@@ -653,9 +657,79 @@ def run_packets(page, out):
     return 1 if failures else 0
 
 
+# ----- defence: the live defence switch --------------------------------------------
+
+def run_defence(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    sw = "document.getElementById('defence-switch')"
+    on = f"{sw}.getAttribute('aria-checked') === 'true'"
+    server = "fetch('/api/state').then(r => r.json()).then(j => j.snapshot.defence)"
+    dialog = "document.getElementById('defence-dialog')"
+    log_text = "[...document.querySelectorAll('#log .log-line')].map(e => e.textContent).join('\\n')"
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        check(page.eval(f"!({on}) && {sw}.textContent.includes('Off')"), "start: switch off")
+        check(page.eval(server) is False, "start: server game undefended")
+
+        page.type(["ip addr"], 1200)
+        page.click("defence-switch", 0.4)
+        check(page.eval(f"{dialog}.open") and "Turn the defence on?" in page.eval(f"{dialog}.textContent"),
+              "switch asks to confirm (defence on)")
+        page.shot(os.path.join(out, f"{theme}-1280x720-1-confirm-on.png"))
+        page.click("defence-cancel", 0.4)
+        check(page.eval(f"!{dialog}.open && !({on})") and page.eval(server) is False, "Cancel changes nothing")
+        check("ip addr" in page.eval(log_text), "Cancel keeps the game (log still has ip addr)")
+
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+        check(page.eval(on) and "On" in page.eval(f"{sw}.textContent"), "confirm: switch on")
+        check(page.eval(server) is True, "confirm: server game restarted with the defence")
+        check("The defence is on" in page.eval(log_text) and "ip addr" not in page.eval(log_text),
+              "confirm: fresh game, log says the defence is on")
+        check("Defended" in page.eval("document.getElementById('status-line').textContent"), "status line says Defended")
+
+        page.type(SOLUTION[:2], 1500)
+        check(page.eval("!!document.querySelector('#badge-victim .lock-icon')"), "victim's gateway entry shows the lock")
+        page.shot(os.path.join(out, f"{theme}-1280x720-2-defended-scanned.png"))
+        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
+                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "arpspoof: rejected mark on the map")
+        page.shot(os.path.join(out, f"{theme}-1280x720-3-rejected.png"))
+        time.sleep(1.5)
+        check("rejected" in page.eval(log_text), "log has the rejection")
+        check("..:01" in page.eval("document.getElementById('badge-victim').textContent"), "victim still points at the gateway")
+        page.type(SOLUTION[3:], 4500)
+        check("no packets captured" in page.eval("document.getElementById('term-out').innerText"), "nothing captured")
+        check(page.eval("document.getElementById('replay-btn').hidden"), "goal not met: no replay button")
+
+        page.click("reset-btn", 1.2)
+        check(page.eval(on) and page.eval(server) is True, "Reset keeps the defence on")
+        page.click("example-btn", 0.3)
+        page.click("example-confirm", 1.0)
+        check(page.eval(f"{sw}.disabled"), "switch disabled during the worked example")
+        page.click("walk-exit", 1.0)
+        check(page.eval(on) and page.eval(server) is True, "after the example the game is still defended")
+
+        page.click("defence-switch", 0.4)
+        check("Turn the defence off?" in page.eval(f"{dialog}.textContent"), "switch asks to confirm (defence off)")
+        page.click("defence-confirm", 1.2)
+        check(not page.eval(on) and page.eval(server) is False, "confirm: defence off again")
+        check(page.eval("!document.querySelector('#badge-victim .lock-icon')"), "no lock after turning it off")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -666,7 +740,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

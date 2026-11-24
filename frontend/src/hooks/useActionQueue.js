@@ -7,7 +7,7 @@ export function useActionQueue() {
   const tail = useRef(Promise.resolve());
   /** @param {() => Promise<void>} action */
   const enqueue = useCallback((action) => {
-    const next = tail.current.then(action).catch((err) => {
+    const next = tail.current.then(() => action()).catch((err) => {
       console.error(err); // an action failed unexpectedly; keep the queue going
     });
     tail.current = next;

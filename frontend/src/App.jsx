@@ -21,7 +21,7 @@ import Drawer from "./components/Drawer.jsx";
 import MapPanel from "./components/MapPanel.jsx";
 import Terminal, { PROMPT } from "./components/Terminal.jsx";
 import EventLog from "./components/EventLog.jsx";
-import ExampleDialog from "./components/ExampleDialog.jsx";
+import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import NetworkMap from "./map/NetworkMap.jsx";
 import HostTip from "./map/HostTip.jsx";
 
@@ -51,6 +51,10 @@ export default function App() {
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
   const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog
+  const [confirmDefence, setConfirmDefence] = useState(false); // the defence-switch dialog
+
+  // Whether the live game runs with the defence on. Reset keeps it; the switch flips it.
+  const defence = useRef(false);
 
   const nextId = useRef(0);
   const levelStart = useRef(Date.now());
@@ -146,9 +150,10 @@ export default function App() {
     scrollTerminal();
   };
 
-  const reset = async () => {
+  const reset = async (withDefence = defence.current) => {
     try {
-      const { snapshot } = await resetGame();
+      const { snapshot } = await resetGame(withDefence);
+      defence.current = snapshot.defence;
       clearWalk();
       setCoach(null);
       levelStart.current = Date.now();
@@ -164,6 +169,9 @@ export default function App() {
       termWrite("This is a simulation: nothing touches your real network.", "term-dim");
       termWrite("Type help for commands.", "term-dim");
       logNote("New game started. Read the briefing, then use the terminal.", "info");
+      if (snapshot.defence) {
+        logNote("The defence is on: the victim has a locked (static) ARP entry for the gateway.", "info");
+      }
     } catch (err) {
       termWrite(err.message, "term-dim");
       logNote(err.message, "error");
@@ -386,6 +394,12 @@ export default function App() {
     onTry: () => { stopPlaying(); enqueue(exitWalk); enqueue(reset); },
   };
   const askExample = () => { if (!replaying.current) setConfirmExample(true); };
+  const askDefence = () => { if (!replaying.current) setConfirmDefence(true); };
+  const switchDefence = () => {
+    setConfirmDefence(false);
+    enqueue(() => reset(!defence.current));
+  };
+  const defenceOn = !!(gameSnap && gameSnap.defence);
   const startExample = () => {
     setConfirmExample(false);
     enqueue(() => startWalk("example"));
@@ -422,6 +436,8 @@ export default function App() {
       />
       <main className="stage">
         <MapPanel
+          defence={defenceOn}
+          onDefence={askDefence}
           snap={mapView.snap}
           walk={walk}
           {...walkControls}
@@ -449,7 +465,26 @@ export default function App() {
         />
         <EventLog entries={log} />
       </main>
-      <ExampleDialog open={confirmExample} onConfirm={startExample} onClose={() => setConfirmExample(false)} />
+      <ConfirmDialog
+        id="example"
+        open={confirmExample}
+        title="Show the worked example?"
+        text="This shows the full solution. Your own game stays as it is."
+        confirmLabel="Show worked example"
+        onConfirm={startExample}
+        onClose={() => setConfirmExample(false)}
+      />
+      <ConfirmDialog
+        id="defence"
+        open={confirmDefence}
+        title={defenceOn ? "Turn the defence off?" : "Turn the defence on?"}
+        text={defenceOn
+          ? "This restarts the level without the static ARP entry, so the victim believes forged replies again. Your progress in this game is lost."
+          : "This restarts the level with a static (locked) ARP entry for the gateway on the victim, so it rejects forged replies. Your progress in this game is lost."}
+        confirmLabel={defenceOn ? "Restart with defence off" : "Restart with defence on"}
+        onConfirm={switchDefence}
+        onClose={() => setConfirmDefence(false)}
+      />
     </>
   );
 }

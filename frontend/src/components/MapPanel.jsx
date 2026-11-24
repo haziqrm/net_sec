@@ -35,12 +35,28 @@ function Stepper({ walk, onBack, onNext, onAuto, onExit, onTry }) {
   );
 }
 
-export default function MapPanel({ snap, walk, onBack, onNext, onAuto, onExit, onTry, briefingOpen, drawer, children }) {
+export default function MapPanel({
+  snap, walk, onBack, onNext, onAuto, onExit, onTry, defence, onDefence, briefingOpen, drawer, children,
+}) {
   const status = snap ? statusOf(snap) : { text: "Status: …", cls: "" };
   return (
     <section className={"panel plate map-panel" + (walk ? " replaying" : "")} aria-label="Network map">
       <div className="panel-head">
         <h2>Network</h2>
+        {/* Restarts the level with the defence on or off (after a confirm). */}
+        <button
+          id="defence-switch"
+          type="button"
+          className="switch"
+          role="switch"
+          aria-checked={defence}
+          onClick={onDefence}
+          disabled={!!walk}
+        >
+          <span className="switch-label">Defence</span>
+          <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
+          <span className="switch-state">{defence ? "On" : "Off"}</span>
+        </button>
       </div>
       <div id="replay-banner" className="replay-banner" hidden={!walk}>
         {walk && (
