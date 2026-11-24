@@ -15,6 +15,10 @@ const TRAVEL_MS = 1000;
 const MARK_MS = 700;
 const STILL_MS = 450; // reduced motion: how long the dot is shown at its destination
 const RING_MS = 420;
+// Packets start and land this far out along the cable from a plate's edge, and the
+// arrival ring never grows past it, so neither covers a host's name or addresses.
+const LAND = 30;
+const RING_GROWTH = LAND - 12; // ring radius goes from 11 to 29, short of the plate
 const TRAIL = 4; // ghost dots behind a moving packet
 const TRAIL_GAP = 0.09; // how far behind each ghost is, as a share of the trip
 const OUTCOME_MARK = {
@@ -85,6 +89,16 @@ function along(points, k) {
   return points[points.length - 1];
 }
 
+/** A point LAND units out from where ``name``'s cable meets its plate, towards the junction. */
+function landing(geo, name) {
+  const p = geo.port[name];
+  const dx = geo.junction.x - p.x;
+  const dy = geo.junction.y - p.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const k = Math.min(LAND, len / 2) / len;
+  return { x: p.x + dx * k, y: p.y + dy * k };
+}
+
 /** Where an outcome mark goes: beside the host, clear of its plate and its ARP card. */
 function markSpot(geo, name) {
   const p = geo.pos[name];
@@ -100,7 +114,7 @@ function markSpot(geo, name) {
  */
 async function animatePacket(layer, geo, anim) {
   if (!layer || !geo || !geo.port[anim.from] || !geo.port[anim.to]) return;
-  const path = [geo.port[anim.from], geo.junction, geo.port[anim.to]];
+  const path = [landing(geo, anim.from), geo.junction, landing(geo, anim.to)];
 
   const still = reducedMotion();
   const start = still ? path[path.length - 1] : path[0];
@@ -180,7 +194,7 @@ function arrivalRing(layer, p, kind) {
   const ring = svg("circle", { r: 11, cx: p.x, cy: p.y, class: `packet-ring packet-ring-${kind}` });
   layer.appendChild(ring);
   tween(RING_MS, (t) => {
-    ring.setAttribute("r", String(11 + 26 * t));
+    ring.setAttribute("r", String(11 + RING_GROWTH * t));
     ring.setAttribute("stroke-opacity", (1 - t).toFixed(2));
   }).then(() => ring.remove());
 }

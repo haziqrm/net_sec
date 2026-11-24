@@ -14,12 +14,13 @@ Usage:
     python -m tools.capture defence <out_dir>   # defence switch: confirm, locked entry, rejection
     python -m tools.capture terminal <out_dir>  # newest line and prompt stay in view
     python -m tools.capture coach   <out_dir>   # coach card and log line always agree
+    python -m tools.capture marks   <out_dir>   # packets, rings and marks never cover host text
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8000/)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal`` and ``coach`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach`` and ``marks`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -610,7 +611,7 @@ def run_packets(page, out):
         if not cond:
             failures.append(what)
 
-    victim_port = [216, 166]  # where the victim's plate meets the bus (geometry.js)
+    victim_port = [246, 166]  # where packets land beside the victim: 30 units out from its plate (packets.js)
     for theme in ("dark", "light"):
         print(theme)
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
@@ -863,9 +864,87 @@ def run_coach(page, out):
     return 1 if failures else 0
 
 
+# ----- marks: packets, rings and outcome marks never cover a host's text -----------
+
+# Submits a line and, every 30 ms until the packets have landed, checks every shape in
+# the packets layer against the role, IP and MAC text on the host plates.
+OVERLAPS = """(async () => {
+  const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const name = (el) => el.getAttribute('class').split(' ')[0];
+  const i = document.getElementById('term-input');
+  i.value = %s; document.getElementById('term-form').requestSubmit();
+  const t0 = performance.now(), found = new Set(), seen = new Set();
+  let quiet = 0;
+  while (performance.now() - t0 < 6000 && quiet < 8) {
+    const shapes = [...document.querySelectorAll('#layer-packets circle, #layer-packets text, #layer-packets rect')];
+    const texts = [...document.querySelectorAll('#layer-nodes .node-addr, #layer-nodes .node-role')];
+    for (const sh of shapes) {
+      seen.add(name(sh));
+      const a = sh.getBoundingClientRect();
+      for (const t of texts) {
+        if (hit(a, t.getBoundingClientRect())) {
+          found.add(`${name(sh)} over ${t.closest('[data-host]').dataset.host} "${t.textContent}"`);
+        }
+      }
+    }
+    quiet = shapes.length ? 0 : quiet + 1;
+    await new Promise(r => setTimeout(r, 30));
+  }
+  return {overlaps: [...found], seen: [...seen]}; })()"""
+
+
+def run_marks(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def clear(line, what, expect):
+        r = page.eval(OVERLAPS % json.dumps(line))
+        for o in r["overlaps"]:
+            print("       " + o)
+        check(set(expect) <= set(r["seen"]), f"{what}: saw {', '.join(sorted(r['seen']))}")
+        check(not r["overlaps"], f"{what}: nothing covers a host's role, IP or MAC")
+
+    for theme in ("dark", "light"):
+        print(theme)
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+        page.open(theme, 1280, 720)
+        page.click("briefing-close", 0.5)
+        page.type(SOLUTION[:2], 1500)
+        clear(SOLUTION[2], "arpspoof (accepted)", ["packet-dot", "packet-ring", "packet-mark"])
+        clear("wait", "wait (intercepted)", ["packet-dot", "packet-ring", "packet-mark"])
+
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+        page.type(SOLUTION[:2], 1500)
+        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
+                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        page.wait_for("!!document.querySelector('#layer-packets .packet-ring')", 4)
+        page.shot(os.path.join(out, f"{theme}-1280x720-defended-ring.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-defended-ring.png"), ".map-panel")
+        page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 4)
+        page.shot(os.path.join(out, f"{theme}-closeup-defended-rejected.png"), ".map-panel")
+        time.sleep(1.5)
+        clear(SOLUTION[2], "arpspoof with the defence on (rejected)", ["packet-dot", "packet-ring", "packet-mark"])
+        clear("wait", "wait with the defence on (delivered)", ["packet-dot", "packet-ring", "packet-mark"])
+
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        page.click("reset-btn", 1.2)
+        page.type(SOLUTION[:2], 1500)
+        clear(SOLUTION[2], "reduced motion, arpspoof (rejected)", ["packet-dot", "packet-mark"])
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+        page.click("defence-switch", 0.4)
+        page.click("defence-confirm", 1.2)
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8000/")
     parser.add_argument("--browser")
@@ -876,7 +955,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
