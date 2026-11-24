@@ -412,6 +412,15 @@ def run_layout(page, out):
             return c.borderLeftStyle !== 'none' && l > r; }).map(el => el.id || el.className.baseVal || el.className)""")
         check(stripes == [] and page.eval("!document.querySelector('.row-changed-bar')"),
               "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
+        # Two radii: 12 for plates (panels, drawer, dialog, host plates and the outlines
+        # around them), 6 for everything on them. The switch's round track and knob are shapes.
+        radii = page.eval("""(() => { const seen = new Set();
+            for (const e of document.querySelectorAll('body *')) {
+              if (e.closest('.switch')) continue;
+              const r = parseFloat(getComputedStyle(e).borderTopLeftRadius); if (r) seen.add(r); }
+            for (const e of document.querySelectorAll('#map rect[rx]')) seen.add(+e.getAttribute('rx'));
+            return [...seen].sort((a, b) => a - b); })()""")
+        check(set(radii) <= {6, 12}, f"two radii: 6 and 12 only ({radii})")
         # One glow: no plate halos, cable glows, attacker glow or scanlines (the moving
         # packet keeps its halo; none is moving here).
         glows = page.eval("""[...document.querySelectorAll('body *')].filter(e => {

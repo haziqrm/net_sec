@@ -113,7 +113,7 @@ function HostNode({ host, p, reveal, described, lit }) {
       <text x={tx} y={y + 57} className="node-addr">{known ? host.ip : "IP ?"}</text>
       <text x={tx} y={y + 82} className="node-addr">{known ? shortMacs(host.mac) : "MAC ?"}</text>
       {/* The worked example's highlight: a drawn outline, not only a colour. */}
-      {lit && <rect x={x - 10} y={y - 10} width={NODE_W + 20} height={NODE_H + 26} rx={18} className="spot-ring" />}
+      {lit && <rect x={x - 10} y={y - 10} width={NODE_W + 20} height={NODE_H + 26} rx={12} className="spot-ring" />}
     </g>
   );
 }
@@ -132,8 +132,8 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
   const changed = !hidden && host.arp.some((r) => r.changed);
   return (
     <g id={`badge-${host.name}`} className={"badge" + (changed ? " badge-changed" : "") + (lit ? " lit" : "")}>
-      {lit && <rect x={x - 8} y={y - 8} width={BADGE_W + 16} height={h + 16} rx={14} className="spot-ring" />}
-      <rect x={x} y={y} width={BADGE_W} height={h} rx={10} className="badge-box" />
+      {lit && <rect x={x - 8} y={y - 8} width={BADGE_W + 16} height={h + 16} rx={12} className="spot-ring" />}
+      <rect x={x} y={y} width={BADGE_W} height={h} rx={6} className="badge-box" />
       <text x={x + 12} y={y + 24} className="badge-title">
         {host.name === "attacker" ? "your ARP table" : `${host.name}'s ARP table`}
       </text>
@@ -155,7 +155,7 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
         return (
           <g key={row.ip}>
             {row.changed && (
-              <rect x={x + 4} y={ry + 1} width={BADGE_W - 8} height={ROW_H - 2} rx={5} className="row-changed" />
+              <rect x={x + 4} y={ry + 1} width={BADGE_W - 8} height={ROW_H - 2} rx={6} className="row-changed" />
             )}
             <text x={x + 14} y={ry + 22} className="badge-row">
               <tspan>{`${row.ip} → ${shortMacs(row.mac)} `}</tspan>
@@ -177,8 +177,8 @@ function CapturedCounter({ p, count, lit }) {
   const w = 42 + text.length * CH + 12;
   return (
     <g id="captured-counter" className={"counter" + (count > 0 ? " counter-hit" : "") + (lit ? " lit" : "")}>
-      {lit && <rect x={x - 8} y={y - 8} width={w + 16} height={52} rx={14} className="spot-ring" />}
-      <rect x={x} y={y} width={w} height={36} rx={10} className="badge-box" />
+      {lit && <rect x={x - 8} y={y - 8} width={w + 16} height={52} rx={12} className="spot-ring" />}
+      <rect x={x} y={y} width={w} height={36} rx={6} className="badge-box" />
       <Use id="icon-eye" x={x + 12} y={y + 7} size={22} className="eye-icon" />
       <text x={x + 42} y={y + 25} className="badge-extra">{text}</text>
     </g>
