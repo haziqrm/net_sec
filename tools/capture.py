@@ -301,8 +301,8 @@ def run_details(page, out):
         hover("attacker")
         page.type(["ip addr"], 1600)
         t = tip()
-        check(t is not None and "10.0.0.9" in t and "aa:aa:aa:aa:aa:09" in t and "eth0" in t,
-              "ip addr: open YOU tooltip refreshed with full IP, MAC, interface")
+        check(t is not None and "10.0.0.9" in t and "aa:aa:aa:aa:aa:09" in t and "eth0" not in t,
+              "ip addr: open YOU tooltip refreshed with full IP and MAC (no interface name)")
         check(t is not None and "captured" in t and "your ARP table" in t, "ip addr: YOU tooltip has ARP table and captured count")
         page.shot(os.path.join(out, f"{theme}-1280x720-tip-2-after-ip-addr.png"))
         page.shot(os.path.join(out, f"{theme}-closeup-tip-2-after-ip-addr.png"), ".map-panel")

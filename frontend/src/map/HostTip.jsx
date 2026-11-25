@@ -10,8 +10,6 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { knows } from "../format.js";
 
-const IFACE = "eth0"; // as printed by ip addr
-
 function Field({ label, value }) {
   return (
     <div className="tip-field">
@@ -63,7 +61,6 @@ function TipContent({ snap, reveal, name }) {
     <>
       {title}
       <Field label="role" value={host.role} />
-      {isYou && <Field label="interface" value={IFACE} />}
       <Field label="IP" value={host.ip} />
       <Field label="MAC" value={host.mac} />
       {isYou ? (
