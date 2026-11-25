@@ -427,6 +427,14 @@ def run_layout(page, out):
               "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
         chrome = page.eval(CHROME_COLOURS)
         check(chrome == [], "colour means the network: none on the interface at the goal" + (f": {chrome}" if chrome else ""))
+        # Drawn marks, not glyphs: no ✓ ✗ ▸ ○ as text, and the log's expanders, the goal
+        # line's tick and the goal steps are drawn.
+        check(page.eval("""!/[\u2713\u2717\u25B8\u25CB]/.test(document.body.textContent)
+            && [...document.querySelectorAll('summary.log-line')].every(s => getComputedStyle(s, '::before').content === 'none'
+                && !!s.querySelector('svg.log-chevron path'))
+            && !!document.querySelector('#goal-line svg.goal-mark path')
+            && document.querySelectorAll('#goal-steps li svg.goal-mark').length === document.querySelectorAll('#goal-steps li').length"""),
+              "drawn marks: no glyph icons; chevrons, the goal tick and the step marks are drawn")
         # Two radii: 12 for plates (panels, drawer, dialog, host plates and the outlines
         # around them), 6 for everything on them. The switch's round track and knob are shapes.
         radii = page.eval("""(() => { const seen = new Set();
@@ -932,6 +940,8 @@ def run_defence(page, out):
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
         check(page.eval(f"!({on}) && {sw}.textContent.includes('Off')"), "start: switch off")
+        look = f"(() => {{ const t = getComputedStyle({sw}.querySelector('.switch-track')); return t.backgroundColor + '|' + t.borderTopColor; }})()"
+        off_look = page.eval(look)
         check(page.eval(server) is False, "start: server game undefended")
 
         page.type(["ip addr"], 1200)
@@ -940,29 +950,18 @@ def run_defence(page, out):
               "switch asks to confirm (defence on)")
         page.shot(os.path.join(out, f"{theme}-1280x720-1-confirm-on.png"))
         page.click("defence-cancel", 0.4)
-        look = f"(() => {{ const t = getComputedStyle({sw}.querySelector('.switch-track')); return t.backgroundColor + '|' + t.borderTopColor; }})()"
-        off_look = page.eval(look)
         check(page.eval(f"!{dialog}.open && !({on})") and page.eval(server) is False, "Cancel changes nothing")
         check("ip addr" in page.eval(log_text), "Cancel keeps the game (log still has ip addr)")
 
         page.click("defence-switch", 0.4)
         page.click("defence-confirm", 1.2)
         check(page.eval(on) and "On" in page.eval(f"{sw}.textContent"), "confirm: switch on")
+        check(page.eval(look) != off_look, "the switch looks different when on (filled track)")
         check(page.eval(server) is True, "confirm: server game restarted with the defence")
         check("The defence is on" in page.eval(log_text) and "ip addr" not in page.eval(log_text),
               "confirm: fresh game, log says the defence is on")
         check("Defended" in page.eval("document.getElementById('status-line').textContent"), "status line says Defended")
 
-        page.type(SOLUTION[:2], 1500)
-        check(page.eval("!!document.querySelector('#badge-victim .lock-icon')"), "victim's gateway entry shows the lock")
-        page.shot(os.path.join(out, f"{theme}-1280x720-2-defended-scanned.png"))
-        check(page.eval(look) != off_look, "the switch looks different when on (filled track)")
-        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
-                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
-        check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "arpspoof: rejected mark on the map")
-        page.shot(os.path.join(out, f"{theme}-1280x720-3-rejected.png"))
-        time.sleep(1.5)
-        check("rejected" in page.eval(log_text), "log has the rejection")
         # Another tab (or a test run) restarts the server's game: this page must say so,
         # not carry on in that game (which has no defence and may be far along).
         page.eval("fetch('/api/reset', {method: 'POST'}).then(() => 1)")
@@ -977,6 +976,18 @@ def run_defence(page, out):
         check(page.eval(on) and page.eval(server) is True and "another tab" not in page.eval("document.getElementById('term-out').innerText"),
               "Reset starts a fresh defended game here")
 
+        page.type(SOLUTION[:2], 1500)
+        check(page.eval("!!document.querySelector('#badge-victim .lock-icon')"), "victim's gateway entry shows the lock")
+        page.shot(os.path.join(out, f"{theme}-1280x720-2-defended-scanned.png"))
+        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
+                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "arpspoof: rejected mark on the map")
+        check(page.eval("(() => { const m = document.querySelector('#layer-packets .mark-bad');"
+                        " return !!m && !!m.querySelector('path.mark-glyph') && m.textContent === 'rejected'; })()"),
+              "the rejected mark is a drawn cross and the word, not a glyph")
+        page.shot(os.path.join(out, f"{theme}-1280x720-3-rejected.png"))
+        time.sleep(1.5)
+        check("rejected" in page.eval(log_text), "log has the rejection")
         check("..:01" in page.eval("document.getElementById('badge-victim').textContent"), "victim still points at the gateway")
         page.type(SOLUTION[3:], 4500)
         check("no packets captured" in page.eval("document.getElementById('term-out').innerText"), "nothing captured")
@@ -1139,13 +1150,13 @@ def run_coach(page, out):
 # the packets layer against the role, IP and MAC text on the host plates.
 OVERLAPS = """(async () => {
   const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  const name = (el) => el.getAttribute('class').split(' ')[0];
+  const name = (el) => (el.closest('[class]').getAttribute('class')).split(' ')[0];
   const i = document.getElementById('term-input');
   i.value = %s; document.getElementById('term-form').requestSubmit();
   const t0 = performance.now(), found = new Set(), seen = new Set();
   let quiet = 0;
   while (performance.now() - t0 < 6000 && quiet < 8) {
-    const shapes = [...document.querySelectorAll('#layer-packets circle, #layer-packets text, #layer-packets rect')];
+    const shapes = [...document.querySelectorAll('#layer-packets circle, #layer-packets text, #layer-packets rect, #layer-packets path')];
     const texts = [...document.querySelectorAll('#layer-nodes .node-addr, #layer-nodes .node-role')];
     for (const sh of shapes) {
       seen.add(name(sh));

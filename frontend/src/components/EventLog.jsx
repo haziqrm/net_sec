@@ -2,6 +2,7 @@
 // "why" and the checks) expand. The scroll position snaps to the top of a whole line,
 // so the first visible line is never cut in half.
 import { useLayoutEffect, useRef } from "react";
+import Mark from "./Mark.jsx";
 
 /**
  * @typedef {Object} LogEntry
@@ -64,6 +65,8 @@ function Line({ entry }) {
   const Tag = withDetails ? "summary" : "div";
   const line = (
     <Tag className="log-line">
+      {/* A drawn chevron that turns when the details open (not a ▸ glyph). */}
+      {withDetails && <Mark name="chevron" className="log-chevron" />}
       <span className="log-time">{entry.time}</span>
       {entry.tag && <span className="ev-kind">{entry.tag}</span>}
       {entry.cmd && <span className="log-cmd">{entry.cmd}</span>}

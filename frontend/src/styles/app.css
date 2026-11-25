@@ -98,6 +98,7 @@ button:disabled { opacity: .55; cursor: default; }
   .goal-line { font-size: 14px; }
 }
 .goal-line.met { color: var(--accent); }
+.goal-line .goal-mark { width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; }
 
 /* theme toggle: shows the mode it switches TO */
 .theme-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; }
@@ -186,8 +187,8 @@ button:disabled { opacity: .55; cursor: default; }
 .briefing-btn[aria-expanded="true"] { border-color: var(--ink); }
 .goal-steps { list-style: none; padding: 0; margin: 0 0 12px; font-size: 13px; }
 .goal-steps li { padding: 2px 0 2px 24px; position: relative; }
-.goal-steps li::before { content: "○"; position: absolute; left: 4px; color: var(--ink-dim); }
-.goal-steps li.met::before { content: "✓"; color: var(--accent); font-weight: 700; }
+.goal-steps .goal-mark { position: absolute; left: 2px; top: 5px; color: var(--ink-dim); }
+.goal-steps li.met .goal-mark { color: var(--accent); }
 .goal-steps li.met { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -355,8 +356,10 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .packet-ring-traffic { stroke: var(--traffic); }
 .packet-label { font-size: 21px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
 .packet-mark { font-size: 22px; font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
-.mark-ok { fill: var(--accent); }
-.mark-bad { fill: var(--danger); }
+.mark-ok { fill: var(--accent); color: var(--accent); }
+.packet-mark .mark-glyph { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.packet-mark .mark-glyph-halo { fill: none; stroke: var(--panel); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.mark-bad { fill: var(--danger); color: var(--danger); }
 .mark-captured { fill: var(--danger); }
 
 /* ----- event log: full width, oldest first, timestamped ----- */
@@ -372,9 +375,12 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .log-line { display: flex; align-items: baseline; gap: 10px; padding: 3px 10px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; }
 summary.log-line { cursor: pointer; list-style: none; }
 summary.log-line::-webkit-details-marker { display: none; }
-summary.log-line::before { content: "▸"; color: var(--ink-dim); flex-shrink: 0; transition: transform .1s; }
-details[open] > summary.log-line::before { transform: rotate(90deg); }
-div.log-line { padding-left: 27px; }
+/* drawn marks (components/Mark.jsx): lines in the current text colour */
+.mark { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.log-chevron { width: 12px; height: 12px; align-self: center; color: var(--ink-dim); transition: transform .1s; }
+details[open] > summary.log-line .log-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .log-chevron { transition: none; } }
+div.log-line { padding-left: 32px; }
 .log-time { color: var(--ink-dim); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .log-cmd { color: var(--ink-dim); flex-shrink: 0; }
 .log-text { font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -423,7 +429,6 @@ div.log-line { padding-left: 27px; }
 .coach-body { flex: 1; min-width: 0; }
 .coach-label { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
 /* a small drawn mark beside the label says what kind of message it is */
-.coach-icon { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .coach-success .coach-icon { color: var(--accent); }
 .coach-warn .coach-icon { color: var(--poison); }
 .coach-error .coach-icon { color: var(--danger); }

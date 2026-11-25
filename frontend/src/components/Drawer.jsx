@@ -1,4 +1,5 @@
 // Briefing drawer: slides over the left of the map (the map moves aside while it is open).
+import Mark from "./Mark.jsx";
 export default function Drawer({ open, level, goal, onClose }) {
   return (
     <aside id="briefing-drawer" className={"drawer" + (open ? "" : " closed")} aria-label="Briefing">
@@ -17,7 +18,7 @@ export default function Drawer({ open, level, goal, onClose }) {
       <p id="goal-text">{level ? level.goal_text : ""}</p>
       <ul id="goal-steps" className="goal-steps">
         {(goal ? goal.steps : []).map((s, i) => (
-          <li key={i} className={s.met ? "met" : ""}>{s.text}</li>
+          <li key={i} className={s.met ? "met" : ""}><Mark name={s.met ? "tick" : "open"} className="goal-mark" />{s.text}</li>
         ))}
       </ul>
     </aside>

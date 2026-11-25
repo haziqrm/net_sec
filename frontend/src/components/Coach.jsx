@@ -4,6 +4,7 @@
 // terminal keeps its full height.
 import { useRef } from "react";
 import { shortMacs } from "../format.js";
+import Mark from "./Mark.jsx";
 
 /**
  * @typedef {Object} FeedbackMessage
@@ -31,21 +32,12 @@ import { shortMacs } from "../format.js";
  * @typedef {FeedbackMessage | HintMessage | CaptionMessage} CoachMessage
  */
 
-// Small drawn marks for the label: a tick, a warning triangle, a cross, an "i", a
+// A small drawn mark beside the label: a tick, a warning triangle, a cross, an "i", a
 // light bulb (hint) and a play mark (worked example).
-const ICON = {
-  success: "M5 12.5l4.5 4.5L19 7.5",
-  warn: "M12 4l9 16H3z M12 10v4 M12 17.5v.01",
-  error: "M6 6l12 12M18 6L6 18",
-  info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v6 M12 7.5v.01",
-  hint: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
-  caption: "M7 4l12 8-12 8z",
-};
+const KIND_MARK = { success: "tick", warn: "warn", error: "cross", info: "info", hint: "hint", caption: "play" };
 
 function KindIcon({ name }) {
-  return (
-    <svg className="coach-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[name] || ICON.info} /></svg>
-  );
+  return <Mark name={KIND_MARK[name] || "info"} className="coach-icon" />;
 }
 
 /** An ARP entry before and after a step, e.g. 10.0.0.1 → ..:01 becomes 10.0.0.1 → ..:09. */

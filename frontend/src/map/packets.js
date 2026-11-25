@@ -8,6 +8,7 @@
 // for a moment, with no trail and no ring, and then the outcome mark appears.
 // @ts-check
 import { shortMacs } from "../format.js";
+import { MARK_PATHS } from "../components/Mark.jsx";
 import { BUS_Y, NODE_H, NODE_W } from "./geometry.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -21,13 +22,16 @@ const LAND = 30;
 const RING_GROWTH = LAND - 12; // ring radius goes from 11 to 29, short of the plate
 const TRAIL = 4; // ghost dots behind a moving packet
 const TRAIL_GAP = 0.09; // how far behind each ghost is, as a share of the trip
+// The outcome under the host: a drawn tick or cross (not a text glyph) and a word.
 const OUTCOME_MARK = {
-  accepted: { text: "✓ accepted", cls: "mark-ok" },
-  delivered: { text: "✓ delivered", cls: "mark-ok" },
-  rejected: { text: "✗ rejected", cls: "mark-bad" },
-  ignored: { text: "✗ ignored", cls: "mark-bad" },
+  accepted: { text: "accepted", cls: "mark-ok", glyph: "tick" },
+  delivered: { text: "delivered", cls: "mark-ok", glyph: "tick" },
+  rejected: { text: "rejected", cls: "mark-bad", glyph: "cross" },
+  ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured (not forwarded)", cls: "mark-captured" },
 };
+const GLYPH = 20; // size of the drawn tick or cross, in map units
+const GLYPH_GAP = 6;
 
 /** @param {string} tag @param {Record<string, string|number>} [attrs] @param {string} [text] */
 function svg(tag, attrs, text) {
@@ -186,12 +190,26 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   const mark = OUTCOME_MARK[anim.outcome];
   if (mark) {
     const s = markSpot(geo, anim.to);
-    // Long marks go on two lines: "captured" / "(not forwarded)".
-    const m = svg("text", { x: s.x, y: s.y, class: `packet-mark ${mark.cls}`, "text-anchor": s.anchor });
-    mark.text.split(/ (?=\()/).forEach((part, i) => {
-      m.appendChild(svg("tspan", { x: s.x, dy: i ? 26 : 0 }, part));
-    });
+    const m = svg("g", { class: `packet-mark ${mark.cls}` });
     layer.appendChild(m);
+    if (mark.glyph) {
+      // The drawn mark, then the word, laid out together around the anchor point.
+      const text = svg("text", { y: s.y, "text-anchor": "start" }, mark.text);
+      m.appendChild(text);
+      const total = GLYPH + GLYPH_GAP + text.getComputedTextLength();
+      const left = s.anchor === "end" ? s.x - total : s.anchor === "middle" ? s.x - total / 2 : s.x;
+      text.setAttribute("x", String(left + GLYPH + GLYPH_GAP));
+      const at = `translate(${left} ${s.y - GLYPH + 3}) scale(${GLYPH / 24})`;
+      m.insertBefore(svg("path", { d: MARK_PATHS[mark.glyph], transform: at, class: "mark-glyph-halo" }), text);
+      m.insertBefore(svg("path", { d: MARK_PATHS[mark.glyph], transform: at, class: "mark-glyph" }), text);
+    } else {
+      // Long marks go on two lines: "captured" / "(not forwarded)".
+      const text = svg("text", { x: s.x, y: s.y, "text-anchor": s.anchor });
+      mark.text.split(/ (?=\()/).forEach((part, i) => {
+        text.appendChild(svg("tspan", { x: s.x, dy: i ? 26 : 0 }, part));
+      });
+      m.appendChild(text);
+    }
     await wait(MARK_MS * slow);
     m.remove();
   }

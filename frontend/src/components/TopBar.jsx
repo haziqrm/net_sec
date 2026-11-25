@@ -1,5 +1,6 @@
 // Top bar: Briefing button and "ARP › Level 1" on the left; goal, replay and theme on the right.
 import { levelCrumb, levelSubtitle } from "../format.js";
+import Mark from "./Mark.jsx";
 
 export default function TopBar({ level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme }) {
   const target = theme === "light" ? "dark" : "light";
@@ -24,7 +25,8 @@ export default function TopBar({ level, goal, briefingOpen, onBriefing, replayin
       </div>
       <div className="topbar-right">
         <p id="goal-line" className={"goal-line" + (goal && goal.met ? " met" : "")} aria-live="polite">
-          {!goal ? "Goal: …" : goal.met ? `✓ Goal reached: ${goal.text}` : `Goal: ${goal.text}`}
+          {goal && goal.met && <Mark name="tick" className="goal-mark" />}
+          {!goal ? "Goal: …" : goal.met ? `Goal reached: ${goal.text}` : `Goal: ${goal.text}`}
         </p>
         <button
           id="replay-btn"
