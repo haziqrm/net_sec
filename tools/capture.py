@@ -453,8 +453,8 @@ def run_layout(page, out):
         check(glows == [] and page.eval("getComputedStyle(document.body, '::after').content") in ("none", "normal"),
               "one glow: nothing else glows at rest, no scanlines" + (f": {glows[:5]}" if glows else ""))
         # Type: one monospace face throughout, the map included.
-        fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text,
-            #node-victim .node-role, #node-victim .node-addr, #term')]
+        fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text, '
+            + '#node-victim .node-role, #node-victim .node-addr, #term')]
           .filter(e => !/mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily)).map(e => e.id || e.tagName))()""")
         check(fonts == [], "type: monospace throughout" + (f": {fonts}" if fonts else ""))
         page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = false);"
