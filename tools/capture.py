@@ -443,18 +443,11 @@ def run_layout(page, out):
           .map(e => e.id || (e.className.baseVal ?? e.className))""")
         check(glows == [] and page.eval("getComputedStyle(document.body, '::after').content") in ("none", "normal"),
               "one glow: nothing else glows at rest, no scanlines" + (f": {glows[:5]}" if glows else ""))
-        # Type: a sans for the interface, mono only for the terminal, commands and addresses,
-        # and no letter-spaced capitals.
-        fonts = page.eval("""(() => { const f = (s) => { const e = document.querySelector(s);
-              return e ? (/mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily) ? 'mono' : 'sans') : 'none'; };
-            return {body: f('body'), heading: f('.map-panel h2'), status: f('#status-line'), logText: f('#log .log-text'),
-                    role: f('#node-victim .node-role'), term: f('#term'), cmd: f('#log .log-cmd'), addr: f('#node-victim .node-addr')}; })()""")
-        check(fonts["body"] == fonts["heading"] == fonts["status"] == fonts["logText"] == fonts["role"] == "sans",
-              f"type: the interface text is sans ({fonts})")
-        check(fonts["term"] == fonts["cmd"] == fonts["addr"] == "mono", "type: terminal, commands and addresses stay mono")
-        check(page.eval("""[...document.querySelectorAll('body *')].every(e => { const c = getComputedStyle(e);
-            return c.textTransform !== 'uppercase' && !(parseFloat(c.letterSpacing) > 0.5); })"""),
-              "type: no CSS capitals or letter-spacing")
+        # Type: one monospace face throughout, the map included.
+        fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text,
+            #node-victim .node-role, #node-victim .node-addr, #term')]
+          .filter(e => !/mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily)).map(e => e.id || e.tagName))()""")
+        check(fonts == [], "type: monospace throughout" + (f": {fonts}" if fonts else ""))
         page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = false);"
                   " const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; 1")
         time.sleep(0.2)

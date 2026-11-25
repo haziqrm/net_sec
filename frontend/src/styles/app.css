@@ -12,10 +12,8 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 var(--sans);
+  font: 14px/1.45 var(--mono);
 }
-/* Mono is kept for what you would type or copy: commands, times, addresses, tables. */
-code, .log-cmd, .log-time, .tip-value, .tip-row { font-family: var(--mono); }
 
 /* ----- background: a slowly drifting grid ----- */
 body::before {
@@ -59,8 +57,8 @@ button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 v
   button { transition: none; }
 }
 
-h1 { font-size: 17px; margin: 0; }
-h2 { font-size: 14px; font-weight: 600; color: var(--ink); margin: 0 0 8px; }
+h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-dim); margin: 0 0 8px; }
 
 button {
   font: inherit;
@@ -235,9 +233,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .term-replay .prompt { color: var(--term-replay); }
 
 /* ----- map (SVG units; the smallest text is 21 units, 13px+ on screen at 1280x720) ----- */
-#map text { font-family: var(--sans); }
-/* Addresses and table rows stay mono, as does the counter (its box is sized per character). */
-#map .node-addr, #map .badge-row, #map .packet-label, #map .badge-extra { font-family: var(--mono); }
+#map text { font-family: var(--mono); }
 
 /* cables: dark casing, coloured core, thin shine; the pattern differs per state, not just the colour */
 .cable path { fill: none; stroke-linecap: round; }
@@ -257,7 +253,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .junction.cable-bypassed { fill: var(--ink-dim); }
 
 /* cable labels: plain coloured text, cut out of the cable by a halo in the map's colour */
-.tag-text { font-size: 21px; font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 10px; stroke-linejoin: round; }
+.tag-text { font-size: 21px; font-weight: 700; letter-spacing: .02em; paint-order: stroke; stroke: var(--panel); stroke-width: 10px; stroke-linejoin: round; }
 .tag-intercepted .tag-text { fill: var(--danger); }
 .tag-poisoned .tag-text { fill: var(--poison); }
 .tag-bypassed .tag-text { fill: var(--ink-dim); font-weight: 400; }
@@ -282,7 +278,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .node-victim .node-icon { stroke: var(--traffic); }
 .node-attacker .node-icon { stroke: var(--danger); }
 .node-role { font-size: 24px; font-weight: 700; fill: var(--ink); }
-.node-attacker .node-role { fill: var(--danger); }
+.node-attacker .node-role { fill: var(--danger); letter-spacing: .08em; }
 .node-addr { font-size: 21px; fill: var(--ink-dim); }
 
 /* ARP cards (teaching view) */
@@ -423,7 +419,7 @@ div.log-line { padding-left: 27px; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 6px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
 .coach-body { flex: 1; min-width: 0; }
-.coach-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }
+.coach-label { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
 /* a small drawn mark beside the label says what kind of message it is */
 .coach-icon { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .coach-success .coach-icon { color: var(--accent); }
