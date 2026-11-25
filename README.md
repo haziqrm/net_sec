@@ -75,7 +75,13 @@ python -m tools.contrast
 
 ### UI checks and screenshots
 
-`tools/capture.py` drives a headless Edge or Chrome through the DevTools protocol (standard library only) against the running demo. Start the server first, then:
+`tools/capture.py` drives a headless Edge or Chrome through the DevTools protocol (standard library only) against a running demo. The checks reset the server's game over and over, so give them a server of their own on port 8002 (their default address), not the one you play on:
+
+```bash
+python -m playground.server --port 8002
+```
+
+Then, in another terminal:
 
 ```bash
 python -m tools.capture states captures/states

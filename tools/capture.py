@@ -17,7 +17,8 @@ Usage:
     python -m tools.capture marks   <out_dir>   # packets, rings and marks never cover host text
 
 Options:
-    --url URL          demo address (default http://127.0.0.1:8000/)
+    --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
+                       checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
 ``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach`` and ``marks`` exit with status 1 if any check fails.
@@ -1214,7 +1215,7 @@ def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
     parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks"])
     parser.add_argument("out_dir")
-    parser.add_argument("--url", default="http://127.0.0.1:8000/")
+    parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
     args = parser.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
