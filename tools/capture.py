@@ -962,6 +962,20 @@ def run_defence(page, out):
         page.shot(os.path.join(out, f"{theme}-1280x720-3-rejected.png"))
         time.sleep(1.5)
         check("rejected" in page.eval(log_text), "log has the rejection")
+        # Another tab (or a test run) restarts the server's game: this page must say so,
+        # not carry on in that game (which has no defence and may be far along).
+        page.eval("fetch('/api/reset', {method: 'POST'}).then(() => 1)")
+        page.type(["ip addr"], 1200)
+        check("another tab" in page.eval("document.getElementById('term-out').innerText")
+              and "another tab" in page.eval("document.getElementById('coach').innerText"),
+              "game replaced elsewhere: the terminal and the card say so")
+        check(page.eval(on) and "Defended" in page.eval("document.getElementById('status-line').textContent"),
+              "game replaced elsewhere: the switch and the status stay as this page set them")
+        check("10.0.0.9" not in page.eval("document.body.innerText"), "game replaced elsewhere: nothing from the other game is shown")
+        page.click("reset-btn", 1.5)
+        check(page.eval(on) and page.eval(server) is True and "another tab" not in page.eval("document.getElementById('term-out').innerText"),
+              "Reset starts a fresh defended game here")
+
         check("..:01" in page.eval("document.getElementById('badge-victim').textContent"), "victim still points at the gateway")
         page.type(SOLUTION[3:], 4500)
         check("no packets captured" in page.eval("document.getElementById('term-out').innerText"), "nothing captured")

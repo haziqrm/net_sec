@@ -51,6 +51,8 @@ python -m playground.server
 
 Then open <http://127.0.0.1:8000>. The page opens straight into the level; there is no menu or login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
 
+The server runs one game at a time. If you open the page in a second tab (or run the UI checks against the same server), that starts a new game; the first page then says its game was restarted elsewhere instead of carrying on in the new one, and **Reset** starts again there.
+
 The server listens on **127.0.0.1 only**, so it can be reached from this computer and nothing else on your network. This is fixed in `playground/server/__main__.py`. Do not start it with `--host 0.0.0.0` or put it behind a public address: it has no accounts and one shared session.
 
 **Working on the page:** run the Python server as above, and in a second terminal run `npm run dev` in `frontend/`. Then open <http://127.0.0.1:5173>: changes to the React code show up straight away, and requests to `/api` are passed to the server on port 8000. The dev server also listens on 127.0.0.1 only.

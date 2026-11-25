@@ -1,5 +1,11 @@
 // Talks to the Python server. Same-origin in the demo; the dev server proxies /api.
+// The server numbers each game; this page sends the number of the game it started with
+// its commands, so if another tab (or a test run) restarts the game, the server says so
+// instead of this page silently showing someone else's game.
 // @ts-check
+
+/** @type {?number} the game this page is showing */
+let game = null;
 
 /**
  * @param {"GET"|"POST"} method
@@ -18,6 +24,10 @@ export async function api(method, path, body) {
     throw new Error(path === "/api/command" ? "The server could not accept that line (max 200 characters)."
       : "The server could not accept that request.");
   }
+  if (res.status === 409) {
+    const { detail } = await res.json().catch(() => ({ detail: "" }));
+    throw new Error(detail || REPLACED);
+  }
   if (!res.ok) throw new Error(`Server error ${res.status}.`);
   return res.json();
 }
@@ -27,23 +37,37 @@ export async function api(method, path, body) {
  * @param {boolean} [defence]
  * @returns {Promise<{snapshot: import("./types").Snapshot}>}
  */
-export const resetGame = (defence = false) => api("POST", "/api/reset", { defence });
+export const resetGame = async (defence = false) => {
+  const r = await api("POST", "/api/reset", { defence });
+  game = r.game;
+  return r;
+};
 
-/** @returns {Promise<{snapshot: import("./types").Snapshot}>} */
-export const getState = () => api("GET", "/api/state");
+const REPLACED = "This game was restarted from another tab or window, so this page is out of date. "
+  + "Press Reset to start again here.";
+
+/**
+ * The live game's state. Refuses it if the game is no longer the one this page started.
+ * @returns {Promise<{snapshot: import("./types").Snapshot}>}
+ */
+export const getState = async () => {
+  const r = await api("GET", "/api/state");
+  if (game !== null && r.game !== game) throw new Error(REPLACED);
+  return r;
+};
 
 /**
  * @param {string} line
  * @returns {Promise<import("./types").CommandResponse>}
  */
-export const sendCommand = (line) => api("POST", "/api/command", { line });
+export const sendCommand = (line) => api("POST", "/api/command", { line, game });
 
 /**
  * Frames for the walkthrough player.
  * @param {"defended"|"example"} mode
  * @returns {Promise<import("./types").ReplayResponse>}
  */
-export const getReplay = (mode = "defended") => api("POST", "/api/replay", { mode });
+export const getReplay = (mode = "defended") => api("POST", "/api/replay", { mode, game });
 
 /**
  * Record that a hint was shown. Steps and levels count from 1.
@@ -51,4 +75,4 @@ export const getReplay = (mode = "defended") => api("POST", "/api/replay", { mod
  * @param {number} level
  * @returns {Promise<{hints_used: {step: number, level: number, clock: number}[]}>}
  */
-export const postHint = (step, level) => api("POST", "/api/hint", { step, level });
+export const postHint = (step, level) => api("POST", "/api/hint", { step, level, game });

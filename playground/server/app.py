@@ -1,6 +1,9 @@
 """FastAPI wrapper around one in-memory shell session for ARP Level 1.
 
 Plain HTTP, one session shared by whoever opens the page, nothing stored on disk.
+Each reset starts a new game with a new number. The page sends that number with its
+commands, so a page whose game was replaced (by another tab, or a test run) is told
+so (409) instead of silently carrying on in someone else's game.
 Run with ``python -m playground.server`` (binds to 127.0.0.1 only).
 
 The page itself is the React app in ``frontend/``. Build it once with
@@ -23,6 +26,8 @@ from playground.server.view import build_example, build_replay, run_line, snapsh
 from playground.shell.session import Session
 
 MAX_LINE = 200
+REPLACED = ("This game was restarted from another tab or window, so this page is out of date. "
+            "Press Reset to start again here.")
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 # Shown at / when the frontend has not been built yet.
@@ -36,6 +41,7 @@ npm run build</pre>
 
 class CommandIn(BaseModel):
     line: str = Field(max_length=MAX_LINE)
+    game: Optional[int] = None  # the game the page is showing; checked when given
 
 
 class ResetIn(BaseModel):
@@ -48,6 +54,7 @@ class ReplayIn(BaseModel):
     """Which walkthrough to play: the defended replay (default) or the worked example."""
 
     mode: Literal["defended", "example"] = "defended"
+    game: Optional[int] = None
 
 
 class HintIn(BaseModel):
@@ -55,6 +62,7 @@ class HintIn(BaseModel):
 
     step: int = Field(ge=1)
     level: int = Field(ge=1)
+    game: Optional[int] = None
 
 
 class Game:
@@ -68,33 +76,43 @@ class Game:
         self.defence = False
         # Hints opened in this game, in order. Kept in memory only, for later logging.
         self.hints_used: List[Dict[str, int]] = []
+        # Which game this is: a new number on every reset.
+        self.number = 1
+
+    def check(self, game: Optional[int]) -> None:
+        """Refuse a request made for a game that has since been replaced."""
+        if game is not None and game != self.number:
+            raise HTTPException(status_code=409, detail=REPLACED)
 
     def reset(self, defence: bool = False) -> Dict[str, Any]:
         with self.lock:
             self.defence = defence
             self.session = self.level.new_session(defence=defence)
             self.hints_used = []
-            return {"snapshot": snapshot(self.session, self.level, defence=defence)}
+            self.number += 1
+            return {"snapshot": snapshot(self.session, self.level, defence=defence), "game": self.number}
 
     def state(self) -> Dict[str, Any]:
         with self.lock:
-            return {"snapshot": snapshot(self.session, self.level, defence=self.defence)}
+            return {"snapshot": snapshot(self.session, self.level, defence=self.defence), "game": self.number}
 
-    def command(self, line: str) -> Dict[str, Any]:
+    def command(self, line: str, game: Optional[int] = None) -> Dict[str, Any]:
         with self.lock:
+            self.check(game)
             self.session, response = run_line(self.level, self.session, line, defence=self.defence)
             return response
 
-    def hint(self, step: int, level: int) -> Dict[str, Any]:
+    def hint(self, step: int, level: int, game: Optional[int] = None) -> Dict[str, Any]:
         """Record that hint ``level`` of goal step ``step`` was shown."""
         steps = self.level.goal_steps
         if step > len(steps) or level > len(steps[step - 1].hints):
             raise HTTPException(status_code=422, detail="No such hint.")
         with self.lock:
+            self.check(game)
             self.hints_used.append({"step": step, "level": level, "clock": self.session.network.clock})
             return {"hints_used": list(self.hints_used)}
 
-    def replay(self, mode: str = "defended") -> Dict[str, Any]:
+    def replay(self, mode: str = "defended", game: Optional[int] = None) -> Dict[str, Any]:
         """Frames for the walkthrough player. The live session is not changed.
 
         ``defended`` re-runs the winning lines against the defended network;
@@ -103,6 +121,7 @@ class Game:
         if mode == "example":
             return build_example(self.level)
         with self.lock:
+            self.check(game)
             history = self.session.history
         return build_replay(self.level, history)
 
@@ -122,15 +141,15 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
 
     @app.post("/api/command")
     def command(body: CommandIn) -> Dict[str, Any]:
-        return game.command(body.line)
+        return game.command(body.line, body.game)
 
     @app.post("/api/hint")
     def hint(body: HintIn) -> Dict[str, Any]:
-        return game.hint(body.step, body.level)
+        return game.hint(body.step, body.level, body.game)
 
     @app.post("/api/replay")
     def replay(body: Optional[ReplayIn] = None) -> Dict[str, Any]:
-        return game.replay(body.mode if body else "defended")
+        return game.replay(body.mode if body else "defended", body.game if body else None)
 
     index_html = dist_dir / "index.html"
 

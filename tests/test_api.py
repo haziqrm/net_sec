@@ -170,3 +170,37 @@ def test_map_has_no_emoji_and_shortens_macs():
 def test_api_docs_are_off(client):
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+
+
+# ----- one page, one game: a replaced game is refused, not silently continued ---------
+
+def test_each_reset_starts_a_new_numbered_game(client):
+    first = client.post("/api/reset", json={"defence": True}).json()["game"]
+    second = client.post("/api/reset").json()["game"]
+    assert second == first + 1
+    assert client.get("/api/state").json()["game"] == second
+
+
+def test_command_for_a_replaced_game_is_refused(client):
+    mine = client.post("/api/reset", json={"defence": True}).json()["game"]
+    client.post("/api/reset")  # another tab, or a test run, starts its own game
+    r = client.post("/api/command", json={"line": "ip addr", "game": mine})
+    assert r.status_code == 409
+    assert "another tab" in r.json()["detail"]
+    # Nothing ran in the other game.
+    assert client.get("/api/state").json()["snapshot"]["defence"] is False
+
+
+def test_command_for_the_current_game_runs(client):
+    mine = client.post("/api/reset", json={"defence": True}).json()["game"]
+    r = client.post("/api/command", json={"line": "ip addr", "game": mine})
+    assert r.status_code == 200 and r.json()["snapshot"]["defence"] is True
+
+
+def test_hint_and_replay_check_the_game_too(client):
+    mine = client.post("/api/reset").json()["game"]
+    client.post("/api/reset")
+    assert client.post("/api/hint", json={"step": 1, "level": 1, "game": mine}).status_code == 409
+    assert client.post("/api/replay", json={"mode": "defended", "game": mine}).status_code == 409
+    # The worked example does not touch the live game; it is still served.
+    assert client.post("/api/replay", json={"mode": "example", "game": mine}).status_code == 200
