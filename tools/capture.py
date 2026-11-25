@@ -939,6 +939,8 @@ def run_defence(page, out):
               "switch asks to confirm (defence on)")
         page.shot(os.path.join(out, f"{theme}-1280x720-1-confirm-on.png"))
         page.click("defence-cancel", 0.4)
+        look = f"(() => {{ const t = getComputedStyle({sw}.querySelector('.switch-track')); return t.backgroundColor + '|' + t.borderTopColor; }})()"
+        off_look = page.eval(look)
         check(page.eval(f"!{dialog}.open && !({on})") and page.eval(server) is False, "Cancel changes nothing")
         check("ip addr" in page.eval(log_text), "Cancel keeps the game (log still has ip addr)")
 
@@ -953,6 +955,7 @@ def run_defence(page, out):
         page.type(SOLUTION[:2], 1500)
         check(page.eval("!!document.querySelector('#badge-victim .lock-icon')"), "victim's gateway entry shows the lock")
         page.shot(os.path.join(out, f"{theme}-1280x720-2-defended-scanned.png"))
+        check(page.eval(look) != off_look, "the switch looks different when on (filled track)")
         page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
                   " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
         check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "arpspoof: rejected mark on the map")
