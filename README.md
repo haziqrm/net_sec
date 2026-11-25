@@ -130,7 +130,7 @@ The page has a top bar, the network map, the terminal and the event log:
 - **Hints**: **Hint** opens a hint for the first goal step you have not done yet, in the same card. Each step has three hints, from a nudge to the shape of the command, and none of them gives an address. **Next hint** shows the next one; the third says it is the last hint and offers the worked example. Dismiss the card and press **Hint** again to see the same hint, not a new one. While a hint is open it stays after your commands until its step is done; then the card goes back to showing the last command. Each new hint adds a line such as "Hint used (step 1, level 2)" to the event log, and the server keeps a list of the hints used in the game (cleared by Reset). Hint is disabled once the goal is met and during the replay.
 - **Event log** (bottom): one line per command and one per event, oldest first, with the time since the level started. Click a line to expand it and see why it happened and the checks the simulation made.
 
-You still have to find your own IP and MAC (`ip addr`) and type them into `arpspoof` yourself.
+You still have to find your own IP and MAC (`ip addr`) and type them into `arpspoof` yourself. `ip addr` also names your one network card, `eth0`. As with the real tools, `tcpdump` and `arpspoof` accept `-i eth0`, which changes nothing; any other interface name is refused.
 
 ### Worked example
 

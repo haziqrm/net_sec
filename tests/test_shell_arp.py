@@ -134,7 +134,11 @@ def test_explain_before_any_event():
         ("arp-scan", "usage: arp-scan -l"),
         ("show-arp", "usage: show-arp <host-name>"),
         ("show-arp bob", "no host named bob"),
-        ("tcpdump -i eth0", "usage: tcpdump"),
+        ("tcpdump -i", "usage: tcpdump"),
+        ("tcpdump -i wlan0", "no interface named wlan0 (this machine has only eth0)"),
+        ("tcpdump -i eth0 -i eth0", "usage: tcpdump"),
+        (f"arpspoof -i wlan0 {SPOOF[len('arpspoof '):]}", "no interface named wlan0 (this machine has only eth0)"),
+        (f"arpspoof -i {SPOOF[len('arpspoof '):]}", "no interface named -t (this machine has only eth0)"),
         ("wait now", "usage: wait"),
         ("explain this", "usage: explain"),
         ("arp -a", "unknown command: arp. Type help"),
@@ -145,6 +149,15 @@ def test_bad_input_prints_one_line_and_does_not_raise(line, expected):
     s = build_session()
     assert s.execute(line) == [expected]
     assert s.network == build_session().network  # nothing changed
+
+
+def test_dash_i_eth0_is_accepted_and_changes_nothing():
+    plain, with_i = build_session(), build_session()
+    assert with_i.execute(f"arpspoof -i eth0 {SPOOF[len('arpspoof '):]}") == plain.execute(SPOOF)
+    for s in (plain, with_i):
+        s.execute("wait")
+    assert with_i.execute("tcpdump -i eth0") == plain.execute("tcpdump")
+    assert with_i.network == plain.network
 
 
 def test_level_can_restrict_commands():

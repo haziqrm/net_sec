@@ -1,5 +1,8 @@
 """ARP Level 1 commands: ip addr, arp-scan, arpspoof, wait, tcpdump, show-arp, explain.
 
+The attacker has one network card, eth0, so ``-i eth0`` (as the real tcpdump
+and arpspoof take it) is accepted and changes nothing.
+
 Output is plain and short. ``show-arp`` and ``explain`` show things a real
 attacker could not see, so they start with "[teaching view]".
 """
@@ -22,6 +25,7 @@ if TYPE_CHECKING:
 
 TEACHING = "[teaching view]"
 SIM = "[sim]"
+IFACE = "eth0"  # the attacker's one network card, as ip addr prints it
 MAC_PATTERN = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 
 Output = Tuple["Session", List[str]]
@@ -42,8 +46,22 @@ def host_at(net: Network, ip: str) -> Host:
     return host
 
 
+def drop_interface(args: List[str]) -> List[str]:
+    """Remove one ``-i eth0`` from ``args``; any other interface is an error."""
+    if "-i" not in args:
+        return args
+    at = args.index("-i")
+    if at + 1 >= len(args):
+        raise UsageError
+    name = args[at + 1]
+    if name != IFACE:
+        raise CommandError(f"no interface named {name} (this machine has only {IFACE})")
+    return args[:at] + args[at + 2:]
+
+
 def parse_spoof_args(args: List[str]) -> Tuple[str, str, str]:
     """Return (target_ip, mac, host_ip) from ``-t <ip> --mac <mac> <ip>``, in any order."""
+    args = drop_interface(args)
     options: Dict[str, str] = {}
     positional: List[str] = []
     words = iter(args)
@@ -74,7 +92,7 @@ def run_ip(session: Session, args: List[str]) -> Output:
     if args != ["addr"]:
         raise UsageError
     me = require_host(session.network, session.attacker)
-    return session, [f"eth0  ip {me.ip}  mac {me.mac}"]
+    return session, [f"{IFACE}  ip {me.ip}  mac {me.mac}"]
 
 
 def run_arp_scan(session: Session, args: List[str]) -> Output:
@@ -122,8 +140,8 @@ def run_wait(session: Session, args: List[str]) -> Output:
 
 
 def run_tcpdump(session: Session, args: List[str]) -> Output:
-    """``tcpdump``: traffic you received that was meant for someone else."""
-    if args:
+    """``tcpdump [-i eth0]``: traffic you received that was meant for someone else."""
+    if drop_interface(args):
         raise UsageError
     net = session.network
     mine = [c for c in net.captured if c.by == session.attacker]
