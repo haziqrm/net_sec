@@ -1421,6 +1421,23 @@ def run_tour(page, out):
         check(page.eval("!document.getElementById('tour')") and page.eval(FRESH)["fresh"],
               "Show the tour again: leaving it starts the level afresh")
 
+        # Reduced motion: nothing in the card or the tour moves, buttons included.
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        page.open(theme, 1280, 720, briefing=False, intro=True)
+        still = """(() => [...document.querySelectorAll('#intro-dialog, #intro-dialog *, #tour, #tour *')].filter(e => {
+          const st = getComputedStyle(e);
+          return parseFloat(st.transitionDuration) > 0 || st.animationName !== 'none'; }).map(e => e.id || e.tagName))()"""
+        moving = page.eval(still)
+        check(moving == [], f"reduced motion: the scenario card does not move ({moving})")
+        page.click("intro-tour", 0.8)
+        moving = []
+        for _ in TOUR_ORDER:
+            moving += page.eval(still)
+            page.click("tour-skip-step" if page.eval(TOUR)["waiting"] else "tour-next", 0.4)
+        check(moving == [], f"reduced motion: no step of the tour moves ({sorted(set(moving))})")
+        check(page.eval("!document.getElementById('tour')"), "reduced motion: the tour still ends")
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+
         # A mouse hover finishes the hosts step; then Esc skips the tour from there.
         page.open(theme, 1280, 720, briefing=False, intro=True)
         page.click("intro-tour", 0.8)
