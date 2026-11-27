@@ -120,6 +120,8 @@ def snapshot(
             "id": level.id, "title": level.title, "briefing": list(level.briefing),
             "goal_text": level.goal_text, "allowed": sorted(level.allowed),
             "hints": [list(s.hints) for s in level.goal_steps],
+            "intro": {"beats": list(level.intro.beats), "scene": list(level.intro.scene)},
+            "tour_notes": dict(level.tour_notes),
         },
         "hosts": hosts,
         "links": link_states(net, level),

@@ -1,5 +1,7 @@
 """Tests for the HTTP API around the ARP Level 1 session."""
 
+import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -204,3 +206,12 @@ def test_hint_and_replay_check_the_game_too(client):
     assert client.post("/api/replay", json={"mode": "defended", "game": mine}).status_code == 409
     # The worked example does not touch the live game; it is still served.
     assert client.post("/api/replay", json={"mode": "example", "game": mine}).status_code == 200
+
+
+def test_level_carries_its_intro_and_tour_notes_without_addresses(client):
+    level = client.post("/api/reset", json={}).json()["snapshot"]["level"]
+    assert len(level["intro"]["beats"]) == 3 and all(level["intro"]["beats"])
+    assert set(level["intro"]["scene"]) == {"victim", "gateway", "attacker"}
+    assert "arp-card" in level["tour_notes"]
+    text = json.dumps([level["intro"], level["tour_notes"]])
+    assert not re.search(r"\d+\.\d+\.\d+\.\d+|[0-9a-f]{2}(:[0-9a-f]{2}){5}|\.\.:", text)

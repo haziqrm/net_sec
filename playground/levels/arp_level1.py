@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, FrozenSet, Mapping, Tuple
 
 from playground.engine.actions import Action, SendTraffic, SetStaticEntry
@@ -52,6 +52,18 @@ class WalkStep:
 
 
 @dataclass(frozen=True)
+class Intro:
+    """The scenario card shown before the level.
+
+    ``beats`` are three short lines: who you are, what is happening, what the goal
+    is. ``scene`` names the hosts the card draws, as icons only (no addresses).
+    """
+
+    beats: Tuple[str, str, str]
+    scene: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Level:
     """Everything needed to play one level.
 
@@ -61,6 +73,8 @@ class Level:
     ``layout`` places each host on the map; ``roles`` labels them.
     ``walkthrough`` is the worked example: the full solution, one captioned line at
     a time, run on its own undefended copy of the network.
+    ``intro`` is the scenario card; ``tour_notes`` replace the text of interface-tour
+    steps by step id, for things only this level has.
     """
 
     id: str
@@ -77,6 +91,8 @@ class Level:
     solution: Tuple[str, ...]
     defence: Tuple[Action, ...]
     walkthrough: Tuple[WalkStep, ...] = ()
+    intro: Intro = Intro(("", "", ""))
+    tour_notes: Mapping[str, str] = field(default_factory=dict)
 
     def new_session(self, defence: bool = False) -> Session:
         """A fresh shell session for this level, optionally with the defence applied."""
@@ -101,6 +117,18 @@ ARP_LEVEL_1 = Level(
         "Type help for the commands. Nothing here touches a real network.",
     ),
     goal_text="Capture the victim's login traffic.",
+    intro=Intro(
+        beats=(
+            "You are the attacker on a small office network.",
+            "Every few moments the victim logs in to a service through the gateway.",
+            "Your goal: capture that login without the victim noticing.",
+        ),
+        scene=("victim", "gateway", "attacker"),
+    ),
+    tour_notes={
+        "arp-card": "The victim's address book: which MAC it uses for each IP. "
+                    "Your attack changes it.",
+    },
     goal_steps=(
         GoalStep(
             "Poison the victim's ARP entry for the gateway",
