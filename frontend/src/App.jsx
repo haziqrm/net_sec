@@ -71,7 +71,7 @@ export default function App() {
   const [log, setLog] = useState([]);
   // The walkthrough player, or null: {mode, intro, text, index, total, playing, busy, done}.
   const [walk, setWalk] = useState(null);
-  const [briefingOpen, setBriefingOpen] = useState(true);
+  const [briefingOpen, setBriefingOpen] = useState(false); // the Briefing button opens it
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
   const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog

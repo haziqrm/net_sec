@@ -140,16 +140,24 @@ class Page:
         return self.eval(f"""(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect();
             return {{x: r.x, y: r.y, width: r.width, height: r.height}}; }})()""")
 
-    def open(self, theme, width, height):
-        """Load the page fresh in a theme and size; the game resets on load."""
+    def open(self, theme, width, height, briefing=True, intro=False):
+        """Load the page fresh in a theme and size; the game resets on load.
+
+        The page starts with the briefing closed; ``briefing`` opens it, as most checks
+        expect. ``intro`` keeps the first-run scenario card (only the tour checks want it);
+        otherwise the page is loaded with ?tour=0, which skips it.
+        """
+        url = self.url if intro else self.url.rstrip("/") + "/?tour=0"
         self.dt.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
         # A headless page never has focus, so focus events would not fire without this.
         self.dt.call("Emulation.setFocusEmulationEnabled", enabled=True)
         self.dt.call("Page.navigate", url=self.url)
         time.sleep(1.2)
-        self.eval(f"localStorage.setItem('theme', '{theme}'); localStorage.removeItem('briefingOpen'); 1")
-        self.dt.call("Page.navigate", url=self.url)
+        self.eval(f"localStorage.setItem('theme', '{theme}'); localStorage.removeItem('intro.v1'); 1")
+        self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
+        if briefing:
+            self.click("briefing-btn", 0.5)
 
     def type(self, lines, wait_ms):
         """Type lines into the terminal (they queue), then wait for the animations."""
