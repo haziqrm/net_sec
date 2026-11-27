@@ -28,6 +28,44 @@ export const INTERFACE_TOUR = [
     title: "The network map",
     body: "The machines on this network and the cables between them. Whatever your commands do shows up here.",
   },
+  {
+    id: "hosts",
+    target: "#layer-nodes .node",
+    title: "The machines",
+    body: "YOU, the victim and the gateway. Their addresses show ? until you discover them.",
+  },
+  {
+    id: "arp-card",
+    target: "#badge-victim",
+    title: "The victim's ARP table",
+    body: "Part of the victim's own state, shown so you can follow what happens to it.",
+  },
+  {
+    id: "terminal",
+    target: "#term, #term-form",
+    title: "The terminal",
+    body: "Type commands here and press Enter. help lists them.",
+  },
+  {
+    id: "keys",
+    target: "#hint-btn, #example-btn, #reset-btn",
+    title: "Hint, Worked Example, Reset",
+    body: "Hint gives a nudge when you are stuck, a little more each time. Worked Example shows "
+      + "the whole solution step by step. Reset starts the level again.",
+  },
+  {
+    id: "log",
+    target: "#log",
+    title: "The event log",
+    body: "Everything that happens, in order, with the time since the level started. "
+      + "Click a line to see why it happened.",
+  },
+  {
+    id: "defence",
+    target: "#defence-switch",
+    title: "The defence switch",
+    body: "Once you have won, turn this on and try the same attack against a defence.",
+  },
 ];
 
 /**

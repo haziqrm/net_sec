@@ -1286,6 +1286,7 @@ TOUR = """(() => {
 
 # Which steps get a screenshot (1-based, as the counter shows them).
 TOUR_SHOTS = {1, 2, 4, 5, 7}
+TOUR_ORDER = ["goal", "map", "hosts", "arp-card", "terminal", "keys", "log", "defence"]
 
 
 def run_tour(page, out):
@@ -1372,7 +1373,7 @@ def run_tour(page, out):
                     check(page.eval(TOUR)["step"] == r["step"], f"{where}: Right then Left comes back to the same step")
                 page.eval("document.getElementById('tour-card').focus(); 1")
                 page.key("Enter", wait_s=0.6)
-            check(seen and seen[0] == "goal", f"{w}x{h}: the tour starts at the goal ({seen[:1]})")
+            check(seen == TOUR_ORDER, f"{w}x{h}: every step, in order ({', '.join(seen)})")
             check(page.eval("!document.getElementById('tour')"), f"{w}x{h}: Enter through every step ends the tour ({n} steps)")
             r = page.eval(FRESH)
             check(r["fresh"], f"{w}x{h}: after the tour the level is fresh at T+00:00 ({r['times']})")
