@@ -1371,6 +1371,34 @@ def run_tour(page, out):
                     page.key("ArrowRight", wait_s=0.4)
                     page.key("ArrowLeft", wait_s=0.4)
                     check(page.eval(TOUR)["step"] == r["step"], f"{where}: Right then Left comes back to the same step")
+                if r["waiting"]:
+                    nxt = page.eval("document.getElementById('tour-next').disabled")
+                    check(nxt and r["modal"] == "false", f"{where}: waits (Next off, the target usable)")
+                    if w == 1280:
+                        # Do it by keyboard: Tab goes to the target first.
+                        page.eval("document.getElementById('tour-card').focus(); 1")
+                        page.key("Tab", wait_s=0.4)
+                        if r["step"] == "terminal":
+                            check(page.eval("document.activeElement.id") == "term-input", f"{where}: Tab reaches the terminal")
+                            page.text("help")
+                            page.key("Enter", wait_s=1.5)
+                        else:
+                            check(page.eval("!document.getElementById('map-tip').hidden"), f"{where}: Tab to a host opens its details")
+                            page.key("Escape", wait_s=0.4)
+                            check(page.eval("!!document.getElementById('tour') && document.getElementById('map-tip').hidden"),
+                                  f"{where}: Esc closes the details first, the tour stays")
+                        r3 = page.eval(TOUR)
+                        check(r3 and not r3["waiting"] and not page.eval("document.getElementById('tour-next').disabled"),
+                              f"{where}: done by keyboard, Next is on")
+                        if r["step"] == "terminal":
+                            check(page.eval("document.activeElement.id") == "tour-next", f"{where}: focus moves to Next after help")
+                            page.shot(os.path.join(out, f"{theme}-1280x720-step-5-terminal-after-help.png"))
+                    else:
+                        page.eval("document.getElementById('tour-skip-step').focus(); 1")
+                        page.key("Enter", wait_s=0.6)
+                        r3 = page.eval(TOUR)
+                        check(r3 and r3["step"] != r["step"], f"{where}: Skip this step goes on")
+                        continue
                 page.eval("document.getElementById('tour-card').focus(); 1")
                 page.key("Enter", wait_s=0.6)
             check(seen == TOUR_ORDER, f"{w}x{h}: every step, in order ({', '.join(seen)})")
@@ -1380,10 +1408,18 @@ def run_tour(page, out):
             check(page.eval("document.activeElement && document.activeElement.id") == "term-input",
                   f"{w}x{h}: after the tour focus is in the terminal")
 
-        # Esc skips the tour from the middle.
+        # A mouse hover finishes the hosts step; then Esc skips the tour from there.
         page.open(theme, 1280, 720, briefing=False, intro=True)
         page.click("intro-tour", 0.8)
         page.click("tour-next", 0.4)
+        page.click("tour-next", 0.4)
+        check(page.eval(TOUR)["step"] == "hosts", "mouse: on the hosts step")
+        r = page.rect("#node-victim .node-plate")
+        page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        check(not page.eval(TOUR)["waiting"], "mouse: hovering a host finishes the step")
+        check(page.eval("(() => { const t = document.getElementById('map-tip'); return !t.hidden && !/10\.0\.0\.5/.test(t.innerText); })()"),
+              "mouse: its details show, still without the undiscovered address")
+        page.mouse(5, 5)
         page.key("Escape", wait_s=1.2)
         check(page.eval("!document.getElementById('tour')") and page.eval(FRESH)["fresh"], "Esc skips the tour, level fresh")
     print(f"{len(failures)} failure(s)")

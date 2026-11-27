@@ -32,7 +32,10 @@ export const INTERFACE_TOUR = [
     id: "hosts",
     target: "#layer-nodes .node",
     title: "The machines",
-    body: "YOU, the victim and the gateway. Their addresses show ? until you discover them.",
+    body: "YOU, the victim and the gateway. Their addresses show ? until you discover them. "
+      + "Hover over one (or tab to it, or tap it) to see its details.",
+    wait: { kind: "hover" },
+    done: "Those are its details. They fill in as you discover more.",
   },
   {
     id: "arp-card",
@@ -44,7 +47,9 @@ export const INTERFACE_TOUR = [
     id: "terminal",
     target: "#term, #term-form",
     title: "The terminal",
-    body: "Type commands here and press Enter. help lists them.",
+    body: "Type commands here and press Enter. Try typing help.",
+    wait: { kind: "command", line: "help" },
+    done: "That is the list of commands for this level. help <command> shows how to use one.",
   },
   {
     id: "keys",
