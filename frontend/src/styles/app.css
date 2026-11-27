@@ -230,6 +230,18 @@ dialog.confirm h2 { margin: 0 0 8px; font-size: 16px; }
 dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .confirm-actions button { padding: 8px 14px; font-weight: 700; }
+
+/* scenario card: the confirm dialog's plate, a little wider, with a drawing of the hosts */
+dialog.intro { max-width: 480px; }
+dialog.intro h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.intro-scene { display: block; width: 100%; max-width: 300px; height: auto; margin: 6px auto 10px; }
+.intro-scene text { fill: var(--ink-dim); font: 13px var(--mono); }
+.intro-cable { fill: none; stroke: var(--idle); stroke-width: 3; }
+.intro-victim .node-icon { stroke: var(--traffic); }
+.intro-attacker .node-icon { stroke: var(--danger); }
+.intro-beats { margin: 0 0 12px; padding-left: 22px; line-height: 1.5; }
+.intro-beats li + li { margin-top: 6px; }
+dialog.intro p.intro-safe { color: var(--ink-dim); margin-bottom: 16px; }
 .log > li.summary .log-text { color: var(--ink); }
 .log > li.summary .log-text { font-weight: 700; }
 .term-replay { color: var(--term-replay); }

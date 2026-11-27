@@ -15,13 +15,14 @@ Usage:
     python -m tools.capture terminal <out_dir>  # newest line and prompt stay in view
     python -m tools.capture coach   <out_dir>   # coach card and log line always agree
     python -m tools.capture marks   <out_dir>   # packets, rings and marks never cover host text
+    python -m tools.capture tour    <out_dir>   # scenario card and interface tour
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
                        checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach`` and ``marks`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks`` and ``tour`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -179,6 +180,22 @@ class Page:
                 return True
             time.sleep(0.2)
         return False
+
+    KEYS = {"Enter": 13, "Tab": 9, "Escape": 27, "ArrowLeft": 37, "ArrowRight": 39}
+
+    def key(self, name, shift=False, wait_s=0.3):
+        """Press a key as the browser would get it from a keyboard."""
+        code = self.KEYS[name]
+        extra = {"text": chr(13)} if name == "Enter" else {}
+        for kind in ("rawKeyDown" if not extra else "keyDown", "keyUp"):
+            self.dt.call("Input.dispatchKeyEvent", type=kind, key=name, code=name,
+                         windowsVirtualKeyCode=code, modifiers=8 if shift else 0, **(extra if kind != "keyUp" else {}))
+        time.sleep(wait_s)
+
+    def text(self, s, wait_s=0.3):
+        """Type text into whatever has focus."""
+        self.dt.call("Input.insertText", text=s)
+        time.sleep(wait_s)
 
     def mouse(self, x, y):
         self.dt.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
@@ -1230,9 +1247,70 @@ def run_marks(page, out):
     return 1 if failures else 0
 
 
+# ----- tour: the scenario card and the interface tour -----------------------------
+
+# What the page looks like straight after a reset: the terminal's two opening lines and
+# every log line stamped T+00:00.
+FRESH = """(() => {
+  const term = [...document.querySelectorAll('#term-out > *')].map(e => e.textContent);
+  const times = [...document.querySelectorAll('#log .log-time')].map(e => e.textContent);
+  return {term, times, fresh: term.length === 2 && times.length > 0 && times.every(t => t === 'T+00:00')}; })()"""
+
+
+def run_tour(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def card_open():
+        return page.eval("document.getElementById('intro-dialog').open")
+
+    def dom_clean():
+        return page.eval(f"""(() => {{ const h = document.documentElement.outerHTML;
+          return !{FULL_MAC}.test(h) && !h.includes('10.0.0.9') && !h.includes('10.0.0.5'); }})()""")
+
+    for theme in ("dark", "light"):
+        print(theme)
+        page.open(theme, 1280, 720, briefing=False, intro=True)
+        check(card_open(), "first load: the scenario card is open")
+        r = page.eval("""(() => ({
+          title: document.getElementById('intro-title').textContent,
+          beats: document.querySelectorAll('#intro-beats li').length,
+          safe: document.querySelector('.intro-safe').textContent,
+          drawer: document.getElementById('briefing-drawer').classList.contains('closed'),
+          focus: document.activeElement && document.activeElement.id }))()""")
+        check(r["title"] and r["beats"] == 3 and "real network" in r["safe"],
+              f"card: title, three beats and the safety line ({r['beats']} beats)")
+        check(r["drawer"], "first load: the briefing drawer stays closed")
+        check(r["focus"] == "intro-tour", f"card: focus on Show me around ({r['focus']})")
+        check(dom_clean(), "card: no undiscovered address anywhere in the page")
+        page.shot(os.path.join(out, f"{theme}-1280x720-0-scenario-card.png"))
+
+        time.sleep(1.5)  # let the clock run, so a restart shows
+        page.click("intro-skip", 1.2)
+        r = page.eval(FRESH)
+        check(not card_open(), "Skip closes the card")
+        check(r["fresh"], f"Skip: the level starts afresh at T+00:00 ({r['times']}, {len(r['term'])} terminal lines)")
+        check(page.eval("document.activeElement && document.activeElement.id") == "term-input", "Skip: focus in the terminal")
+
+        page.dt.call("Page.navigate", url=page.url)
+        time.sleep(1.5)
+        check(not card_open(), "seen once: the card does not come back on reload")
+        page.dt.call("Page.navigate", url=page.url.rstrip("/") + "/?tour=1")
+        time.sleep(1.5)
+        check(card_open(), "?tour=1 shows the card again")
+        page.key("Escape", wait_s=1.2)
+        check(not card_open() and page.eval(FRESH)["fresh"], "Esc on the card skips it, level fresh")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -1243,7 +1321,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

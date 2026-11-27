@@ -15,6 +15,9 @@
 // step shows its banner, types the command, prints the output a line at a time, moves
 // the packets at half speed and then holds, with a speed control (Slow, Normal,
 // Step-by-step). With reduced motion it does not type or pulse and waits for Next.
+//
+// On a first visit a scenario card comes before the level. Leaving it resets the level,
+// so the log clock and the terminal start clean.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getReplay, getState, postHint, resetGame, sendCommand } from "./api.js";
 import { outputClass, stamp } from "./format.js";
@@ -26,6 +29,8 @@ import MapPanel from "./components/MapPanel.jsx";
 import Terminal, { PROMPT } from "./components/Terminal.jsx";
 import EventLog from "./components/EventLog.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
+import IntroCard from "./components/IntroCard.jsx";
+import { introWanted, markIntroSeen } from "./tour/firstRun.js";
 import NetworkMap from "./map/NetworkMap.jsx";
 import HostTip from "./map/HostTip.jsx";
 
@@ -72,6 +77,8 @@ export default function App() {
   // The walkthrough player, or null: {mode, intro, text, index, total, playing, busy, done}.
   const [walk, setWalk] = useState(null);
   const [briefingOpen, setBriefingOpen] = useState(false); // the Briefing button opens it
+  // The introduction: "card" (the scenario card) or null (playing).
+  const [intro, setIntro] = useState(() => (introWanted() ? "card" : null));
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
   const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog
@@ -557,6 +564,13 @@ export default function App() {
     return null;
   };
 
+  // Leaving the introduction starts the level afresh (the clock restarts at T+00:00).
+  const endIntro = () => {
+    markIntroSeen();
+    setIntro(null);
+    enqueue(() => reset());
+  };
+
   const closeBriefing = useCallback(() => {
     setBriefingOpen(false);
     document.getElementById("briefing-btn")?.focus();
@@ -625,6 +639,7 @@ export default function App() {
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}
       />
+      <IntroCard open={intro === "card" && !!level} level={level} onTour={endIntro} onSkip={endIntro} />
     </>
   );
 }
