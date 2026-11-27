@@ -1408,6 +1408,19 @@ def run_tour(page, out):
             check(page.eval("document.activeElement && document.activeElement.id") == "term-input",
                   f"{w}x{h}: after the tour focus is in the terminal")
 
+        # The briefing's link replays the tour, from a game already under way.
+        page.open(theme, 1280, 720)
+        page.type(["ip addr"], 1200)
+        page.click("tour-again", 0.8)
+        r = page.eval(TOUR)
+        check(r is not None and r["step"] == "goal" and r["spotIn"] and not r["overlap"],
+              "Show the tour again: starts at step 1, laid out")
+        check(page.eval("document.getElementById('briefing-drawer').classList.contains('closed')"),
+              "Show the tour again: the briefing closes first")
+        page.key("Escape", wait_s=1.2)
+        check(page.eval("!document.getElementById('tour')") and page.eval(FRESH)["fresh"],
+              "Show the tour again: leaving it starts the level afresh")
+
         # A mouse hover finishes the hosts step; then Esc skips the tour from there.
         page.open(theme, 1280, 720, briefing=False, intro=True)
         page.click("intro-tour", 0.8)

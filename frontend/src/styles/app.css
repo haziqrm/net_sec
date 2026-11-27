@@ -532,3 +532,5 @@ div.log-line { padding-left: 32px; }
   display: inline-block; margin: -4px 0 12px; padding: 0; border: 0; background: none;
   color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer;
 }
+.drawer-tour { margin: 14px 0 0; }
+.tour-link:disabled { color: var(--ink-dim); text-decoration: none; cursor: default; }

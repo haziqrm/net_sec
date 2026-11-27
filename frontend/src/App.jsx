@@ -616,7 +616,8 @@ export default function App() {
           walk={walk}
           {...walkControls}
           briefingOpen={briefingOpen}
-          drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing} />}
+          drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing}
+            onTour={startTour} tourDisabled={!level || !!walk} />}
         >
           <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} spot={mapView.spot} />
           <HostTip snap={mapView.snap} reveal={mapView.reveal} tip={tip} setTip={setTip} />
