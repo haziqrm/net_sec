@@ -1257,6 +1257,37 @@ FRESH = """(() => {
   return {term, times, fresh: term.length === 2 && times.length > 0 && times.every(t => t === 'T+00:00')}; })()"""
 
 
+# Where the tour is: its step, the spotlight and the card, and whether they behave.
+TOUR = """(() => {
+  const t = document.getElementById('tour');
+  if (!t) return null;
+  const s = document.getElementById('tour-spot').getBoundingClientRect();
+  const c = document.getElementById('tour-card').getBoundingClientRect();
+  const vw = innerWidth, vh = innerHeight;
+  const inside = (r) => r.left >= 0 && r.top >= 0 && r.right <= vw && r.bottom <= vh;
+  const overlap = c.left < s.right && s.left < c.right && c.top < s.bottom && s.top < c.bottom;
+  const a = document.activeElement;
+  // What a click would land on: in the dim, and in the middle of the spotlight.
+  const dimHit = document.elementFromPoint(Math.max(2, s.left - 4), Math.max(2, s.top - 4));
+  const holeHit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
+  return {step: t.dataset.step, count: document.getElementById('tour-count').textContent,
+    spotIn: inside(s), cardIn: inside(c), overlap,
+    focusIn: !!(a && (a.closest('#tour-card') || a.id === 'term-input' || a.closest('#map'))),
+    focus: a ? (a.id || a.tagName) : null,
+    dimBlocks: !!(dimHit && dimHit.closest('#tour')),
+    holeBlocks: !!(holeHit && holeHit.classList.contains('tour-block')),
+    waiting: !!document.getElementById('tour-skip-step'),
+    modal: document.getElementById('tour-card').getAttribute('aria-modal'),
+    // Buttons keep the page's own press feedback (off under reduced motion).
+    transitions: [...t.querySelectorAll('*'), t].filter(e => e.tagName !== 'BUTTON').some(e => {
+      const st = getComputedStyle(e);
+      return parseFloat(st.transitionDuration) > 0 || st.animationName !== 'none'; })};
+})()"""
+
+# Which steps get a screenshot (1-based, as the counter shows them).
+TOUR_SHOTS = {1, 2, 4, 5, 7}
+
+
 def run_tour(page, out):
     failures = []
 
@@ -1304,6 +1335,56 @@ def run_tour(page, out):
         check(card_open(), "?tour=1 shows the card again")
         page.key("Escape", wait_s=1.2)
         check(not card_open() and page.eval(FRESH)["fresh"], "Esc on the card skips it, level fresh")
+        # The tour, by keyboard only, at two sizes.
+        for w, h in ((1280, 720), (1920, 1080)):
+            page.open(theme, w, h, briefing=False, intro=True)
+            page.key("Tab", wait_s=0.1)  # from Skip back round to Show me around
+            page.key("Tab", wait_s=0.1)
+            if page.eval("document.activeElement.id") != "intro-tour":
+                page.eval("document.getElementById('intro-tour').focus(); 1")
+            page.key("Enter", wait_s=0.8)
+            seen, n = [], 0
+            for _ in range(20):
+                r = page.eval(TOUR)
+                if r is None:
+                    break
+                n += 1
+                where = f"{w}x{h} step {r['count']} {r['step']}"
+                seen.append(r["step"])
+                check(r["spotIn"] and r["cardIn"], f"{where}: spotlight and card inside the viewport")
+                check(not r["overlap"], f"{where}: the card does not cover the spotlight")
+                check(r["dimBlocks"], f"{where}: a click on the dim is caught by the tour")
+                if not r["waiting"]:
+                    check(r["holeBlocks"], f"{where}: a click in the spotlight is caught too (not interactive)")
+                check(not r["transitions"], f"{where}: no transitions or animations (buttons aside)")
+                check(dom_clean(), f"{where}: no undiscovered address in the page")
+                if w == 1280 and int(r["count"].split("/")[0]) in TOUR_SHOTS:
+                    page.shot(os.path.join(out, f"{theme}-1280x720-step-{r['count'].split('/')[0].strip()}-{r['step']}.png"))
+                if n == 1:
+                    # Tab stays in the card; Right goes on and Left comes back.
+                    for _ in range(5):
+                        page.key("Tab", wait_s=0.05)
+                    r2 = page.eval(TOUR)
+                    check(r2["focusIn"], f"{where}: Tab keeps focus in the tour ({r2['focus']})")
+                    page.eval("document.getElementById('tour-card').focus(); 1")
+                    page.key("ArrowRight", wait_s=0.4)
+                    page.key("ArrowLeft", wait_s=0.4)
+                    check(page.eval(TOUR)["step"] == r["step"], f"{where}: Right then Left comes back to the same step")
+                page.eval("document.getElementById('tour-card').focus(); 1")
+                page.key("Enter", wait_s=0.6)
+            check(seen and seen[0] == "goal", f"{w}x{h}: the tour starts at the goal ({seen[:1]})")
+            check(page.eval("!document.getElementById('tour')"), f"{w}x{h}: Enter through every step ends the tour ({n} steps)")
+            r = page.eval(FRESH)
+            check(r["fresh"], f"{w}x{h}: after the tour the level is fresh at T+00:00 ({r['times']})")
+            check(page.eval("document.activeElement && document.activeElement.id") == "term-input",
+                  f"{w}x{h}: after the tour focus is in the terminal")
+
+        # Esc skips the tour from the middle.
+        page.open(theme, 1280, 720, briefing=False, intro=True)
+        page.click("intro-tour", 0.8)
+        page.click("tour-next", 0.4)
+        page.key("Escape", wait_s=1.2)
+        check(page.eval("!document.getElementById('tour')") and page.eval(FRESH)["fresh"], "Esc skips the tour, level fresh")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 

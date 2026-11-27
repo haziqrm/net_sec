@@ -501,3 +501,34 @@ div.log-line { padding-left: 32px; }
   .log { max-height: 320px; }
   .terminal { min-height: 300px; max-height: 420px; }
 }
+
+/* interface tour: the page dimmed around a spotlight, and a raised card beside it.
+   No transitions at all, so there is nothing to turn off for reduced motion. */
+.tour { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.tour-dim { position: absolute; inset: 0; display: block; }
+.tour-shade { fill: var(--tour-dim); pointer-events: auto; }
+.tour-block { fill: transparent; pointer-events: auto; }
+.tour-spot { fill: none; stroke: var(--ink); stroke-width: 2; }
+.tour-card {
+  position: fixed;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px;
+  background: var(--panel-raised);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+  pointer-events: auto;
+}
+.tour-card:focus { outline: none; }
+.tour-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tour-count { margin: 0 0 4px; font-size: 12px; color: var(--ink-dim); }
+.tour-card h2 { margin: 0 0 6px; font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.tour-card p#tour-body { margin: 0 0 12px; line-height: 1.5; }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-actions button { padding: 7px 12px; font-weight: 700; white-space: nowrap; }
+.tour-gap { flex: 1; }
+.tour-link {
+  display: inline-block; margin: -4px 0 12px; padding: 0; border: 0; background: none;
+  color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer;
+}

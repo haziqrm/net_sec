@@ -16,8 +16,9 @@
 // the packets at half speed and then holds, with a speed control (Slow, Normal,
 // Step-by-step). With reduced motion it does not type or pulse and waits for Next.
 //
-// On a first visit a scenario card comes before the level. Leaving it resets the level,
-// so the log clock and the terminal start clean.
+// On a first visit a scenario card comes before the level, and from it an optional tour
+// of the interface (tour/). Leaving either resets the level, so the log clock and the
+// terminal start clean.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getReplay, getState, postHint, resetGame, sendCommand } from "./api.js";
 import { outputClass, stamp } from "./format.js";
@@ -31,6 +32,8 @@ import EventLog from "./components/EventLog.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import IntroCard from "./components/IntroCard.jsx";
 import { introWanted, markIntroSeen } from "./tour/firstRun.js";
+import Tour from "./tour/Tour.jsx";
+import { INTERFACE_TOUR, stepsFor } from "./tour/steps.js";
 import NetworkMap from "./map/NetworkMap.jsx";
 import HostTip from "./map/HostTip.jsx";
 
@@ -77,8 +80,11 @@ export default function App() {
   // The walkthrough player, or null: {mode, intro, text, index, total, playing, busy, done}.
   const [walk, setWalk] = useState(null);
   const [briefingOpen, setBriefingOpen] = useState(false); // the Briefing button opens it
-  // The introduction: "card" (the scenario card) or null (playing).
+  // The introduction: "card" (the scenario card), "tour" or null (playing).
   const [intro, setIntro] = useState(() => (introWanted() ? "card" : null));
+  const [tourSteps, setTourSteps] = useState([]);
+  // The last command that finished, numbered, so the tour can tell when one has run.
+  const [lastCommand, setLastCommand] = useState(null);
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
   const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog
@@ -523,7 +529,10 @@ export default function App() {
     if (level) document.title = level.title;
   }, [level]);
 
-  const onSubmit = (line) => enqueue(() => runCommand(line));
+  const onSubmit = (line) => enqueue(async () => {
+    await runCommand(line);
+    setLastCommand((c) => ({ line, n: (c ? c.n : 0) + 1 }));
+  });
   // Pause stops auto-play at once; the other buttons stop it, then wait their turn.
   const stopPlaying = () => { walkPlaying.current = false; };
   // Leaving or resetting stops a step in progress at once (it checks walkGen).
@@ -563,6 +572,17 @@ export default function App() {
     }
     return null;
   };
+
+  // The tour starts with the briefing closed, so the map is where the tour expects it.
+  const startTour = () => {
+    if (!level || walk) return;
+    setBriefingOpen(false);
+    setTourSteps(stepsFor(INTERFACE_TOUR, level.tour_notes));
+    setIntro("tour");
+  };
+  // Hook for logging the tour later (tour_started, tour_step with ms, tour_completed,
+  // tour_skipped). Nothing is recorded yet.
+  const tourEvent = useCallback(() => {}, []);
 
   // Leaving the introduction starts the level afresh (the clock restarts at T+00:00).
   const endIntro = () => {
@@ -639,7 +659,10 @@ export default function App() {
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}
       />
-      <IntroCard open={intro === "card" && !!level} level={level} onTour={endIntro} onSkip={endIntro} />
+      <IntroCard open={intro === "card" && !!level} level={level} onTour={startTour} onSkip={endIntro} />
+      {intro === "tour" && tourSteps.length > 0 && (
+        <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent} />
+      )}
     </>
   );
 }

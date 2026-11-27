@@ -29,6 +29,7 @@
   --lock: #ece6cc;        /* locked entries */
   --highlight: #2c2604;   /* row that just changed */
   --idle: #5f7d72;        /* unused cable */
+  --tour-dim: rgba(0, 0, 0, 0.62);  /* the page around the tour's spotlight */
 
   /* controls */
   --key: #15241e;
@@ -70,6 +71,7 @@
   --lock: #3b3325;
   --highlight: #fbe28a;
   --idle: #7d8895;
+  --tour-dim: rgba(20, 32, 46, 0.55);
 
   --key: #fffdf7;
   --key-edge: #1b2a3a;
