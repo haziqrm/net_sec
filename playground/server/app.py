@@ -22,11 +22,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from playground.levels.arp_level1 import ARP_LEVEL_1, Level
-from playground.levels.registry import levels_json
+from playground.levels.registry import levels_json, playable
 from playground.server.view import build_example, build_replay, run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
+UNKNOWN_LEVEL = "No such level, or it is not available yet."
 REPLACED = ("This game was restarted from another tab or window, so this page is out of date. "
             "Press Reset to start again here.")
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -46,9 +47,10 @@ class CommandIn(BaseModel):
 
 
 class ResetIn(BaseModel):
-    """Start again, optionally with the level's defence switched on."""
+    """Start a level again (ARP Level 1 by default), optionally with its defence on."""
 
     defence: bool = False
+    level: str = Field(default="arp-1", max_length=40)
 
 
 class ReplayIn(BaseModel):
@@ -67,10 +69,15 @@ class HintIn(BaseModel):
 
 
 class Game:
-    """The single live session. A lock keeps concurrent requests from interleaving."""
+    """The single live session. A lock keeps concurrent requests from interleaving.
 
-    def __init__(self, level: Level) -> None:
+    ``levels`` are the levels a reset may start, by id; the game plays whichever was
+    reset last (``level`` at first).
+    """
+
+    def __init__(self, level: Level, levels: Optional[Dict[str, Level]] = None) -> None:
         self.level = level
+        self.levels = {**(levels or {}), level.id: level}
         self.lock = threading.Lock()
         self.session: Session = level.new_session()
         # Whether the live game was started with the level's defence applied.
@@ -85,17 +92,24 @@ class Game:
         if game is not None and game != self.number:
             raise HTTPException(status_code=409, detail=REPLACED)
 
-    def reset(self, defence: bool = False) -> Dict[str, Any]:
+    def reset(self, defence: bool = False, level_id: Optional[str] = None) -> Dict[str, Any]:
+        level = self.levels.get(self.level.id if level_id is None else level_id)
+        if level is None:
+            raise HTTPException(status_code=422, detail=UNKNOWN_LEVEL)
         with self.lock:
+            self.level = level
             self.defence = defence
             self.session = self.level.new_session(defence=defence)
             self.hints_used = []
             self.number += 1
-            return {"snapshot": snapshot(self.session, self.level, defence=defence), "game": self.number}
+            return self._with_ids(snapshot(self.session, self.level, defence=defence))
+
+    def _with_ids(self, snap: Dict[str, Any]) -> Dict[str, Any]:
+        return {"snapshot": snap, "game": self.number, "level": self.level.id}
 
     def state(self) -> Dict[str, Any]:
         with self.lock:
-            return {"snapshot": snapshot(self.session, self.level, defence=self.defence), "game": self.number}
+            return self._with_ids(snapshot(self.session, self.level, defence=self.defence))
 
     def command(self, line: str, game: Optional[int] = None) -> Dict[str, Any]:
         with self.lock:
@@ -129,7 +143,7 @@ class Game:
 
 def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> FastAPI:
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
-    game = Game(level)
+    game = Game(level, playable())
     app.state.game = game
 
     @app.get("/api/levels")
@@ -138,7 +152,7 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
 
     @app.post("/api/reset")
     def reset(body: Optional[ResetIn] = None) -> Dict[str, Any]:
-        return game.reset(body.defence if body else False)
+        return game.reset(body.defence, body.level) if body else game.reset()
 
     @app.get("/api/state")
     def state() -> Dict[str, Any]:

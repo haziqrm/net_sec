@@ -45,3 +45,27 @@ def test_placeholder_text_is_never_sent():
     assert "placeholder" not in text.lower()
     arp1 = levels_json()["modules"][0]["levels"][0]
     assert arp1["title"] and arp1["blurb"]
+
+
+def test_reset_defaults_to_arp_level_1_and_says_so(client):
+    r = client.post("/api/reset").json()
+    assert r["level"] == "arp-1" and r["snapshot"]["level"]["id"] == "arp-1"
+    assert client.get("/api/state").json()["level"] == "arp-1"
+
+
+def test_reset_takes_an_available_level_id(client):
+    r = client.post("/api/reset", json={"level": "arp-1"})
+    assert r.status_code == 200 and r.json()["level"] == "arp-1"
+
+
+@pytest.mark.parametrize("level", ["arp-2", "arp-3", "dns-1", "tcp-1", "firewall-1", "nope", ""])
+def test_reset_refuses_unknown_or_coming_soon_levels(client, level):
+    before = client.get("/api/state").json()["game"]
+    r = client.post("/api/reset", json={"level": level})
+    assert r.status_code == 422
+    assert client.get("/api/state").json()["game"] == before  # the game was not touched
+
+
+def test_reset_keeps_the_defence_option_with_a_level_id(client):
+    r = client.post("/api/reset", json={"level": "arp-1", "defence": True}).json()
+    assert r["snapshot"]["defence"] is True and r["level"] == "arp-1"
