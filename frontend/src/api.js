@@ -37,8 +37,8 @@ export async function api(method, path, body) {
  * @param {boolean} [defence]
  * @returns {Promise<{snapshot: import("./types").Snapshot}>}
  */
-export const resetGame = async (defence = false) => {
-  const r = await api("POST", "/api/reset", { defence });
+export const resetGame = async (defence = false, level = "arp-1") => {
+  const r = await api("POST", "/api/reset", { defence, level });
   game = r.game;
   return r;
 };

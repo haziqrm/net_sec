@@ -148,17 +148,27 @@ class Page:
         expect. ``intro`` keeps the first-run scenario card (only the tour checks want it);
         otherwise the page is loaded with ?tour=0, which skips it.
         """
-        url = self.url if intro else self.url.rstrip("/") + "/?tour=0"
+        url = self.at("#/arp/1", "" if intro else "tour=0")
         self.dt.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
         # A headless page never has focus, so focus events would not fire without this.
         self.dt.call("Emulation.setFocusEmulationEnabled", enabled=True)
-        self.dt.call("Page.navigate", url=self.url)
+        # A set-up load at an address of its own, so the real load below is always a full
+        # page load (going to the same address again would only change the # part).
+        self.dt.call("Page.navigate", url=self.at("", "setup=1"))
         time.sleep(1.2)
         self.eval(f"localStorage.setItem('theme', '{theme}'); localStorage.removeItem('intro.v1'); 1")
         self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
         if briefing:
             self.click("briefing-btn", 0.5)
+
+    def at(self, hash_, query=""):
+        """The address of a screen: the server, an optional query, then the # route."""
+        return self.url.rstrip("/") + "/" + (f"?{query}" if query else "") + hash_
+
+    def reload(self, wait_s=1.5):
+        self.dt.call("Page.reload", ignoreCache=True)
+        time.sleep(wait_s)
 
     def type(self, lines, wait_ms):
         """Type lines into the terminal (they queue), then wait for the animations."""
@@ -1328,10 +1338,9 @@ def run_tour(page, out):
         check(r["fresh"], f"Skip: the level starts afresh at T+00:00 ({r['times']}, {len(r['term'])} terminal lines)")
         check(page.eval("document.activeElement && document.activeElement.id") == "term-input", "Skip: focus in the terminal")
 
-        page.dt.call("Page.navigate", url=page.url)
-        time.sleep(1.5)
+        page.reload()
         check(not card_open(), "seen once: the card does not come back on reload")
-        page.dt.call("Page.navigate", url=page.url.rstrip("/") + "/?tour=1")
+        page.dt.call("Page.navigate", url=page.at("#/arp/1", "tour=1"))
         time.sleep(1.5)
         check(card_open(), "?tour=1 shows the card again")
         page.key("Escape", wait_s=1.2)
