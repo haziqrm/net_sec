@@ -1496,8 +1496,12 @@ def run_navigation(page, out):
               current: document.querySelector('#page-title [aria-current="page"]')?.textContent,
               fits: document.querySelector('.topbar').scrollWidth <= document.querySelector('.topbar').clientWidth }))()""")
             check(r["home"], f"{w}x{h}: Home icon links to the menu")
-            check(r["crumbs"] == ["#/", "#/arp"] and r["current"] == "Level 1",
-                  f"{w}x{h}: breadcrumb Home > ARP > Level 1 ({r['crumbs']}, {r['current']})")
+            check(r["crumbs"] == ["#/arp"] and r["current"] == "Level 1",
+                  f"{w}x{h}: breadcrumb ARP > Level 1 ({r['crumbs']}, {r['current']})")
+            order = page.eval("""[...document.querySelectorAll('.topbar a, .topbar button:not([hidden]), .topbar #goal-line')]
+              .map(e => e.id || e.className).join(' ')""")
+            check(order.startswith("home-link crumb-module goal-line") and order.index("goal-line") < order.index("briefing-btn") < order.index("theme-btn"),
+                  f"{w}x{h}: top bar order Home, breadcrumb ... Goal, Briefing, Theme ({order})")
             check(r["fits"], f"{w}x{h}: the top bar fits without overflow")
         page.shot(os.path.join(out, f"{theme}-closeup-top-bar.png"), ".topbar")
 
@@ -1526,6 +1530,10 @@ def run_navigation(page, out):
         page.open(theme, 1280, 720, briefing=False)
         page.type(SOLUTION, 4500)
         check(page.eval("document.getElementById('goal-line').classList.contains('met')"), "won the level")
+        r = page.eval("""(() => { const g = document.getElementById('goal-line'), t = document.querySelector('.topbar');
+          return {h: g.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(g).fontSize),
+                  fits: t.scrollWidth <= t.clientWidth}; })()""")
+        check(r["h"] < r["fs"] * 2 and r["fits"], f"goal reached at 1280x720: the goal stays on one line ({r})")
         page.click("home-link", 0.8)
         check(not asking() and page.eval("location.hash") == "#/", "goal met: Home leaves without asking")
         r = page.eval("({title: document.title, focus: document.activeElement.id, text: document.activeElement.textContent})")

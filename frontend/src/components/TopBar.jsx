@@ -1,5 +1,6 @@
-// Top bar: Home, the Briefing button and the breadcrumb "Home › ARP › Level 1" on the
-// left; goal, replay and theme on the right.
+// Top bar: the Home icon and the breadcrumb "ARP › Level 1" on the left (the icon is
+// the way home, so the breadcrumb does not repeat it); the goal, the replay button once
+// the goal is met, Briefing and the theme switch on the right.
 import { levelSubtitle } from "../format.js";
 import HomeLink from "./HomeLink.jsx";
 import Mark from "./Mark.jsx";
@@ -13,20 +14,8 @@ export default function TopBar({ route, level, goal, briefingOpen, onBriefing, r
     <header className="topbar plate">
       <div className="crumb">
         <HomeLink />
-        <button
-          id="briefing-btn"
-          type="button"
-          className="briefing-btn"
-          aria-expanded={briefingOpen ? "true" : "false"}
-          aria-controls="briefing-drawer"
-          onClick={onBriefing}
-        >
-          Briefing
-        </button>
         <nav aria-label="Breadcrumb" className="breadcrumb">
           <h1 id="page-title" tabIndex={-1}>
-            <a href="#/" className="crumb-link">Home</a>
-            <span className="crumb-sep" aria-hidden="true"> › </span>
             <a href={`#/${module}`} className="crumb-link" id="crumb-module">{module.toUpperCase()}</a>
             <span className="crumb-sep" aria-hidden="true"> › </span>
             <span id="crumb" aria-current="page">Level {n}</span>{" "}
@@ -48,6 +37,16 @@ export default function TopBar({ route, level, goal, briefingOpen, onBriefing, r
           onClick={onReplay}
         >
           Replay with static ARP entry
+        </button>
+        <button
+          id="briefing-btn"
+          type="button"
+          className="briefing-btn"
+          aria-expanded={briefingOpen ? "true" : "false"}
+          aria-controls="briefing-drawer"
+          onClick={onBriefing}
+        >
+          Briefing
         </button>
         <button id="theme-btn" type="button" className="theme-toggle" aria-label={themeName} title={themeName} onClick={onTheme}>
           <svg className="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
