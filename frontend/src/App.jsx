@@ -1,27 +1,49 @@
 // The app shell: picks the screen from the address (see hooks/useRoute.js) and asks
 // before leaving a level that is under way (commands typed, goal not met), because the
-// game is lost on leaving. For now every address opens ARP Level 1, the only level.
-import { useEffect, useRef, useState } from "react";
+// game is lost on leaving.
+//
+// On every change of screen the page title is updated and focus moves to the screen's
+// heading, so keyboard and screen-reader users start at the top of the new screen.
+// Screens not built yet send you on: module select to ARP Level 1, settings home.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { redirect, useRoute } from "./hooks/useRoute.js";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import LevelScreen from "./screens/LevelScreen.jsx";
+import Menu from "./screens/Menu.jsx";
 
 const PLAYABLE = { "arp-1": true };
+const PRODUCT = "Network Security Playground";
 
 export default function App() {
   const guard = useRef(null); // set by the level screen while a game is under way
   const [leaving, setLeaving] = useState(null); // the address held for the confirm
   const { route, go } = useRoute(guard, setLeaving);
   const levelId = route.name === "level" ? `${route.module}-${route.n}` : null;
-  const playable = levelId && PLAYABLE[levelId];
+  const playable = !!(levelId && PLAYABLE[levelId]);
+  const screen = route.name === "home" ? "menu" : playable ? "level" : null;
 
+  // Not built yet (or not playable): go somewhere that is.
   useEffect(() => {
-    if (!playable) redirect("#/arp/1");
-  }, [playable]);
+    if (screen) return;
+    redirect(route.name === "settings" ? "#/" : "#/arp/1");
+  }, [screen, route.name]);
+
+  // A change of screen (not the first load): title, then focus on the heading.
+  const first = useRef(true);
+  const key = screen === "level" ? levelId : screen;
+  useLayoutEffect(() => {
+    if (!screen) return;
+    if (screen === "menu") document.title = PRODUCT;
+    if (first.current) { first.current = false; return; }
+    document.getElementById("page-title")?.focus();
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      {playable && <LevelScreen key={levelId} levelId={levelId} route={route} guard={guard} />}
+      {screen === "menu" && <Menu />}
+      {screen === "level" && (
+        <LevelScreen key={levelId} levelId={levelId} route={route} guard={guard} arrived={!first.current} />
+      )}
       <ConfirmDialog
         id="leave"
         open={!!leaving}

@@ -68,11 +68,12 @@ const sleep = async (ms, alive) => {
 
 /**
  * @param {{levelId: string, route: import("../hooks/useRoute.js").Route,
- *          guard: {current: ?((to: string) => boolean)}}} props
- *   the level to play (such as "arp-1"), its route for the breadcrumb, and the shell's
- *   leave guard, which this screen sets while a game is under way
+ *          guard: {current: ?((to: string) => boolean)}, arrived?: boolean}} props
+ *   the level to play (such as "arp-1"), its route for the breadcrumb, the shell's
+ *   leave guard, which this screen sets while a game is under way, and whether it was
+ *   reached from another screen (then focus stays on the heading, not the terminal)
  */
-export default function LevelScreen({ levelId, route, guard }) {
+export default function LevelScreen({ levelId, route, guard, arrived = false }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const enqueue = useActionQueue();
 
@@ -210,7 +211,7 @@ export default function LevelScreen({ levelId, route, guard }) {
     scrollTerminal();
   };
 
-  const reset = async (withDefence = defence.current) => {
+  const reset = async (withDefence = defence.current, focusTerminal = true) => {
     try {
       const { snapshot } = await resetGame(withDefence, levelId);
       defence.current = snapshot.defence;
@@ -236,7 +237,7 @@ export default function LevelScreen({ levelId, route, guard }) {
       termWrite(err.message, "term-dim");
       logNote(err.message, "error");
     }
-    if (inputRef.current) inputRef.current.focus();
+    if (focusTerminal && inputRef.current) inputRef.current.focus();
   };
 
   // ----- the walkthrough player (defended replay and worked example) -------------
@@ -534,12 +535,12 @@ export default function LevelScreen({ levelId, route, guard }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    enqueue(reset);
+    enqueue(() => reset(defence.current, !arrived));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (level) document.title = level.title;
+    if (level) document.title = `${level.title} · Network Security Playground`;
   }, [level]);
 
   const onSubmit = (line) => enqueue(async () => {

@@ -17,13 +17,14 @@ Usage:
     python -m tools.capture marks   <out_dir>   # packets, rings and marks never cover host text
     python -m tools.capture tour    <out_dir>   # scenario card and interface tour
     python -m tools.capture navigation <out_dir>  # Home, breadcrumb, leaving a level
+    python -m tools.capture menu    <out_dir>   # the main menu
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
                        checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour`` and ``navigation`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour``, ``navigation`` and ``menu`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -142,14 +143,16 @@ class Page:
         return self.eval(f"""(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect();
             return {{x: r.x, y: r.y, width: r.width, height: r.height}}; }})()""")
 
-    def open(self, theme, width, height, briefing=True, intro=False):
+    def open(self, theme, width, height, briefing=True, intro=False, at="#/arp/1"):
         """Load the page fresh in a theme and size; the game resets on load.
 
         The page starts with the briefing closed; ``briefing`` opens it, as most checks
         expect. ``intro`` keeps the first-run scenario card (only the tour checks want it);
-        otherwise the page is loaded with ?tour=0, which skips it.
+        otherwise the page is loaded with ?tour=0, which skips it. ``at`` is the screen
+        (the level by default); the briefing is only opened on a level.
         """
-        url = self.at("#/arp/1", "" if intro else "tour=0")
+        url = self.at(at, "" if intro else "tour=0")
+        briefing = briefing and at.count("/") == 2
         self.dt.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
         # A headless page never has focus, so focus events would not fire without this.
         self.dt.call("Emulation.setFocusEmulationEnabled", enabled=True)
@@ -1515,21 +1518,111 @@ def run_navigation(page, out):
         time.sleep(0.6)
         check(asking(), "under way: the breadcrumb asks first too")
         page.click("leave-confirm", 1.5)
-        check(not asking() and not log_has("ip addr"), "Leave level: the game is left (log starts again)")
+        # (#/arp is not built yet and sends you to a fresh level, so either is right here.)
+        check(not asking() and page.eval("location.hash") in ("#/arp", "#/arp/1") and not log_has("ip addr"),
+              "Leave level: the game is left")
 
         # Goal met: progress is recorded, so leaving does not ask.
         page.open(theme, 1280, 720, briefing=False)
         page.type(SOLUTION, 4500)
         check(page.eval("document.getElementById('goal-line').classList.contains('met')"), "won the level")
         page.click("home-link", 0.8)
-        check(not asking(), "goal met: Home leaves without asking")
+        check(not asking() and page.eval("location.hash") == "#/", "goal met: Home leaves without asking")
+        r = page.eval("({title: document.title, focus: document.activeElement.id, text: document.activeElement.textContent})")
+        check(r["focus"] == "page-title" and r["text"] == "Network Security Playground"
+              and r["title"] == "Network Security Playground",
+              f"to the menu: focus on its heading, page title updated ({r})")
+
+        # Deep link straight to the level: focus in the terminal, title names the level.
+        page.open(theme, 1280, 720, briefing=False)
+        r = page.eval("({title: document.title, focus: document.activeElement.id})")
+        check(r["focus"] == "term-input" and r["title"].startswith("ARP Level 1"),
+              f"deep link to the level: terminal focused, title names the level ({r})")
+        # From the menu into the level (for now Play opens it): focus on the level's heading.
+        page.open(theme, 1280, 720, at="#/")
+        page.click("menu-play", 2.0)
+        r = page.eval("({hash: location.hash, title: document.title, focus: document.activeElement.id})")
+        check(r["hash"] == "#/arp/1" and r["focus"] == "page-title" and r["title"].startswith("ARP Level 1"),
+              f"menu to level: focus on the level's heading, title names the level ({r})")
+        page.eval("history.back(); 1")
+        time.sleep(1.0)
+        check(page.eval("location.hash") in ("#/", "#/modules") and page.eval("!!document.getElementById('screen-menu')"),
+              "browser Back from the level (nothing typed) returns to the menu")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- menu: the main menu ------------------------------------------------------
+
+def run_menu(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    for theme in ("dark", "light"):
+        print(theme)
+        for w, h in ((1280, 720), (1920, 1080)):
+            page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+            page.open(theme, w, h, at="#/")
+            time.sleep(1.0)
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-menu.png"))
+            r = page.eval("""(() => {
+              const b = (id) => document.getElementById(id);
+              const de = document.documentElement;
+              return {
+                title: b('page-title').textContent, doc: document.title,
+                play: b('menu-play').getAttribute('href'), settings: b('menu-settings').getAttribute('href'),
+                soon: b('menu-instructor').getAttribute('aria-disabled') === 'true' && /Coming soon/.test(b('menu-instructor').textContent),
+                home: !!document.querySelector('#home-link[href="#/"]'), back: !!b('back-link'),
+                scene: !!b('menu-scene'), moving: getComputedStyle(document.querySelector('.scene-packet')).animationName,
+                fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
+                placeholder: document.body.innerText.includes('[placeholder'),
+              }; })()""")
+            where = f"{w}x{h}"
+            check(r["title"] == "Network Security Playground" and r["doc"] == "Network Security Playground",
+                  f"{where}: title lockup and page title")
+            check(r["play"] == "#/modules" and r["settings"] == "#/settings", f"{where}: Play and Settings lead on")
+            check(r["soon"], f"{where}: Instructor Mode is marked Coming soon and disabled")
+            check(r["home"] and not r["back"], f"{where}: Home icon, no Back on the menu")
+            check(r["scene"] and r["moving"] == "scene-packet", f"{where}: the scene's packet moves ({r['moving']})")
+            check(r["fits"], f"{where}: the menu fits the window, no scrolling")
+            check(not r["placeholder"], f"{where}: no placeholder text")
+
+        # Keyboard: Tab goes Home, Play, Instructor Mode, Settings, each with a visible ring.
+        page.open(theme, 1280, 720, at="#/")
+        page.eval("document.body.focus(); document.activeElement.blur(); 1")
+        order, rings = [], []
+        for _ in range(4):
+            page.key("Tab", wait_s=0.15)
+            r = page.eval("(() => { const a = document.activeElement; const s = getComputedStyle(a); "
+                          "return {id: a.id, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2}; })()")
+            order.append(r["id"])
+            rings.append(r["ring"])
+        check(order == ["home-link", "menu-play", "menu-instructor", "menu-settings"], f"Tab order ({order})")
+        check(all(rings), f"each has a visible focus ring ({rings})")
+        page.eval("document.getElementById('menu-instructor').focus(); 1")
+        before = page.eval("location.hash")
+        page.key("Enter", wait_s=0.5)
+        page.eval("document.getElementById('menu-instructor').click(); 1")
+        time.sleep(0.4)
+        check(page.eval("location.hash") == before, "Instructor Mode does nothing when pressed")
+
+        # Reduced motion: the packet stands still.
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        page.open(theme, 1280, 720, at="#/")
+        moving = page.eval("getComputedStyle(document.querySelector('.scene-packet')).animationName")
+        check(moving == "none", f"reduced motion: the packet stands still ({moving})")
+        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -1540,7 +1633,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

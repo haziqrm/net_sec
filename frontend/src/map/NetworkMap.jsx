@@ -10,7 +10,7 @@ import {
   BADGE_HEAD, BADGE_W, BUS_Y, CH, ICON, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry,
 } from "./geometry.js";
 
-function Icons() {
+export function Icons() {
   const sym = (id, paths) => (
     <symbol id={id} viewBox="0 0 24 24" key={id}>
       {paths.map((d) => <path key={d} d={d} />)}
@@ -36,7 +36,7 @@ const Use = ({ id, x, y, size, className }) => (
 );
 
 // Three strokes give a cable some depth: a dark casing, the coloured core, a thin shine.
-function Cable({ id, a, b, state }) {
+export function Cable({ id, a, b, state }) {
   const d = `M${a.x},${a.y} L${b.x},${b.y}`;
   return (
     <g id={id} className={`cable cable-${state}`}>
