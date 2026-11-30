@@ -6,7 +6,7 @@
 //   #/modules     module select      #/arp/1    a level
 //   #/settings    settings           anything else: the main menu
 // @ts-check
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * @typedef {{name: "home"} | {name: "modules"} | {name: "settings"} |
@@ -45,13 +45,45 @@ export function redirect(hash) {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-/** @returns {Route} the current route, kept in step with the address. */
-export function useRoute() {
+const here = () => window.location.hash || "#/";
+
+/**
+ * The current route, kept in step with the address.
+ *
+ * ``guard.current``, when set, is asked before every change (links, Back, typed
+ * addresses). If it returns true the old address is put back and ``onHeld`` gets the
+ * address the user wanted; call the returned ``go(hash)`` to go there after all.
+ * @param {{current: ?((to: string) => boolean)}} guard
+ * @param {(to: string) => void} onHeld
+ * @returns {{route: Route, go: (hash: string) => void}}
+ */
+export function useRoute(guard, onHeld) {
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
+  const current = useRef(here());
+  const pass = useRef(false);
+  const held = useRef(onHeld);
+  held.current = onHeld;
+
   useEffect(() => {
-    const onChange = () => setRoute(parseHash(window.location.hash));
+    const onChange = () => {
+      const to = here();
+      if (to === current.current) return;
+      if (!pass.current && guard.current && guard.current(to)) {
+        window.history.pushState(null, "", current.current); // put the old address back
+        held.current(to);
+        return;
+      }
+      pass.current = false;
+      current.current = to;
+      setRoute(parseHash(to));
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
+  }, [guard]);
+
+  const go = useCallback((hash) => {
+    pass.current = true;
+    navigate(hash);
   }, []);
-  return route;
+  return { route, go };
 }

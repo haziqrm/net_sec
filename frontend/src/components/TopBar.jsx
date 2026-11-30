@@ -1,13 +1,18 @@
-// Top bar: Briefing button and "ARP › Level 1" on the left; goal, replay and theme on the right.
-import { levelCrumb, levelSubtitle } from "../format.js";
+// Top bar: Home, the Briefing button and the breadcrumb "Home › ARP › Level 1" on the
+// left; goal, replay and theme on the right.
+import { levelSubtitle } from "../format.js";
+import HomeLink from "./HomeLink.jsx";
 import Mark from "./Mark.jsx";
 
-export default function TopBar({ level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme }) {
+export default function TopBar({ route, level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme }) {
+  const module = route && route.module ? route.module : "arp";
+  const n = route && route.n ? route.n : 1;
   const target = theme === "light" ? "dark" : "light";
   const themeName = `Switch to ${target} mode`;
   return (
     <header className="topbar plate">
       <div className="crumb">
+        <HomeLink />
         <button
           id="briefing-btn"
           type="button"
@@ -18,10 +23,16 @@ export default function TopBar({ level, goal, briefingOpen, onBriefing, replayin
         >
           Briefing
         </button>
-        <h1>
-          <span id="crumb">{level ? levelCrumb(level) : "ARP › Level 1"}</span>{" "}
-          <span id="level-sub" className="level-sub">{level ? levelSubtitle(level) : ""}</span>
-        </h1>
+        <nav aria-label="Breadcrumb" className="breadcrumb">
+          <h1 id="page-title" tabIndex={-1}>
+            <a href="#/" className="crumb-link">Home</a>
+            <span className="crumb-sep" aria-hidden="true"> › </span>
+            <a href={`#/${module}`} className="crumb-link" id="crumb-module">{module.toUpperCase()}</a>
+            <span className="crumb-sep" aria-hidden="true"> › </span>
+            <span id="crumb" aria-current="page">Level {n}</span>{" "}
+            <span id="level-sub" className="level-sub">{level ? levelSubtitle(level) : ""}</span>
+          </h1>
+        </nav>
       </div>
       <div className="topbar-right">
         <p id="goal-line" className={"goal-line" + (goal && goal.met ? " met" : "")} aria-live="polite">

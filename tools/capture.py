@@ -16,13 +16,14 @@ Usage:
     python -m tools.capture coach   <out_dir>   # coach card and log line always agree
     python -m tools.capture marks   <out_dir>   # packets, rings and marks never cover host text
     python -m tools.capture tour    <out_dir>   # scenario card and interface tour
+    python -m tools.capture navigation <out_dir>  # Home, breadcrumb, leaving a level
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
                        checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks`` and ``tour`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour`` and ``navigation`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -1465,9 +1466,70 @@ def run_tour(page, out):
     return 1 if failures else 0
 
 
+# ----- navigation: Home, the breadcrumb and leaving a level -----------------------
+
+def run_navigation(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def asking():
+        return page.eval("document.getElementById('leave-dialog').open")
+
+    def log_has(text):
+        return page.eval(f"[...document.querySelectorAll('#log .log-line')].some(l => l.textContent.includes({json.dumps(text)}))")
+
+    for theme in ("dark", "light"):
+        print(theme)
+        for w, h in ((1280, 720), (1920, 1080)):
+            page.open(theme, w, h, briefing=False)
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-level-top-bar.png"))
+            r = page.eval("""(() => ({
+              home: !!document.querySelector('#home-link[href="#/"]'),
+              crumbs: [...document.querySelectorAll('#page-title a')].map(a => a.getAttribute('href')),
+              current: document.querySelector('#page-title [aria-current="page"]')?.textContent,
+              fits: document.querySelector('.topbar').scrollWidth <= document.querySelector('.topbar').clientWidth }))()""")
+            check(r["home"], f"{w}x{h}: Home icon links to the menu")
+            check(r["crumbs"] == ["#/", "#/arp"] and r["current"] == "Level 1",
+                  f"{w}x{h}: breadcrumb Home > ARP > Level 1 ({r['crumbs']}, {r['current']})")
+            check(r["fits"], f"{w}x{h}: the top bar fits without overflow")
+        page.shot(os.path.join(out, f"{theme}-closeup-top-bar.png"), ".topbar")
+
+        # Nothing typed yet: leaving does not ask.
+        page.open(theme, 1280, 720, briefing=False)
+        page.click("home-link", 0.8)
+        check(not asking(), "nothing typed: Home leaves without asking")
+
+        # Commands typed, goal not met: Home and the breadcrumb ask first.
+        page.open(theme, 1280, 720, briefing=False)
+        page.type(["ip addr"], 1200)
+        page.click("home-link", 0.6)
+        check(asking() and page.eval("location.hash") == "#/arp/1", "under way: Home asks first and stays on the level")
+        page.click("leave-cancel", 0.6)
+        check(not asking() and page.eval("location.hash") == "#/arp/1" and log_has("ip addr"),
+              "Cancel keeps the game (log still has ip addr)")
+        page.eval("document.getElementById('crumb-module').click(); 1")
+        time.sleep(0.6)
+        check(asking(), "under way: the breadcrumb asks first too")
+        page.click("leave-confirm", 1.5)
+        check(not asking() and not log_has("ip addr"), "Leave level: the game is left (log starts again)")
+
+        # Goal met: progress is recorded, so leaving does not ask.
+        page.open(theme, 1280, 720, briefing=False)
+        page.type(SOLUTION, 4500)
+        check(page.eval("document.getElementById('goal-line').classList.contains('met')"), "won the level")
+        page.click("home-link", 0.8)
+        check(not asking(), "goal met: Home leaves without asking")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -1478,7 +1540,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

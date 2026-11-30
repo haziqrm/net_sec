@@ -66,13 +66,25 @@ const sleep = async (ms, alive) => {
   return alive();
 };
 
-/** @param {{levelId: string}} props the level to play, such as "arp-1" */
-export default function LevelScreen({ levelId }) {
+/**
+ * @param {{levelId: string, route: import("../hooks/useRoute.js").Route,
+ *          guard: {current: ?((to: string) => boolean)}}} props
+ *   the level to play (such as "arp-1"), its route for the breadcrumb, and the shell's
+ *   leave guard, which this screen sets while a game is under way
+ */
+export default function LevelScreen({ levelId, route, guard }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const enqueue = useActionQueue();
 
   const [level, setLevel] = useState(null);
   const [gameSnap, setGameSnap] = useState(null); // drives the goal bar and drawer
+  // Leaving asks first while the game is under way: commands typed, goal not met.
+  const goalMet = useRef(false);
+  goalMet.current = !!(gameSnap && gameSnap.goal.met);
+  useEffect(() => {
+    guard.current = () => history.current.length > 0 && !goalMet.current;
+    return () => { guard.current = null; };
+  }, [guard]);
   // What the map draws: a snapshot, what may be shown of it, and hosts to highlight.
   const [mapView, setMapView] = useState({ snap: null, reveal: null, spot: null });
   const [termLines, setTermLines] = useState([]);
@@ -600,6 +612,7 @@ export default function LevelScreen({ levelId }) {
   return (
     <>
       <TopBar
+        route={route}
         level={level}
         goal={gameSnap && gameSnap.goal}
         briefingOpen={briefingOpen}
