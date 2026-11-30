@@ -5,7 +5,7 @@ import NetworkScene from "../components/NetworkScene.jsx";
 
 export default function Menu() {
   return (
-    <ScreenFrame id="menu" title="Network Security Playground">
+    <ScreenFrame id="menu" title="Network Security Playground" home={false}>
       <p className="menu-lede">Play the attacker on a simulated network, then see the defence stop you.</p>
       <NetworkScene />
       <nav className="menu-actions" aria-label="Main menu">

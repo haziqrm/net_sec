@@ -1594,22 +1594,22 @@ def run_menu(page, out):
                   f"{where}: title lockup and page title")
             check(r["play"] == "#/modules" and r["settings"] == "#/settings", f"{where}: Play and Settings lead on")
             check(r["soon"], f"{where}: Instructor Mode is marked Coming soon and disabled")
-            check(r["home"] and not r["back"], f"{where}: Home icon, no Back on the menu")
+            check(not r["home"] and not r["back"], f"{where}: no Home icon or Back on the menu")
             check(r["scene"] and r["moving"] == "scene-packet", f"{where}: the scene's packet moves ({r['moving']})")
             check(r["fits"], f"{where}: the menu fits the window, no scrolling")
             check(not r["placeholder"], f"{where}: no placeholder text")
 
-        # Keyboard: Tab goes Home, Play, Instructor Mode, Settings, each with a visible ring.
+        # Keyboard: Tab goes Play, Instructor Mode, Settings, each with a visible ring.
         page.open(theme, 1280, 720, at="#/")
         page.eval("document.body.focus(); document.activeElement.blur(); 1")
         order, rings = [], []
-        for _ in range(4):
+        for _ in range(3):
             page.key("Tab", wait_s=0.15)
             r = page.eval("(() => { const a = document.activeElement; const s = getComputedStyle(a); "
                           "return {id: a.id, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2}; })()")
             order.append(r["id"])
             rings.append(r["ring"])
-        check(order == ["home-link", "menu-play", "menu-instructor", "menu-settings"], f"Tab order ({order})")
+        check(order == ["menu-play", "menu-instructor", "menu-settings"], f"Tab order ({order})")
         check(all(rings), f"each has a visible focus ring ({rings})")
         page.eval("document.getElementById('menu-instructor').focus(); 1")
         before = page.eval("location.hash")
