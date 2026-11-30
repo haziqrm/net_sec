@@ -564,24 +564,53 @@ div.log-line { padding-left: 32px; }
 
 /* main menu */
 .menu-lede { margin: 0; color: var(--ink-dim); text-align: center; }
-.menu-scene { width: 100%; max-width: 520px; height: auto; }
+/* The scene fills about 40% of the window's height. Its story runs only when motion is
+   allowed; the resting state of every part below is the story's last frame. */
+.menu-scene { display: block; height: 40vh; width: auto; max-width: 100%; }
 .scene-plate { fill: var(--panel-raised); stroke: var(--edge); stroke-width: 2; }
 .scene-victim .node-icon { stroke: var(--traffic); }
 .scene-attacker .node-icon { stroke: var(--danger); }
-.scene-packet {
-  fill: var(--traffic);
-  offset-path: path("M86 62 H434");
-  offset-distance: 50%;
-  offset-rotate: 0deg;
-  animation: scene-packet 4.2s linear infinite;
+.scene-label { fill: var(--ink-dim); font-size: 15px; }
+.scene-caption { fill: var(--ink); font-size: 17px; font-weight: 700; }
+.scene-packet { offset-rotate: 0deg; opacity: 0; offset-distance: 100%; }
+.scene-normal { fill: var(--traffic); offset-path: path("M132 100 H424"); }
+.scene-forged { fill: var(--poison); offset-path: path("M280 174 V100 H132"); }
+.scene-stolen { fill: var(--traffic); offset-path: path("M132 100 H280 V174"); opacity: 1; }
+.scene-poisoned, .scene-caption-1, .scene-caption-2 { opacity: 0; }
+.scene-diverted, .scene-caption-3 { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .scene-normal { animation: scene-normal 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-forged { animation: scene-forged 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-stolen { animation: scene-stolen 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-poisoned { animation: scene-poisoned 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-diverted { animation: scene-diverted 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-caption-1 { animation: scene-caption-1 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-caption-2 { animation: scene-caption-2 9s linear infinite; }
+  :root:not([data-motion="reduce"]) .scene-caption-3 { animation: scene-caption-3 9s linear infinite; }
 }
-@keyframes scene-packet {
-  0% { offset-distance: 12%; opacity: 0; }
-  8% { opacity: 1; }
-  80% { offset-distance: 82%; opacity: 1; }
-  88%, 100% { offset-distance: 82%; opacity: 0; }
+@keyframes scene-normal {
+  0% { offset-distance: 0%; opacity: 0; } 3% { offset-distance: 2%; opacity: 1; }
+  22% { offset-distance: 100%; opacity: 1; } 25%, 100% { offset-distance: 100%; opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .scene-packet { animation: none; offset-distance: 30%; } }
+@keyframes scene-forged {
+  0%, 28% { offset-distance: 0%; opacity: 0; } 30% { offset-distance: 2%; opacity: 1; }
+  45% { offset-distance: 100%; opacity: 1; } 48%, 100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes scene-stolen {
+  0%, 56% { offset-distance: 0%; opacity: 0; } 58% { offset-distance: 2%; opacity: 1; }
+  74% { offset-distance: 100%; opacity: 1; } 92% { opacity: 1; } 96%, 100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes scene-poisoned { 0%, 44% { opacity: 0; } 47%, 70% { opacity: 1; } 73%, 100% { opacity: 0; } }
+@keyframes scene-diverted { 0%, 70% { opacity: 0; } 73%, 92% { opacity: 1; } 96%, 100% { opacity: 0; } }
+@keyframes scene-caption-1 { 0% { opacity: 0; } 3%, 24% { opacity: 1; } 27%, 100% { opacity: 0; } }
+@keyframes scene-caption-2 { 0%, 27% { opacity: 0; } 30%, 50% { opacity: 1; } 53%, 100% { opacity: 0; } }
+@keyframes scene-caption-3 { 0%, 53% { opacity: 0; } 56%, 92% { opacity: 1; } 96%, 100% { opacity: 0; } }
+
+/* the title: two weights of one system sans, set tight */
+.lockup { display: inline-flex; flex-direction: column; align-items: center; font-family: var(--display); line-height: 1; }
+.lockup-top { font-size: 46px; font-weight: 800; letter-spacing: -0.02em; }
+.lockup-bottom { font-size: 46px; font-weight: 300; letter-spacing: 0.01em; color: var(--ink-dim); }
+#screen-menu .screen-body { gap: 14px; }
 .menu-actions { display: flex; flex-direction: column; gap: 12px; width: min(340px, 100%); }
 .menu-button {
   display: flex; align-items: baseline; justify-content: center; gap: 10px;
@@ -599,7 +628,15 @@ div.log-line { padding-left: 32px; }
   .screen-body { max-width: 760px; gap: 24px; }
   .screen-title { font-size: 38px; }
   .menu-lede { font-size: 16px; }
-  .menu-scene { max-width: 640px; }
+  .lockup-top, .lockup-bottom { font-size: 60px; }
   .menu-actions { width: 400px; gap: 14px; }
   .menu-button { padding: 15px 18px; font-size: 20px; }
+}
+/* short windows (e.g. 1280x720): a smaller title and tighter spacing so the menu fits */
+@media (max-height: 800px) {
+  .lockup-top, .lockup-bottom { font-size: 38px; }
+  #screen-menu.screen { padding-top: 8px; padding-bottom: 12px; }
+  #screen-menu .screen-body { gap: 10px; }
+  #screen-menu .menu-actions { gap: 10px; }
+  #screen-menu .menu-button { padding: 10px 16px; }
 }

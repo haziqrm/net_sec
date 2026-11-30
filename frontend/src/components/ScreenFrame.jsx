@@ -5,7 +5,7 @@
 import HomeLink from "./HomeLink.jsx";
 
 /**
- * @param {{id: string, title: string, back?: string, children: any, wide?: boolean, home?: boolean}} props
+ * @param {{id: string, title: any, back?: string, children: any, wide?: boolean, home?: boolean}} props
  *   ``back`` is the address Back goes to; ``id`` names the screen for styling and checks
  */
 export default function ScreenFrame({ id, title, back, children, wide = false, home = true }) {

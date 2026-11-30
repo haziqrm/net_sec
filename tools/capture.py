@@ -1537,7 +1537,7 @@ def run_navigation(page, out):
         page.click("home-link", 0.8)
         check(not asking() and page.eval("location.hash") == "#/", "goal met: Home leaves without asking")
         r = page.eval("({title: document.title, focus: document.activeElement.id, text: document.activeElement.textContent})")
-        check(r["focus"] == "page-title" and r["text"] == "Network Security Playground"
+        check(r["focus"] == "page-title" and " ".join(r["text"].split()) == "Network Security Playground"
               and r["title"] == "Network Security Playground",
               f"to the menu: focus on its heading, page title updated ({r})")
 
@@ -1585,17 +1585,19 @@ def run_menu(page, out):
                 play: b('menu-play').getAttribute('href'), settings: b('menu-settings').getAttribute('href'),
                 soon: b('menu-instructor').getAttribute('aria-disabled') === 'true' && /Coming soon/.test(b('menu-instructor').textContent),
                 home: !!document.querySelector('#home-link[href="#/"]'), back: !!b('back-link'),
-                scene: !!b('menu-scene'), moving: getComputedStyle(document.querySelector('.scene-packet')).animationName,
+                scene: !!b('menu-scene'), moving: getComputedStyle(document.querySelector('.scene-normal')).animationName,
+                sceneH: b('menu-scene').getBoundingClientRect().height / innerHeight,
                 fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
                 placeholder: document.body.innerText.includes('[placeholder'),
               }; })()""")
             where = f"{w}x{h}"
-            check(r["title"] == "Network Security Playground" and r["doc"] == "Network Security Playground",
+            check(" ".join(r["title"].split()) == "Network Security Playground" and r["doc"] == "Network Security Playground",
                   f"{where}: title lockup and page title")
             check(r["play"] == "#/modules" and r["settings"] == "#/settings", f"{where}: Play and Settings lead on")
             check(r["soon"], f"{where}: Instructor Mode is marked Coming soon and disabled")
             check(not r["home"] and not r["back"], f"{where}: no Home icon or Back on the menu")
-            check(r["scene"] and r["moving"] == "scene-packet", f"{where}: the scene's packet moves ({r['moving']})")
+            check(r["scene"] and r["moving"] == "scene-normal", f"{where}: the scene's story plays ({r['moving']})")
+            check(0.36 <= r["sceneH"] <= 0.44, f"{where}: the scene is about 40% of the window's height ({r['sceneH']:.2f})")
             check(r["fits"], f"{where}: the menu fits the window, no scrolling")
             check(not r["placeholder"], f"{where}: no placeholder text")
 
@@ -1621,8 +1623,12 @@ def run_menu(page, out):
         # Reduced motion: the packet stands still.
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
         page.open(theme, 1280, 720, at="#/")
-        moving = page.eval("getComputedStyle(document.querySelector('.scene-packet')).animationName")
-        check(moving == "none", f"reduced motion: the packet stands still ({moving})")
+        r = page.eval("""(() => { const st = (s) => getComputedStyle(document.querySelector(s));
+          return {moving: [...document.querySelectorAll('#menu-scene *')].filter(e => getComputedStyle(e).animationName !== 'none').length,
+                  diverted: st('.scene-diverted').opacity, caption: st('.scene-caption-3').opacity, stolen: st('.scene-stolen').opacity}; })()""")
+        check(r["moving"] == 0 and r["diverted"] == "1" and r["caption"] == "1" and r["stolen"] == "1",
+              f"reduced motion: the story's last frame, standing still ({r})")
+        page.shot(os.path.join(out, f"{theme}-1280x720-menu-reduced-motion.png"))
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
