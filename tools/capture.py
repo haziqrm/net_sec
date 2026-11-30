@@ -491,11 +491,24 @@ def run_layout(page, out):
           .map(e => e.id || (e.className.baseVal ?? e.className))""")
         check(glows == [] and page.eval("getComputedStyle(document.body, '::after').content") in ("none", "normal"),
               "one glow: nothing else glows at rest, no scanlines" + (f": {glows[:5]}" if glows else ""))
-        # Type: one monospace face throughout, the map included.
-        fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text, '
-            + '#node-victim .node-role, #node-victim .node-addr, #term')]
-          .filter(e => !/mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily)).map(e => e.id || e.tagName))()""")
-        check(fonts == [], "type: monospace throughout" + (f": {fonts}" if fonts else ""))
+        # Type: a sans for what you read, monospace only for the terminal, commands and
+        # addresses. Panel labels are in normal case with no letter-spacing.
+        r = page.eval("""(() => {
+          const mono = (e) => /mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily);
+          const all = (s) => [...document.querySelectorAll(s)];
+          const sans = all('body, h2, #status-line, #log .log-text, #node-victim .node-role, .badge-title, #goal-line, button');
+          const code = all('#term, #term-input, #log .log-cmd, #node-victim .node-addr, .badge-row');
+          return {
+            sansMono: sans.filter(mono).map(e => e.id || e.className.baseVal || e.className || e.tagName),
+            codeSans: code.filter(e => !mono(e)).map(e => e.id || e.className.baseVal || e.className || e.tagName),
+            codeCount: code.length,
+            shouty: all('h2').filter(e => { const c = getComputedStyle(e);
+              return c.textTransform === 'uppercase' || (c.letterSpacing !== 'normal' && parseFloat(c.letterSpacing) > 0.5); })
+              .map(e => e.textContent),
+          }; })()""")
+        check(r["sansMono"] == [] and r["codeSans"] == [] and r["codeCount"] >= 4,
+              f"type: sans for reading, monospace for terminal, commands and addresses ({r})")
+        check(r["shouty"] == [], f"panel labels in normal case, no letter-spacing ({r['shouty']})")
         page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = false);"
                   " const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; 1")
         time.sleep(0.2)
