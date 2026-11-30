@@ -513,6 +513,29 @@ def run_layout(page, out):
         check(chrome == [], "colour means the network: no network colour on buttons, panels or the replay outline"
               + (f": {chrome}" if chrome else ""))
         page.shot(os.path.join(out, f"{theme}-1280x720-4-defended-replay.png"))
+
+        # Sizes: at 1920x1080 the log is capped near a fifth of the height and the map
+        # fills its panel; 1280x720 keeps its layout. ``empty`` is the share of the map's
+        # area that its drawing (kept in proportion) does not cover.
+        for w, h in ((1920, 1080), (1280, 720)):
+            page.open(theme, w, h, briefing=False)
+            r = page.eval("""(() => {
+              const m = document.getElementById('map').getBoundingClientRect();
+              const [, , vw, vh] = document.getElementById('map').getAttribute('viewBox').split(' ').map(Number);
+              const s = Math.min(m.width / vw, m.height / vh);
+              const de = document.documentElement;
+              return {log: document.querySelector('.log-panel').getBoundingClientRect().height / innerHeight,
+                      empty: 1 - (vw * s * vh * s) / (m.width * m.height), term: document.getElementById('term').getBoundingClientRect().width,
+                      fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight}; })()""")
+            where = f"{w}x{h}"
+            if w == 1920:
+                check(0.17 <= r["log"] <= 0.21, f"{where}: event log is about a fifth of the height ({r['log']:.3f})")
+                check(r["empty"] < 0.12, f"{where}: the map fills its panel ({r['empty']:.3f} empty)")
+                check(r["term"] >= 400, f"{where}: the terminal keeps a usable width ({r['term']:.0f}px)")
+            else:
+                check(0.2 <= r["log"] <= 0.26 and r["empty"] < 0.2,
+                      f"{where}: layout as before (log {r['log']:.3f}, map {r['empty']:.3f} empty)")
+            check(r["fits"], f"{where}: the level fits the window")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 

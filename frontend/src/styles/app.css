@@ -137,6 +137,15 @@ button:disabled { opacity: .55; cursor: default; }
   height: 0; /* fill the space under the top bar without overflowing it */
 }
 @media (min-width: 1001px) { body { height: 100vh; } }
+/* large screens (e.g. 1920x1080): the event log is capped at about a fifth of the
+   height, and the map's column is wide enough for the map (about twice as wide as it
+   is tall) to fill the height that leaves, without bands of empty panel */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .stage {
+    grid-template-columns: minmax(0, 2.4fr) minmax(420px, 1fr);
+    grid-template-rows: minmax(0, 1fr) clamp(160px, 19vh, 230px);
+  }
+}
 /* short screens (e.g. 1280x720): tighter spacing so the map keeps its height */
 @media (max-height: 800px) and (min-width: 1001px) {
   .topbar { margin-top: 8px; padding: 6px 12px; }
