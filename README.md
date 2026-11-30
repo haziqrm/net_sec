@@ -49,7 +49,7 @@ The browser demo is ARP Level 1 on a single page. Start the server:
 python -m playground.server
 ```
 
-Then open <http://127.0.0.1:8000>. The page opens straight into the level; there is no menu or login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
+Then open <http://127.0.0.1:8000>. On a first visit a scenario card comes before the level, with a short tour of the interface if you want it (see [The browser demo](#the-browser-demo)); after that the page opens straight into the level. Add `?tour=1` to the address to show the card again. There is no menu or login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
 
 The server runs one game at a time. If you open the page in a second tab (or run the UI checks against the same server), that starts a new game; the first page then says its game was restarted elsewhere instead of carrying on in the new one, and **Reset** starts again there.
 
