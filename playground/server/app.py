@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from playground.levels.arp_level1 import ARP_LEVEL_1, Level
+from playground.levels.registry import levels_json
 from playground.server.view import build_example, build_replay, run_line, snapshot
 from playground.shell.session import Session
 
@@ -130,6 +131,10 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
     game = Game(level)
     app.state.game = game
+
+    @app.get("/api/levels")
+    def levels() -> Dict[str, Any]:
+        return levels_json()
 
     @app.post("/api/reset")
     def reset(body: Optional[ResetIn] = None) -> Dict[str, Any]:

@@ -1,0 +1,84 @@
+"""Every module and level the playground knows about, playable or not.
+
+The menus are built from this list (``GET /api/levels``). Only ARP Level 1 can be
+played so far; the rest are shown as "Coming soon". Titles and descriptions that are
+not written yet are ``PLACEHOLDER``: the API sends them as null, so the page has
+nothing to show by mistake.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict, Optional, Tuple
+
+from playground.levels.arp_level1 import ARP_LEVEL_1, Level
+
+AVAILABLE = "available"
+COMING_SOON = "coming_soon"
+PLACEHOLDER = "[placeholder: from the level design doc]"
+
+
+@dataclass(frozen=True)
+class LevelEntry:
+    """One level on the level-select screen. ``level`` is set only when it can be played."""
+
+    id: str
+    number: int
+    title: str
+    blurb: str
+    level: Optional[Level] = None
+
+    @property
+    def status(self) -> str:
+        return AVAILABLE if self.level is not None else COMING_SOON
+
+
+@dataclass(frozen=True)
+class Module:
+    """One tile on the module-select screen, with its levels in order."""
+
+    id: str
+    title: str
+    blurb: str
+    order: int
+    levels: Tuple[LevelEntry, ...]
+
+    @property
+    def status(self) -> str:
+        return AVAILABLE if any(e.level for e in self.levels) else COMING_SOON
+
+
+def _soon(module: str, number: int) -> LevelEntry:
+    return LevelEntry(f"{module}-{number}", number, PLACEHOLDER, PLACEHOLDER)
+
+
+MODULES: Tuple[Module, ...] = (
+    Module("arp", "ARP", "Who owns which address on a local network.", 1, (
+        LevelEntry("arp-1", 1, "Man in the middle",
+                   "Get between the victim and its gateway and capture a login.", ARP_LEVEL_1),
+        _soon("arp", 2),
+        _soon("arp", 3),
+    )),
+    Module("dns", "DNS", PLACEHOLDER, 2, (_soon("dns", 1),)),
+    Module("tcp", "TCP", PLACEHOLDER, 3, (_soon("tcp", 1),)),
+    Module("firewall", "Firewall", PLACEHOLDER, 4, (_soon("firewall", 1),)),
+)
+
+
+def playable() -> Dict[str, Level]:
+    """The levels that can be played, by id."""
+    return {e.id: e.level for m in MODULES for e in m.levels if e.level is not None}
+
+
+def _text(s: str) -> Optional[str]:
+    return None if s == PLACEHOLDER else s
+
+
+def levels_json() -> Dict[str, Any]:
+    """The list for the menus. Placeholder text is sent as null."""
+    return {"modules": [
+        {"id": m.id, "title": m.title, "blurb": _text(m.blurb), "order": m.order, "status": m.status,
+         "levels": [{"id": e.id, "number": e.number, "title": _text(e.title), "blurb": _text(e.blurb),
+                     "status": e.status} for e in m.levels]}
+        for m in sorted(MODULES, key=lambda m: m.order)
+    ]}
