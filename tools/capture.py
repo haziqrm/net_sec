@@ -1588,6 +1588,8 @@ def run_menu(page, out):
                 scene: !!b('menu-scene'), moving: getComputedStyle(document.querySelector('.scene-normal')).animationName,
                 sceneH: b('menu-scene').getBoundingClientRect().height / innerHeight,
                 fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
+                keycap: getComputedStyle(b('menu-play')).boxShadow,
+                keyEdge: getComputedStyle(de).getPropertyValue('--key-edge').trim(),
                 placeholder: document.body.innerText.includes('[placeholder'),
               }; })()""")
             where = f"{w}x{h}"
@@ -1599,6 +1601,8 @@ def run_menu(page, out):
             check(r["scene"] and r["moving"] == "scene-normal", f"{where}: the scene's story plays ({r['moving']})")
             check(0.36 <= r["sceneH"] <= 0.44, f"{where}: the scene is about 40% of the window's height ({r['sceneH']:.2f})")
             check(r["fits"], f"{where}: the menu fits the window, no scrolling")
+            check(" 4px 0px" in r["keycap"] and r["keyEdge"] == ("#3a6b58" if theme == "dark" else "#1b2a3a"),
+                  f"{where}: buttons have the keycap's lower side ({r['keyEdge']}, {r['keycap'][:40]})")
             check(not r["placeholder"], f"{where}: no placeholder text")
 
         # Keyboard: Tab goes Play, Instructor Mode, Settings, each with a visible ring.

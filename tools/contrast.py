@@ -55,6 +55,8 @@ PAIRS: List[Tuple[str, str, float, str]] = [
     ("term-teach", "term-bg", NORMAL, "[teaching view] lines"),
     ("term-replay", "term-bg", NORMAL, "replay lines"),
     ("idle", "panel", LARGE, "unused cable (non-text)"),
+    ("key-edge", "bg", LARGE, "keycap's lower side on the page (non-text)"),
+    ("key-edge", "panel", LARGE, "keycap's lower side on a panel (non-text)"),
     ("focus", "bg", LARGE, "focus ring (non-text)"),
     ("focus", "panel", LARGE, "focus ring on panels (non-text)"),
     ("focus", "panel-raised", LARGE, "focus ring on a map host (non-text)"),

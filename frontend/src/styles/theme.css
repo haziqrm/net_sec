@@ -35,7 +35,7 @@
 
   /* controls */
   --key: #15241e;
-  --key-edge: #030806;
+  --key-edge: #3a6b58;   /* the keycap's lower side: lighter than the page, as it is darker in light */
   --key-ink: #d6f5e5;
   --focus: #ffe066;
 
