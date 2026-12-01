@@ -1594,6 +1594,50 @@ def run_navigation(page, out):
             time.sleep(1.0)
             check(page.eval("location.hash") == to and page.eval(f"!!document.getElementById('screen-{screen}')"),
                   f"browser Back (nothing typed) returns to {to}")
+        # Browser Back while a game is under way asks first too, and Cancel stays.
+        page.open(theme, 1280, 720, at="#/arp")
+        page.click("play-arp-1", 2.0)
+        page.type(["ip addr"], 1200)
+        page.eval("history.back(); 1")
+        time.sleep(0.8)
+        check(asking() and page.eval("location.hash") == "#/arp/1", "under way: browser Back asks first and stays")
+        page.click("leave-cancel", 0.5)
+        check(log_has("ip addr"), "Cancel keeps the game")
+        page.eval("history.back(); 1")
+        time.sleep(0.8)
+        page.click("leave-confirm", 1.0)
+        check(page.eval("location.hash") == "#/arp", "Leave level after browser Back goes back to level selection")
+
+        # Every screen: deep link sets its page title; arriving from another screen focuses
+        # its heading; Home always reaches the menu with focus on its heading.
+        screens = (("#/", "menu", "Network Security Playground"),
+                   ("#/modules", "modules", "Choose your module · Network Security Playground"),
+                   ("#/arp", "levels", "Level Selection · Network Security Playground"),
+                   ("#/settings", "settings", "Settings · Network Security Playground"))
+        for addr, name, title in screens:
+            page.open(theme, 1280, 720, at=addr)
+            time.sleep(0.4)
+            r = page.eval("({doc: document.title, screen: !!document.getElementById('screen-%s')})" % name)
+            check(r["screen"] and r["doc"] == title, f"deep link {addr}: {name} screen, page title {r['doc']!r}")
+            if name != "menu":
+                page.click("home-link", 0.6)
+                r = page.eval("({hash: location.hash, focus: document.activeElement.id, doc: document.title})")
+                check(r == {"hash": "#/", "focus": "page-title", "doc": "Network Security Playground"},
+                      f"Home from {name}: the menu, focus on its heading ({r})")
+        page.open(theme, 1280, 720, at="#/")
+        page.click("menu-settings", 0.6)
+        r = page.eval("({hash: location.hash, focus: document.activeElement.id, text: document.activeElement.textContent})")
+        check(r == {"hash": "#/settings", "focus": "page-title", "text": "Settings"}, f"menu to Settings: focus on its heading ({r})")
+        page.click("back-link", 0.6)
+        check(page.eval("location.hash") == "#/" and page.eval("document.activeElement.id") == "page-title",
+              "Settings Back: the menu, focus on its heading")
+        # Progress lives in this session only (sessionStorage), never in localStorage.
+        page.open(theme, 1280, 720, briefing=False)
+        page.type(SOLUTION, 4500)
+        r = page.eval("({session: sessionStorage.getItem('progress.v1'), local: Object.keys(localStorage)})")
+        check(r["session"] == '["arp-1"]' and not any("progress" in k for k in r["local"]),
+              f"progress is kept in sessionStorage only ({r})")
+
         # Addresses that cannot be played lead somewhere that can.
         for addr, to in (("#/arp/2", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
             page.open(theme, 1280, 720, at=addr)

@@ -43,13 +43,13 @@ This writes `frontend/dist/`, which the Python server serves. `dist/` and `node_
 
 ### Run the demo
 
-The browser demo is ARP Level 1 on a single page. Start the server:
+The browser demo opens on a main menu; ARP Level 1 is the level you can play. Start the server:
 
 ```bash
 python -m playground.server
 ```
 
-Then open <http://127.0.0.1:8000>. On a first visit a scenario card comes before the level, with a short tour of the interface if you want it (see [The browser demo](#the-browser-demo)); after that the page opens straight into the level. Add `?tour=1` to the address to show the card again. There is no menu or login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
+Then open <http://127.0.0.1:8000>. **Play** leads to module selection, then level selection, then the level (see [Screens](#screens)). On a first visit a scenario card comes before the level, with a short tour of the interface if you want it; after that the level opens straight away. Add `?tour=1` to the address to show the card again. There is no login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
 
 The server runs one game at a time. If you open the page in a second tab (or run the UI checks against the same server), that starts a new game; the first page then says its game was restarted elsewhere instead of carrying on in the new one, and **Reset** starts again there.
 
@@ -95,6 +95,9 @@ python -m tools.capture terminal captures/terminal
 python -m tools.capture coach captures/coach
 python -m tools.capture marks captures/marks
 python -m tools.capture tour captures/tour
+python -m tools.capture navigation captures/navigation
+python -m tools.capture menu captures/menu
+python -m tools.capture screens captures/screens
 ```
 
 - `states` saves screenshots of the start, mid-attack, goal-reached and defended-replay states, in both themes at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
@@ -108,6 +111,9 @@ python -m tools.capture tour captures/tour
 - `marks` checks that nothing the packets draw (the dot, its glow and trail, its label, the arrival ring and the outcome mark) ever covers a host's name, IP or MAC: it compares their boxes with the plate text every 30 ms during `arpspoof` and `wait`, with the defence off and on, and with reduced motion, at 1280x720 in both themes. It saves screenshots of the ring and the rejected mark and exits with status 1 if any check fails.
 - `tour` checks the introduction: the scenario card on a first load (briefing closed, focus on Show me around, no undiscovered address), Skip and Esc, the card staying away once seen and `?tour=1` bringing it back. Then it takes the tour by keyboard only at 1280x720 and 1920x1080 in both themes: every step in order, the spotlight and card inside the viewport and never overlapping, clicks on the dim and in the spotlight caught, Tab kept inside, the hover and `help` steps done by keyboard at one size and skipped at the other, and a fresh level at T+00:00 with focus in the terminal afterwards. It also checks a mouse hover, Esc, the briefing's replay link and reduced motion, saves screenshots of the card and steps 1, 2, 4, 5 and 7, and exits with status 1 if any check fails.
 - `details` checks the host details tooltip: before discovery neither the tooltip nor the page holds a full MAC or your IP; after `ip addr` and `arp-scan -l` the tooltips show the full addresses; Reset hides them again; focus, Esc and tap work; the replay shows everything. It also saves screenshots, and exits with status 1 if any check fails.
+- `navigation` checks moving between screens: the level's top bar (Home, the breadcrumb "ARP › Level 1", then the goal, Briefing and the theme button, fitting at 1280x720 with the goal on one line); leaving a level asks first only when commands have been typed and the goal is not met (Home, the breadcrumb and the browser's Back), and Cancel keeps the game; Play, ARP and the play button lead menu → modules → levels → level and Back retraces them; every screen's address sets its page title, arriving from another screen moves focus to its heading, and Home reaches the menu from every screen; progress is kept in sessionStorage only; and addresses that cannot be played lead somewhere that can.
+- `menu` checks the main menu: only the title (on two lines) and the Play, Instructor Mode and Settings buttons, centred and stacked, with no other text or pictures and no Home or Back; Instructor Mode is disabled and says "Coming soon" only as a tooltip on hover or focus (and as its description for screen readers); the Tab order and focus rings; and that it fits at both sizes.
+- `screens` checks module selection (four tiles in a row: ARP leads on, DNS, TCP and Firewall are disabled with a "Coming soon" tooltip), level selection (two cards above one centred card, a round play button for Level 1, a drawn tick once it is won in this session, Levels 2 and 3 disabled and showing only "Level N") and Settings (theme including System, motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress), with Home top left, Back top right, no placeholder text and no illustrations on each.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
 
@@ -121,11 +127,25 @@ It prints the share of pixels that changed in each pair and where, and writes a 
 
 ## The browser demo
 
+### Screens
+
+Every screen has its own address, so a level can be linked to and the browser's Back button works:
+
+- `#/` **Main menu**: the title and three buttons, **Play**, **Instructor Mode** (not built yet: dimmed, with "Coming soon" on hover or focus) and **Settings**.
+- `#/modules` **Module selection**: ARP, DNS, TCP and Firewall. Only ARP is built; the others say "Coming soon" on hover or focus.
+- `#/arp` **Level selection**: one card per level with its name, a line about it and a play button. Level 1 can be played and gets a tick once you have won it in this browser session; Levels 2 and 3 are not built yet.
+- `#/arp/1` **The level** (below).
+- `#/settings` **Settings**: theme (System, Light, Dark), motion (System, Reduced, Full; an explicit choice is used instead of the system's setting), the worked example's starting speed, **Replay the introduction** and **Reset progress**. Theme, motion and speed are kept in this browser; progress is kept for this session only.
+
+Every screen but the menu has the Home icon top left, and the screens outside a level have **Back** top right. Leaving a level asks first if you have typed commands and not yet reached the goal, because the game is lost on leaving.
+
+### The level
+
 The page has a top bar, the network map, the terminal and the event log.
 
 **Introduction.** On a first visit a scenario card comes before the level: who you are, what is happening and what the goal is, with a small drawing of the hosts (no addresses). **Skip** goes straight to the level; **Show me around** starts a tour of the interface. The tour dims the page and outlines one part at a time (the goal, the map, the hosts, the victim's ARP card, the terminal, Hint / Worked Example / Reset, the event log and the defence switch) with a card beside it that explains what it is for. It explains the interface, not the attack. Two steps wait for you: hovering (or tabbing to, or tapping) a host, and typing `help`; each has a **Skip this step** link. **Next**, Enter or Right goes on, **Back** or Left goes back, Esc or **Skip tour** leaves, and Tab stays inside the tour. The tour cannot change your game, and leaving the card or the tour starts the level afresh, so the clock starts at T+00:00. The browser remembers that you have seen it (in localStorage); **Show the tour again** in the briefing replays it, and `?tour=1` on the address shows the card again (for demos; `?tour=0` never shows it). The steps live in `frontend/src/tour/steps.js` and are shared by every level; a level gives its scenario card and can reword a step in its data (`Intro` and `tour_notes` in the level file). With reduced motion nothing in the card or the tour moves.
 
-- **Top bar**: the level ("ARP › Level 1") and the goal, which turns green with a tick when the level is done. **Briefing** opens and closes the briefing drawer (closed when the page loads). The theme button switches between the dark and light themes and is named after the theme it switches to.
+- **Top bar**: the Home icon, then the level as a breadcrumb ("ARP › Level 1"; ARP leads to its level selection), and on the right the goal, which turns green with a tick when the level is done. **Briefing** opens and closes the briefing drawer (closed when the page loads). The theme button switches between the dark and light themes and is named after the theme it switches to.
 - **Network map** (left): the victim, the gateway and you share one cable, and your cable joins it between them. The victim's ARP table is shown in a card above it. This is a teaching view: a real attacker could not see another host's table. When the last command changed it, the card says "updated" and the changed row is highlighted. The gateway's table and your own are in the host details (below). The box beside YOU counts the packets you have captured. Cables change as the attack goes on, by pattern as well as colour: solid green is normal, amber dashes (labelled "poisoned") mean the victim's entry for the gateway now points at you, solid red (labelled "intercepted (not forwarded)") means you have captured its traffic, and a grey dotted cable (labelled "bypassed") is the path the victim is no longer using. A locked (static) entry has a lock icon. When a packet is sent, a glowing dot with a short trail travels along the cables (amber for ARP, blue for the victim's traffic), its label rides above the cable between the plates, a ring spreads out where it lands (on the cable, just outside the host's plate, so it never covers the host's name or addresses), and the map updates when it arrives. If your system asks for reduced motion, the dot appears at its destination instead of travelling, with no trail or ring. The status line under the map sums up the state of the network, and the legend beside it lists only the cable states on the map at that moment. MACs on the map are shortened to their last byte (`..:09`); full MACs appear only in the terminal.
 - **Defence switch** (top right of the map): restarts the level with the defence on, after asking first, because your progress in the game is lost. With the defence on, the victim has a locked (static) ARP entry for the gateway, so `arpspoof` is rejected and nothing can be captured: you can try the attack yourself and see it fail. The status line says "Defended" and the locked entry has a lock icon. **Reset** keeps the defence as it is; switch it off (again after a confirm) to play the normal level. It cannot be used during the worked example or the replay.
 - **Host details**: hover over a host, tab to it, or tap it on a touch screen to see its details in a tooltip (Esc closes it). The tooltip shows only what you have discovered: before that it says "Your address isn't known yet." or "Not discovered yet." After `ip addr`, your own host shows its role, full IP and MAC, your ARP table and how many packets you have captured. After `arp-scan -l`, the other hosts show their role, full IP and MAC, and their ARP table (teaching view).
