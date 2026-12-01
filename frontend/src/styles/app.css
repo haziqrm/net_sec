@@ -12,10 +12,8 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 var(--sans);
+  font: 14px/1.45 var(--mono);
 }
-/* commands and addresses are set in monospace wherever they appear */
-code, kbd { font-family: var(--mono); }
 
 /* ----- background: a slowly drifting grid ----- */
 body::before {
@@ -59,8 +57,8 @@ button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 v
   button { transition: none; }
 }
 
-h1 { font-size: 17px; margin: 0; }
-h2 { font-size: 14px; font-weight: 600; color: var(--ink-dim); margin: 0 0 8px; }
+h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-dim); margin: 0 0 8px; }
 
 button {
   font: inherit;
@@ -261,7 +259,7 @@ dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 dialog.intro { max-width: 480px; }
 dialog.intro h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--ink); }
 .intro-scene { display: block; width: 100%; max-width: 300px; height: auto; margin: 6px auto 10px; }
-.intro-scene text { fill: var(--ink-dim); font: 13px var(--sans); }
+.intro-scene text { fill: var(--ink-dim); font: 13px var(--mono); }
 .intro-cable { fill: none; stroke: var(--idle); stroke-width: 3; }
 .intro-victim .node-icon { stroke: var(--traffic); }
 .intro-attacker .node-icon { stroke: var(--danger); }
@@ -274,9 +272,7 @@ dialog.intro p.intro-safe { color: var(--ink-dim); margin-bottom: 16px; }
 .term-replay .prompt { color: var(--term-replay); }
 
 /* ----- map (SVG units; the smallest text is 21 units, 13px+ on screen at 1280x720) ----- */
-#map text { font-family: var(--sans); }
-/* addresses on the map stay in monospace so their columns line up */
-#map .node-addr, #map .badge-row, #map .packet-label { font-family: var(--mono); }
+#map text { font-family: var(--mono); }
 
 /* cables: dark casing, coloured core, thin shine; the pattern differs per state, not just the colour */
 .cable path { fill: none; stroke-linecap: round; }
@@ -378,10 +374,10 @@ dialog.intro p.intro-safe { color: var(--ink-dim); margin-bottom: 16px; }
 .tip-note { font-weight: 700; }
 .tip-hint, .tip-empty, .tip-label { color: var(--ink-dim); }
 .tip-field { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; }
-.tip-value { font-weight: 700; overflow-wrap: anywhere; font-family: var(--mono); }
+.tip-value { font-weight: 700; overflow-wrap: anywhere; }
 .tip-head { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--edge-soft); color: var(--ink-dim); }
 .tip-arp { margin: 2px 0 4px; }
-.tip-row { white-space: nowrap; font-family: var(--mono); }
+.tip-row { white-space: nowrap; }
 .tip-wrong { color: var(--danger); font-weight: 700; }
 .tip-lock { color: var(--lock); font-weight: 700; }
 
@@ -422,7 +418,7 @@ details[open] > summary.log-line .log-chevron { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .log-chevron { transition: none; } }
 div.log-line { padding-left: 32px; }
 .log-time { color: var(--ink-dim); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-.log-cmd { color: var(--ink-dim); flex-shrink: 0; font-family: var(--mono); }
+.log-cmd { color: var(--ink-dim); flex-shrink: 0; }
 .log-text { font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .log > li.event .log-text { font-weight: 400; }
 .log > li.success .log-text { color: var(--accent); }
@@ -467,7 +463,7 @@ div.log-line { padding-left: 32px; }
 .coach code { white-space: nowrap; font-family: var(--mono); font-size: 13px; padding: 0 4px; border-radius: 6px; background: var(--term-bg); color: var(--term-ink); }
 .key.coach-next { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
 .coach-body { flex: 1; min-width: 0; }
-.coach-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-dim); }
+.coach-label { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-dim); }
 /* a small drawn mark beside the label says what kind of message it is */
 .coach-success .coach-icon { color: var(--accent); }
 .coach-warn .coach-icon { color: var(--poison); }

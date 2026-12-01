@@ -5,9 +5,6 @@
 :root {
   /* the title on the main menu: a heavy system sans, nothing downloaded */
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  /* Two faces, both already on the machine (nothing is downloaded): a system sans for
-     everything you read, monospace only for the terminal, commands and addresses. */
-  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
 
   /* page and panels */
