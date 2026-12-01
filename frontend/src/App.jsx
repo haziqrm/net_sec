@@ -4,8 +4,8 @@
 //
 // On every change of screen the page title is updated and focus moves to the screen's
 // heading, so keyboard and screen-reader users start at the top of the new screen.
-// Screens not built yet send you on: settings home, a level that cannot be played to
-// its module's level selection.
+// A level that cannot be played sends you to its module's level selection; anything
+// else unknown goes home.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { redirect, useRoute } from "./hooks/useRoute.js";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
@@ -13,11 +13,13 @@ import LevelScreen from "./screens/LevelScreen.jsx";
 import Menu from "./screens/Menu.jsx";
 import Modules from "./screens/Modules.jsx";
 import Levels from "./screens/Levels.jsx";
+import Settings from "./screens/Settings.jsx";
 
 const PLAYABLE = { "arp-1": true };
 const PRODUCT = "Network Security Playground";
 // The page title of each screen outside a level (a level sets its own).
-const TITLES = { menu: PRODUCT, modules: `Choose your module · ${PRODUCT}`, levels: `Level Selection · ${PRODUCT}` };
+const TITLES = { menu: PRODUCT, modules: `Choose your module · ${PRODUCT}`, levels: `Level Selection · ${PRODUCT}`,
+  settings: `Settings · ${PRODUCT}` };
 
 export default function App() {
   const guard = useRef(null); // set by the level screen while a game is under way
@@ -26,7 +28,7 @@ export default function App() {
   const levelId = route.name === "level" ? `${route.module}-${route.n}` : null;
   const playable = !!(levelId && PLAYABLE[levelId]);
   const screen = route.name === "home" ? "menu" : route.name === "modules" ? "modules"
-    : route.name === "levels" ? "levels" : playable ? "level" : null;
+    : route.name === "levels" ? "levels" : route.name === "settings" ? "settings" : playable ? "level" : null;
 
   // Not built yet (or not playable): go somewhere that is.
   useEffect(() => {
@@ -49,6 +51,7 @@ export default function App() {
       {screen === "menu" && <Menu />}
       {screen === "modules" && <Modules />}
       {screen === "levels" && <Levels key={route.module} module={route.module} />}
+      {screen === "settings" && <Settings />}
       {screen === "level" && (
         <LevelScreen key={levelId} levelId={levelId} route={route} guard={guard} arrived={!first.current} />
       )}

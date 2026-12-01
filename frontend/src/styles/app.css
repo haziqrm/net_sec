@@ -52,10 +52,8 @@ button {
 }
 button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
 
-@media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
-  button { transition: none; }
-}
+:root[data-motion="reduce"] body::before { animation: none; }
+:root[data-motion="reduce"] button { transition: none; }
 
 h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
 h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-dim); margin: 0 0 8px; }
@@ -215,9 +213,7 @@ button:disabled { opacity: .55; cursor: default; }
 .goal-steps li.met .goal-mark { color: var(--accent); }
 .goal-steps li.met { color: var(--accent); }
 
-@media (prefers-reduced-motion: reduce) {
-  .drawer, .switch-knob, #map { transition: none; }
-}
+:root[data-motion="reduce"] .drawer, :root[data-motion="reduce"] .switch-knob, :root[data-motion="reduce"] #map { transition: none; }
 
 /* defended replay */
 /* Inside a panel, parts are set off by thin dividers, not boxed as cards of their own. */
@@ -343,7 +339,7 @@ dialog.intro p.intro-safe { color: var(--ink-dim); margin-bottom: 16px; }
    student asked for reduced motion */
 .spot-ring { fill: none; stroke: var(--focus); stroke-width: 4; stroke-dasharray: 10 6; animation: spot-pulse 1.1s ease-in-out infinite; }
 @keyframes spot-pulse { 50% { stroke-opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .spot-ring { animation: none; } }
+:root[data-motion="reduce"] .spot-ring { animation: none; }
 /* Spotlight: the rest of the map steps back. Only drawings are dimmed (cables, icons,
    shadows, plate edges); text keeps its full colour so its contrast is unchanged. */
 #map.spotlit #layer-links,
@@ -352,7 +348,7 @@ dialog.intro p.intro-safe { color: var(--ink-dim); margin-bottom: 16px; }
 #map.spotlit .node:not(.lit) .node-base,
 #map.spotlit .badge:not(.lit) .badge-box,
 #map.spotlit .counter:not(.lit) .eye-icon { opacity: .35; transition: opacity .3s; }
-@media (prefers-reduced-motion: reduce) { #map.spotlit * { transition: none; } }
+:root[data-motion="reduce"] #map.spotlit * { transition: none; }
 
 /* host details tooltip: HTML outside the SVG, another raised plate */
 .map-tip {
@@ -415,7 +411,7 @@ summary.log-line::-webkit-details-marker { display: none; }
 .mark { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .log-chevron { width: 12px; height: 12px; align-self: center; color: var(--ink-dim); transition: transform .1s; }
 details[open] > summary.log-line .log-chevron { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .log-chevron { transition: none; } }
+:root[data-motion="reduce"] .log-chevron { transition: none; }
 div.log-line { padding-left: 32px; }
 .log-time { color: var(--ink-dim); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .log-cmd { color: var(--ink-dim); flex-shrink: 0; }
@@ -585,7 +581,7 @@ div.log-line { padding-left: 32px; }
 .menu-button:hover:not(.is-soon) { border-color: var(--ink); }
 .menu-button:active:not(.is-soon) { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
 .menu-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .menu-button:active:not(.is-soon) { transform: none; } }
+:root[data-motion="reduce"] .menu-button:active:not(.is-soon) { transform: none; }
 
 /* module selection: plain tiles in a row */
 .module-row { display: flex; justify-content: center; gap: 24px; margin: 0; padding: 0; list-style: none; width: 100%; }
@@ -600,7 +596,7 @@ div.log-line { padding-left: 32px; }
 a.tile:hover { border-color: var(--ink); }
 a.tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
 .tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { a.tile:active { transform: none; } }
+:root[data-motion="reduce"] a.tile:active { transform: none; }
 .screen-error { color: var(--danger); margin: 0; }
 
 /* level selection: cards, two on the first row and the third centred below */
@@ -625,11 +621,24 @@ a.tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge);
 a.play-circle:hover { border-color: var(--ink); }
 a.play-circle:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
 a.play-circle:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { a.play-circle:active { transform: none; } }
+:root[data-motion="reduce"] a.play-circle:active { transform: none; }
 .level-card.is-soon { box-shadow: none; background: transparent; }
 .level-card.is-soon .level-name { grid-row: 1 / span 2; }
 .level-card.is-soon .play-circle { color: var(--ink-dim); background: transparent; box-shadow: none; border-style: dashed; }
 .level-card.is-soon:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* settings: one setting per row, its label left and its options right */
+.settings { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.setting { display: grid; grid-template-columns: 13em 1fr; align-items: center; gap: 4px 16px; margin: 0; padding: 0 0 14px; border: 0; border-bottom: 1px solid var(--edge-soft); }
+.setting-label { float: left; padding: 0; font-weight: 700; }
+.setting-options { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.option { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.option input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+.option input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.setting-note { grid-column: 2; margin: 0; color: var(--ink-dim); font-size: 13px; }
+.settings > .setting-note { grid-column: auto; }
+.setting-actions { display: flex; gap: 12px; flex-wrap: wrap; padding-top: 2px; }
+.setting-status { margin: 0; min-height: 1.45em; color: var(--ink); }
 
 /* not built yet: dimmed, flat, and a "Coming soon" tooltip on hover or focus */
 .soon-wrap { position: relative; display: flex; justify-content: center; }

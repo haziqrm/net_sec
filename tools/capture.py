@@ -161,7 +161,8 @@ class Page:
         # page load (going to the same address again would only change the # part).
         self.dt.call("Page.navigate", url=self.at("", "setup=1"))
         time.sleep(1.2)
-        self.eval(f"localStorage.setItem('theme', '{theme}'); localStorage.removeItem('intro.v1'); 1")
+        self.eval(f"localStorage.setItem('theme', '{theme}'); ['intro.v1', 'motion', 'example-speed']"
+                  ".forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); 1")
         self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
         if briefing:
@@ -1724,6 +1725,89 @@ def run_screens(page, out):
               "winning ARP Level 1 ticks it on level selection")
         page.click("back-link", 0.6)
         check(page.eval("location.hash") == "#/modules", "levels: Back goes to module selection")
+
+        # Settings: only the approved settings, and each one does what it says.
+        media = lambda motion, scheme="dark": page.dt.call("Emulation.setEmulatedMedia", features=[
+            {"name": "prefers-reduced-motion", "value": motion}, {"name": "prefers-color-scheme", "value": scheme}])
+        media("no-preference")
+        for w, h in ((1280, 720), (1920, 1080)):
+            where = f"settings {w}x{h}"
+            page.open(theme, w, h, at="#/settings")
+            time.sleep(0.4)
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-settings.png"))
+            r = frame(where, "Settings", "#/")
+            check(r["lines"] == ["Back", "Settings", "Theme", "System", "Light", "Dark", "Motion", "System", "Reduced", "Full",
+                                 "Following your system's setting (full motion).", "Worked example speed", "Slow", "Normal",
+                                 "Step by step", "Replay the introduction", "Reset progress",
+                                 "This is a simulation: nothing here touches a real network."],
+                  f"{where}: theme, motion, example speed, introduction, progress and the note, nothing else ({r['lines']})")
+            check(page.eval("document.getElementById('set-theme-' + localStorage.getItem('theme')).checked"),
+                  f"{where}: the saved theme is selected")
+        sel = lambda id_: page.eval(f"document.getElementById('{id_}').click(); 1")
+        attr = lambda a: page.eval(f"document.documentElement.getAttribute('{a}')")
+        # Theme: explicit choices, and System follows the system's colour scheme.
+        sel("set-theme-light")
+        check(attr("data-theme") == "light", "theme: Light applies at once")
+        media("no-preference", "dark")
+        sel("set-theme-system")
+        check(attr("data-theme") == "dark" and page.eval("localStorage.getItem('theme')") is None, "theme: System follows the system (dark)")
+        media("no-preference", "light")
+        time.sleep(0.2)
+        check(attr("data-theme") == "light", "theme: System follows a change of the system setting")
+        media("no-preference", "dark")
+        # Motion: an explicit choice wins over the system's, and the note says so.
+        sel("set-motion-reduce")
+        page.reload(1.0)
+        check(attr("data-motion") == "reduce" and "instead of your system" in page.eval("document.getElementById('set-motion-note').textContent"),
+              "motion: Reduced applies (system allows motion) and the note says the choice is used")
+        check(page.eval("getComputedStyle(document.getElementById('reset-progress')).transitionDuration") == "0s",
+              "motion: Reduced stops button transitions")
+        check("always goes step by step" in page.eval("document.body.innerText"), "speed: the note explains reduced motion means step by step")
+        media("reduce")
+        sel("set-motion-full")
+        page.reload(1.0)
+        check(attr("data-motion") == "full", "motion: Full applies even when the system asks for reduced motion")
+        sel("set-motion-system")
+        check(attr("data-motion") == "reduce" and page.eval("localStorage.getItem('motion')") is None, "motion: System follows the system")
+        media("no-preference")
+        time.sleep(0.2)
+        # Worked example speed: the level's worked example starts at the chosen speed.
+        sel("set-speed-normal")
+        page.click("replay-intro", 0.1)  # (just to leave; the introduction is checked below)
+        page.eval("document.getElementById('intro-skip')?.click(); 1")
+        time.sleep(1.5)
+        page.click("example-btn", 0.4)
+        page.click("example-confirm", 1.0)
+        check(page.eval("document.querySelector('.speed [aria-checked=\"true\"]')?.id") == "speed-normal",
+              "speed: the worked example starts at the chosen speed (Normal)")
+        # Reset progress clears this session's ticks.
+        page.open(theme, 1280, 720, at="#/settings")
+        page.eval("sessionStorage.setItem('progress.v1', JSON.stringify(['arp-1'])); 1")
+        page.click("reset-progress", 0.3)
+        check(page.eval("sessionStorage.getItem('progress.v1')") is None
+              and "Progress reset" in page.eval("document.querySelector('.setting-status').textContent"),
+              "Reset progress clears completed levels and says so")
+        # Replay the introduction: the scenario card on ARP Level 1 again (loaded without
+        # ?tour=0, which would turn the card off).
+        page.eval("localStorage.setItem('intro.v1', 'seen'); location.href = %s; 1" % json.dumps(page.at("#/settings")))
+        time.sleep(1.5)
+        page.click("replay-intro", 2.0)
+        check(page.eval("location.hash") == "#/arp/1" and page.eval("document.getElementById('intro-dialog')?.open === true"),
+              "Replay the introduction opens ARP Level 1 with the scenario card")
+        page.eval("document.getElementById('intro-skip')?.click(); 1")
+        # Keyboard: every control is reachable and shows a focus ring.
+        page.open(theme, 1280, 720, at="#/settings")
+        page.eval("document.body.focus(); document.activeElement.blur(); 1")
+        ids, rings = [], []
+        for _ in range(8):
+            page.key("Tab", wait_s=0.1)
+            r = page.eval("(() => { const a = document.activeElement; const s = getComputedStyle(a); "
+                          "return {id: a.id, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2}; })()")
+            ids.append(r["id"])
+            rings.append(r["ring"])
+        check(ids[:7] == ["home-link", "back-link", "set-theme-light" if theme == "light" else "set-theme-dark",
+                          "set-motion-system", "set-speed-slow", "replay-intro", "reset-progress"] and all(rings[:7]),
+              f"settings: Tab reaches every setting with a ring ({ids})")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 

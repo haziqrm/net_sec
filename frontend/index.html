@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ARP Playground</title>
   <script>
-    // Pick the theme before anything is drawn: saved choice, else the system setting.
+    // Theme and motion before anything is drawn: the saved choice, else the system's
+    // setting (src/prefs.js keeps them up to date after this).
     (function () {
-      var theme = null;
-      try { theme = localStorage.getItem("theme"); } catch (e) {}
-      if (theme !== "light" && theme !== "dark") {
-        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-      }
+      var theme = null, motion = null, mm = function (q) { return !!window.matchMedia && window.matchMedia(q).matches; };
+      try { theme = localStorage.getItem("theme"); motion = localStorage.getItem("motion"); } catch (e) {}
+      if (theme !== "light" && theme !== "dark") theme = mm("(prefers-color-scheme: light)") ? "light" : "dark";
+      if (motion !== "reduce" && motion !== "full") motion = mm("(prefers-reduced-motion: reduce)") ? "reduce" : "full";
       document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.setAttribute("data-motion", motion);
     })();
   </script>
 </head>

@@ -33,6 +33,7 @@ import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import IntroCard from "../components/IntroCard.jsx";
 import { introWanted, markIntroSeen } from "../tour/firstRun.js";
 import { markCompleted } from "../progress.js";
+import { exampleSpeed, reducedMotion } from "../prefs.js";
 import Tour from "../tour/Tour.jsx";
 import { INTERFACE_TOUR, stepsFor } from "../tour/steps.js";
 import NetworkMap from "../map/NetworkMap.jsx";
@@ -57,7 +58,7 @@ const PACE = {
 PACE.step = PACE.slow;
 // Reduced motion: no typing, the output at once, packets as still marks.
 const STILL_PACE = { hold: 0, type: 0, pause: 0, line: 0, speed: 1, after: 2500 };
-const reducedMotion = () => !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// (Settings can override the system's setting; prefs.js resolves it.)
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Waits ``ms``, in short slices, giving up early once ``alive()`` turns false. */
@@ -317,7 +318,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     walkIndex.current = -1;
     walkSeen.current = -1;
     walkGen.current += 1;
-    walkSpeed.current = reducedMotion() ? "step" : "slow";
+    walkSpeed.current = reducedMotion() ? "step" : exampleSpeed();
     replaying.current = true;
     let intro, header, note;
     if (mode === "defended") {

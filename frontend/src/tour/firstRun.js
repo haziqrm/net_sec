@@ -17,6 +17,15 @@ export function introWanted() {
   }
 }
 
+/** Show the scenario card again on the next level opened (Settings: Replay the introduction). */
+export function clearIntro() {
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    // nothing to clear
+  }
+}
+
 export function markIntroSeen() {
   try {
     window.localStorage.setItem(KEY, "seen");

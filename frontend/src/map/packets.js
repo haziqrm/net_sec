@@ -7,6 +7,7 @@
 // With reduced motion nothing travels: the glowing dot is shown at its destination
 // for a moment, with no trail and no ring, and then the outcome mark appears.
 // @ts-check
+import { reducedMotion } from "../prefs.js";
 import { shortMacs } from "../format.js";
 import { MARK_PATHS } from "../components/Mark.jsx";
 import { BUS_Y, NODE_H, NODE_W } from "./geometry.js";
@@ -41,9 +42,7 @@ function svg(tag, attrs, text) {
   return node;
 }
 
-function reducedMotion() {
-  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+// (Settings can override the system's setting; prefs.js resolves it.)
 
 /** Resolves after ``ms`` even if animation frames are paused (e.g. a hidden tab). */
 function tween(ms, onFrame) {
