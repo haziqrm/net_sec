@@ -18,13 +18,14 @@ Usage:
     python -m tools.capture tour    <out_dir>   # scenario card and interface tour
     python -m tools.capture navigation <out_dir>  # Home, breadcrumb, leaving a level
     python -m tools.capture menu    <out_dir>   # the main menu
+    python -m tools.capture screens <out_dir>   # module and level selection, settings
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
                        checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour``, ``navigation`` and ``menu`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour``, ``navigation``, ``menu`` and ``screens`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -1569,16 +1570,116 @@ def run_navigation(page, out):
         r = page.eval("({title: document.title, focus: document.activeElement.id})")
         check(r["focus"] == "term-input" and r["title"].startswith("ARP Level 1"),
               f"deep link to the level: terminal focused, title names the level ({r})")
-        # From the menu into the level (for now Play opens it): focus on the level's heading.
+        # Play goes to module selection, not into a level; each screen focuses its heading
+        # and names itself in the page title.
         page.open(theme, 1280, 720, at="#/")
-        page.click("menu-play", 2.0)
+        page.click("menu-play", 1.0)
+        r = page.eval("({hash: location.hash, title: document.title, focus: document.activeElement.id, text: document.activeElement.textContent})")
+        check(r["hash"] == "#/modules" and r["focus"] == "page-title" and r["text"] == "Choose your module:"
+              and r["title"].startswith("Choose your module"),
+              f"Play opens module selection: focus on its heading, page title updated ({r})")
+        page.click("module-arp", 2.0)
         r = page.eval("({hash: location.hash, title: document.title, focus: document.activeElement.id})")
-        check(r["hash"] == "#/arp/1" and r["focus"] == "page-title" and r["title"].startswith("ARP Level 1"),
-              f"menu to level: focus on the level's heading, title names the level ({r})")
+        check(r["hash"].startswith("#/arp") and r["focus"] == "page-title" and r["title"].startswith("ARP Level 1"),
+              f"ARP leads on to the level: focus on the level's heading, title names the level ({r})")
         page.eval("history.back(); 1")
         time.sleep(1.0)
-        check(page.eval("location.hash") in ("#/", "#/modules") and page.eval("!!document.getElementById('screen-menu')"),
-              "browser Back from the level (nothing typed) returns to the menu")
+        check(page.eval("location.hash") == "#/modules" and page.eval("!!document.getElementById('screen-modules')"),
+              "browser Back from the level (nothing typed) returns to module selection")
+        page.eval("history.back(); 1")
+        time.sleep(0.8)
+        check(page.eval("location.hash") == "#/" and page.eval("!!document.getElementById('screen-menu')"),
+              "and Back again to the menu")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- screens: module selection, level selection and settings -------------------
+
+SCREEN_FRAME = """(() => {
+  const b = (id) => document.getElementById(id);
+  const box = (e) => e.getBoundingClientRect();
+  const de = document.documentElement;
+  const home = b('home-link'), back = b('back-link');
+  return {
+    lines: document.body.innerText.split('\\n').map(l => l.trim()).filter(Boolean),
+    title: b('page-title').textContent, doc: document.title,
+    home: home && home.getAttribute('href'), back: back && back.getAttribute('href'),
+    homeLeft: home && box(home).left < 80 && box(home).top < 80,
+    backRight: back && box(back).right > innerWidth - 80 && box(back).top < 80,
+    fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
+    placeholder: document.body.innerText.includes('[placeholder'),
+    decoration: document.querySelectorAll('main svg:not(.mark), main img').length,
+  }; })()"""
+
+
+def soon_checks(page, check, item_id, where):
+    """A not-built item: disabled, its tooltip hidden until hover or focus, inert when pressed."""
+    r = page.eval(f"""(() => {{ const e = document.getElementById('{item_id}'); const t = document.getElementById(e.getAttribute('aria-describedby'));
+        return {{disabled: e.getAttribute('aria-disabled') === 'true' && !e.getAttribute('href'),
+                 tip: t && t.textContent, shown: getComputedStyle(t).display !== 'none'}}; }})()""")
+    check(r["disabled"] and r["tip"] == "Coming soon" and not r["shown"],
+          f"{where}: {item_id} disabled, Coming soon only as its (hidden) description ({r})")
+    page.eval(f"document.getElementById('{item_id}').focus(); 1")
+    page.key("Tab", wait_s=0.1)
+    page.key("Tab", shift=True, wait_s=0.2)
+    shown = page.eval(f"getComputedStyle(document.getElementById('{item_id}-tip')).display !== 'none'")
+    check(shown and page.eval("document.activeElement.id") == item_id, f"{where}: focus on {item_id} shows its tooltip")
+    before = page.eval("location.hash")
+    page.key("Enter", wait_s=0.3)
+    page.eval(f"document.getElementById('{item_id}').click(); 1")
+    time.sleep(0.3)
+    check(page.eval("location.hash") == before, f"{where}: {item_id} does nothing when pressed")
+
+
+def run_screens(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def frame(where, heading, back):
+        r = page.eval(SCREEN_FRAME)
+        check(r["title"] == heading and r["doc"] == f"{heading.rstrip(':')} · Network Security Playground",
+              f"{where}: heading and page title ({r['title']!r}, {r['doc']!r})")
+        check(r["home"] == "#/" and r["homeLeft"] and r["back"] == back and r["backRight"],
+              f"{where}: Home icon top left, Back top right to {back}")
+        check(r["fits"] and not r["placeholder"] and r["decoration"] == 0,
+              f"{where}: fits, no placeholder text, no illustrations")
+        return r
+
+    for theme in ("dark", "light"):
+        print(theme)
+        for w, h in ((1280, 720), (1920, 1080)):
+            where = f"modules {w}x{h}"
+            page.open(theme, w, h, at="#/modules")
+            time.sleep(0.4)
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-modules.png"))
+            r = frame(where, "Choose your module:", "#/")
+            check(r["lines"] == ["Back", "Choose your module:", "ARP", "DNS", "TCP", "Firewall"],
+                  f"{where}: only the heading and four tiles ({r['lines']})")
+            r = page.eval("""(() => { const t = ['arp', 'dns', 'tcp', 'firewall'].map(m => document.getElementById('module-' + m));
+              const bx = t.map(e => e.getBoundingClientRect());
+              return {row: bx.every((b, i) => Math.abs(b.top - bx[0].top) < 1 && (i === 0 || b.left > bx[i - 1].right)),
+                      same: new Set(bx.map(b => Math.round(b.width) + 'x' + Math.round(b.height))).size === 1,
+                      arp: t[0].getAttribute('href'), keycap: getComputedStyle(t[0]).boxShadow}; })()""")
+            check(r["row"] and r["same"], f"{where}: four tiles of one size in a row")
+            check(r["arp"] == "#/arp" and " 4px 0px" in r["keycap"], f"{where}: ARP is active and raised")
+            for m in ("dns", "tcp", "firewall"):
+                soon_checks(page, check, f"module-{m}", where)
+        page.open(theme, 1280, 720, at="#/modules")
+        page.mouse(10, 10)
+        r = page.rect("#module-dns")
+        page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        check(page.eval("getComputedStyle(document.getElementById('module-dns-tip')).display !== 'none'"),
+              "modules: hover on DNS shows its tooltip")
+        page.shot(os.path.join(out, f"{theme}-1280x720-modules-tooltip.png"))
+        page.mouse(10, 10)
+        page.click("back-link", 0.6)
+        check(page.eval("location.hash") == "#/" and page.eval("document.activeElement.id") == "page-title",
+              "modules: Back goes to the menu, focus on its heading")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1669,7 +1770,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -1680,7 +1781,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

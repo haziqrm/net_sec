@@ -4,15 +4,18 @@
 //
 // On every change of screen the page title is updated and focus moves to the screen's
 // heading, so keyboard and screen-reader users start at the top of the new screen.
-// Screens not built yet send you on: module select to ARP Level 1, settings home.
+// Screens not built yet send you on: level selection to ARP Level 1, settings home.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { redirect, useRoute } from "./hooks/useRoute.js";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import LevelScreen from "./screens/LevelScreen.jsx";
 import Menu from "./screens/Menu.jsx";
+import Modules from "./screens/Modules.jsx";
 
 const PLAYABLE = { "arp-1": true };
 const PRODUCT = "Network Security Playground";
+// The page title of each screen outside a level (a level sets its own).
+const TITLES = { menu: PRODUCT, modules: `Choose your module · ${PRODUCT}` };
 
 export default function App() {
   const guard = useRef(null); // set by the level screen while a game is under way
@@ -20,7 +23,7 @@ export default function App() {
   const { route, go } = useRoute(guard, setLeaving);
   const levelId = route.name === "level" ? `${route.module}-${route.n}` : null;
   const playable = !!(levelId && PLAYABLE[levelId]);
-  const screen = route.name === "home" ? "menu" : playable ? "level" : null;
+  const screen = route.name === "home" ? "menu" : route.name === "modules" ? "modules" : playable ? "level" : null;
 
   // Not built yet (or not playable): go somewhere that is.
   useEffect(() => {
@@ -33,7 +36,7 @@ export default function App() {
   const key = screen === "level" ? levelId : screen;
   useLayoutEffect(() => {
     if (!screen) return;
-    if (screen === "menu") document.title = PRODUCT;
+    if (TITLES[screen]) document.title = TITLES[screen];
     if (first.current) { first.current = false; return; }
     document.getElementById("page-title")?.focus();
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,6 +44,7 @@ export default function App() {
   return (
     <>
       {screen === "menu" && <Menu />}
+      {screen === "modules" && <Modules />}
       {screen === "level" && (
         <LevelScreen key={levelId} levelId={levelId} route={route} guard={guard} arrived={!first.current} />
       )}

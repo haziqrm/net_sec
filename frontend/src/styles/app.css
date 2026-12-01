@@ -587,6 +587,22 @@ div.log-line { padding-left: 32px; }
 .menu-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .menu-button:active:not(.is-soon) { transform: none; } }
 
+/* module selection: plain tiles in a row */
+.module-row { display: flex; justify-content: center; gap: 24px; margin: 0; padding: 0; list-style: none; width: 100%; }
+.module-row > li { flex: 1; max-width: 220px; display: flex; }
+.module-row .soon-wrap { flex: 1; }
+.tile {
+  flex: 1; display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1;
+  font-size: 22px; font-weight: 700; text-decoration: none;
+  color: var(--key-ink); background: var(--key); border: 2px solid var(--edge); border-radius: 12px;
+  box-shadow: 0 4px 0 var(--key-edge), inset 0 1px 0 var(--bevel-hi);
+}
+a.tile:hover { border-color: var(--ink); }
+a.tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
+.tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { a.tile:active { transform: none; } }
+.screen-error { color: var(--danger); margin: 0; }
+
 /* not built yet: dimmed, flat, and a "Coming soon" tooltip on hover or focus */
 .soon-wrap { position: relative; display: flex; justify-content: center; }
 .is-soon { color: var(--ink-dim); background: transparent; box-shadow: none; border-style: dashed; cursor: default; }
