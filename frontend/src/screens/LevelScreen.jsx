@@ -31,7 +31,7 @@ import Terminal, { PROMPT } from "../components/Terminal.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import IntroCard from "../components/IntroCard.jsx";
-import { introWanted, markIntroSeen, takeTourRequest } from "../tour/firstRun.js";
+import { introWanted, markIntroSeen, takeTourRequest, tourOffered } from "../tour/firstRun.js";
 import { markCompleted } from "../progress.js";
 import { exampleSpeed, reducedMotion } from "../prefs.js";
 import Tour from "../tour/Tour.jsx";
@@ -103,7 +103,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // "card" (the scenario card), "tour", "asked" (Settings asked for the tour: it starts
   // once the level is loaded) or null. The automatic tour is interactive and starts the
   // level afresh at the end; the "?" button's and the briefing's tour is read-only.
-  const [intro, setIntro] = useState(() => (takeTourRequest() ? "asked" : introWanted() ? "card" : null));
+  const [intro, setIntro] = useState(() => (takeTourRequest() ? "asked" : introWanted(levelId) ? "card" : null));
+  const [offerTour] = useState(tourOffered); // decided before this level is marked seen
   const tourKind = useRef(/** @type {{readOnly: boolean, briefing: boolean, returnTo: string}} */ (null));
   const [tourSteps, setTourSteps] = useState([]);
   // The last command that finished, numbered, so the tour can tell when one has run.
@@ -631,7 +632,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       requestAnimationFrame(back);
       return;
     }
-    markIntroSeen();
+    markIntroSeen(levelId);
     enqueue(() => reset());
   };
 
@@ -707,7 +708,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}
       />
-      <IntroCard open={intro === "card" && !!level} level={level} onTour={() => startTour()} onSkip={endIntro} />
+      <IntroCard open={intro === "card" && !!level} level={level} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
       {intro === "tour" && tourSteps.length > 0 && (
         <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent}
           doneLabel={tourKind.current && tourKind.current.readOnly ? "Done" : "Start level"} />

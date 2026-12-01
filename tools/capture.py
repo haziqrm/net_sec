@@ -161,7 +161,7 @@ class Page:
         # page load (going to the same address again would only change the # part).
         self.dt.call("Page.navigate", url=self.at("", "setup=1"))
         time.sleep(1.2)
-        self.eval(f"localStorage.setItem('theme', '{theme}'); ['intro.v1', 'motion', 'example-speed']"
+        self.eval(f"localStorage.setItem('theme', '{theme}'); ['motion', 'example-speed']"
                   ".forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); 1")
         self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
@@ -1365,18 +1365,48 @@ def run_tour(page, out):
               f"card: title, three beats and the safety line ({r['beats']} beats)")
         check(r["drawer"], "first load: the briefing drawer stays closed")
         check(r["focus"] == "intro-tour", f"card: focus on Show me around ({r['focus']})")
+        r = page.eval("""(() => ({ask: document.getElementById('intro-ask')?.textContent,
+          buttons: [...document.querySelectorAll('#intro-dialog button')].map(b => b.textContent)}))()""")
+        check(r["ask"] == "Would you like a quick guide to the screen before you start?"
+              and r["buttons"] == ["No, start", "Yes, show me around"],
+              f"first level of the session: the card asks whether you want a guide ({r})")
         check(dom_clean(), "card: no undiscovered address anywhere in the page")
         page.shot(os.path.join(out, f"{theme}-1280x720-0-scenario-card.png"))
 
         time.sleep(1.5)  # let the clock run, so a restart shows
-        page.click("intro-skip", 1.2)
+        page.click("intro-start", 1.2)
         r = page.eval(FRESH)
-        check(not card_open(), "Skip closes the card")
-        check(r["fresh"], f"Skip: the level starts afresh at T+00:00 ({r['times']}, {len(r['term'])} terminal lines)")
-        check(page.eval("document.activeElement && document.activeElement.id") == "term-input", "Skip: focus in the terminal")
+        check(not card_open(), "No, start closes the card")
+        check(r["fresh"], f"No, start: the level starts afresh at T+00:00 ({r['times']}, {len(r['term'])} terminal lines)")
+        check(page.eval("document.activeElement && document.activeElement.id") == "term-input", "No, start: focus in the terminal")
+        r = page.eval("({seen: sessionStorage.getItem('intro.seen'), local: Object.keys(localStorage).filter(k => k.startsWith('intro'))})")
+        check(r == {"seen": '["arp-1"]', "local": []}, f"seen is kept for this session only, in sessionStorage ({r})")
 
         page.reload()
-        check(not card_open(), "seen once: the card does not come back on reload")
+        check(not card_open(), "seen in this session: the card does not come back on reload")
+        # Going back to the level from level selection in the same session: no card.
+        page.eval("location.hash = '#/arp'; 1")
+        time.sleep(0.6)
+        page.click("play-arp-1", 1.5)
+        check(not card_open(), "seen in this session: no card when the level is opened again")
+        # A new session (a new tab, or the next student): the card and the guide again.
+        # The old localStorage flag, which kept the card away for good, is removed and ignored.
+        page.eval("sessionStorage.clear(); localStorage.setItem('intro.v1', 'seen'); 1")
+        page.reload()
+        check(card_open() and page.eval("!!document.getElementById('intro-tour')")
+              and page.eval("localStorage.getItem('intro.v1')") is None,
+              "new session: the card and the guide come back (old flag removed)")
+        page.click("intro-start", 1.0)
+        # A level opened after another one in the same session: the scenario, Start only.
+        page.eval("sessionStorage.setItem('intro.seen', JSON.stringify(['other-1'])); 1")
+        page.reload()
+        r = page.eval("""(() => ({open: document.getElementById('intro-dialog').open, ask: !!document.getElementById('intro-ask'),
+          buttons: [...document.querySelectorAll('#intro-dialog button')].map(b => b.textContent),
+          focus: document.activeElement.id}))()""")
+        check(r == {"open": True, "ask": False, "buttons": ["Start"], "focus": "intro-start"},
+              f"a later level in the session: the scenario with Start only, no guide offered ({r})")
+        page.shot(os.path.join(out, f"{theme}-1280x720-0-scenario-card-later-level.png"))
+        page.click("intro-start", 1.0)
         page.dt.call("Page.navigate", url=page.at("#/arp/1", "tour=1"))
         time.sleep(1.5)
         check(card_open(), "?tour=1 shows the card again")
@@ -1883,7 +1913,7 @@ def run_screens(page, out):
               "Reset progress clears completed levels and says so")
         # Replay the introduction: ARP Level 1 with the tour running, the interactive one
         # (its terminal step waits for help), which starts the level afresh at the end.
-        page.eval("localStorage.setItem('intro.v1', 'seen'); 1")
+        page.eval("sessionStorage.setItem('intro.seen', JSON.stringify(['arp-1'])); 1")
         page.click("replay-intro", 2.5)
         r = page.eval("({hash: location.hash, step: document.getElementById('tour')?.dataset.step, "
                       "card: !!document.getElementById('intro-dialog')?.open})")

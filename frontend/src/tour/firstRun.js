@@ -1,31 +1,64 @@
-// Whether to show the scenario card (and offer the tour) when the page loads.
-// The first visit shows it; after that it is remembered as seen in this browser.
-// ?tour=1 always shows it (for demos) and ?tour=0 never does (for the UI checks).
+// Whether to show the scenario card when a level opens, and whether it offers the tour.
+//
+// The card shows the first time each level is opened in a session (this browser tab,
+// kept in sessionStorage), so a shared lab machine starts fresh for the next student.
+// On the first level of a session it also asks whether you want a guide to the screen
+// (the interface tour); on later levels it only sets out the scenario.
+// ?tour=1 always shows the card with the guide (for demos) and ?tour=0 never shows it
+// (for the UI checks).
 // @ts-check
 
-const KEY = "intro.v1";
+const SEEN = "intro.seen"; // level ids whose card has been shown this session
+const TOUR_NOW = "intro.tour-now";
 
-/** @returns {boolean} */
-export function introWanted() {
-  const q = new URLSearchParams(window.location.search).get("tour");
-  if (q === "1") return true;
-  if (q === "0") return false;
+// The old flag kept the card away for good, in localStorage; it is no longer used.
+try {
+  window.localStorage.removeItem("intro.v1");
+} catch {
+  // storage blocked: nothing to remove
+}
+
+const query = () => new URLSearchParams(window.location.search).get("tour");
+
+/** @returns {string[]} */
+function seen() {
   try {
-    return window.localStorage.getItem(KEY) !== "seen";
+    const v = JSON.parse(window.sessionStorage.getItem(SEEN) || "[]");
+    return Array.isArray(v) ? v : [];
   } catch {
-    return true; // storage blocked: show it, it is only a card
+    return [];
   }
 }
 
-const TOUR_NOW = "intro.tour-now";
+/** Whether to show the scenario card for this level now. @param {string} levelId */
+export function introWanted(levelId) {
+  if (query() === "1") return true;
+  if (query() === "0") return false;
+  return !seen().includes(levelId);
+}
+
+/** Whether the card offers the guide: only on the first level of the session. */
+export function tourOffered() {
+  return query() === "1" || seen().length === 0;
+}
+
+/** @param {string} levelId */
+export function markIntroSeen(levelId) {
+  const s = seen();
+  if (s.includes(levelId)) return;
+  try {
+    window.sessionStorage.setItem(SEEN, JSON.stringify([...s, levelId]));
+  } catch {
+    // storage blocked: the card will show again next time, which is harmless
+  }
+}
 
 /** Settings' Replay the introduction: the next level opened starts with the tour. */
 export function requestTour() {
   try {
-    window.localStorage.removeItem(KEY);
     window.sessionStorage.setItem(TOUR_NOW, "1");
   } catch {
-    // storage blocked: the scenario card shows instead (the flag above is cleared)
+    // storage blocked: nothing happens beyond opening the level
   }
 }
 
@@ -37,13 +70,5 @@ export function takeTourRequest() {
     return asked;
   } catch {
     return false;
-  }
-}
-
-export function markIntroSeen() {
-  try {
-    window.localStorage.setItem(KEY, "seen");
-  } catch {
-    // storage blocked: the card will show again next time, which is harmless
   }
 }

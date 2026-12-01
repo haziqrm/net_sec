@@ -1,7 +1,8 @@
-// The scenario card shown before the level on a first visit: three short beats from
-// the level data, a small drawing of the hosts (icons only, no addresses) and the
-// choice between a tour of the interface and going straight to the level.
-// A native <dialog>: modal, keeps focus inside, and Esc skips.
+// The scenario card shown before a level the first time it is opened in a session:
+// three short beats from the level data and a small drawing of the hosts (icons only,
+// no addresses). On the first level of a session it asks whether you want a guide to
+// the screen (Show me around, the interface tour) or to start; later levels only have
+// Start. A native <dialog>: modal, keeps focus inside, and Esc starts the level.
 import { useEffect, useRef } from "react";
 import { ICON } from "../map/geometry.js";
 
@@ -32,9 +33,9 @@ function Scene({ hosts }) {
 }
 
 /**
- * @param {{open: boolean, level: any, onTour: () => void, onSkip: () => void}} props
+ * @param {{open: boolean, level: any, offerTour: boolean, onTour: () => void, onSkip: () => void}} props
  */
-export default function IntroCard({ open, level, onTour, onSkip }) {
+export default function IntroCard({ open, level, offerTour, onTour, onSkip }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -42,10 +43,10 @@ export default function IntroCard({ open, level, onTour, onSkip }) {
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      dialog.querySelector("#intro-tour")?.focus(); // showModal would pick the first button
+      dialog.querySelector(offerTour ? "#intro-tour" : "#intro-start")?.focus(); // showModal would pick the first
     }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const intro = level && level.intro;
   return (
@@ -57,9 +58,18 @@ export default function IntroCard({ open, level, onTour, onSkip }) {
         {(intro ? intro.beats : []).map((b, i) => <li key={i}>{b}</li>)}
       </ol>
       <p className="intro-safe">{SAFE}</p>
+      {offerTour && (
+        <p id="intro-ask" className="intro-ask">Would you like a quick guide to the screen before you start?</p>
+      )}
       <div className="confirm-actions">
-        <button id="intro-skip" type="button" onClick={onSkip}>Skip</button>
-        <button id="intro-tour" type="button" className="primary" onClick={onTour}>Show me around</button>
+        {offerTour ? (
+          <>
+            <button id="intro-start" type="button" onClick={onSkip}>No, start</button>
+            <button id="intro-tour" type="button" className="primary" onClick={onTour}>Yes, show me around</button>
+          </>
+        ) : (
+          <button id="intro-start" type="button" className="primary" onClick={onSkip}>Start</button>
+        )}
       </div>
     </dialog>
   );

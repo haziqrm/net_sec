@@ -271,6 +271,7 @@ dialog.intro h2 { font-size: 18px; text-transform: none; letter-spacing: 0; colo
 .intro-beats { margin: 0 0 12px; padding-left: 22px; line-height: 1.5; }
 .intro-beats li + li { margin-top: 6px; }
 dialog.intro p.intro-safe { color: var(--ink-dim); margin-bottom: 16px; }
+dialog.intro p.intro-ask { margin: 0 0 14px; font-weight: 700; }
 .log > li.summary .log-text { color: var(--ink); }
 .log > li.summary .log-text { font-weight: 700; }
 .term-replay { color: var(--term-replay); }
