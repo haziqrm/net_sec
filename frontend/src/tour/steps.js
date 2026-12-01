@@ -9,9 +9,10 @@
  *   What an interactive step waits for: a command typed in the terminal, or the host
  *   details opened (hover, focus or tap). Interactive steps can always be skipped.
  * @typedef {{id: string, target: string, title: string, body: string,
- *   wait?: TourWait, done?: string, pad?: number}} TourStep
+ *   wait?: TourWait, done?: string, readOnly?: string, pad?: number}} TourStep
  *   ``target`` is a CSS selector; when it matches several elements the spotlight
- *   covers them all. ``done`` replaces the body once the wait is over.
+ *   covers them all. ``done`` replaces the body once the wait is over. ``readOnly`` is
+ *   the step's text in the read-only tour, which has no waits.
  */
 
 /** @type {TourStep[]} */
@@ -36,6 +37,8 @@ export const INTERFACE_TOUR = [
       + "Hover over one (or tab to it, or tap it) to see its details.",
     wait: { kind: "hover" },
     done: "Those are its details. They fill in as you discover more.",
+    readOnly: "YOU, the victim and the gateway. Their addresses show ? until you discover them. "
+      + "Hover over one (or tab to it, or tap it) to see its details.",
   },
   {
     id: "arp-card",
@@ -50,6 +53,8 @@ export const INTERFACE_TOUR = [
     body: "Type commands here and press Enter. Try typing help.",
     wait: { kind: "command", line: "help" },
     done: "That is the list of commands for this level. help <command> shows how to use one.",
+    readOnly: "Type commands here and press Enter. help lists the commands for this level, "
+      + "and help <command> shows how to use one.",
   },
   {
     id: "keys",
@@ -83,4 +88,15 @@ export function stepsFor(steps, notes = {}) {
   return steps
     .map((s) => (notes[s.id] ? { ...s, body: notes[s.id] } : s))
     .filter((s) => document.querySelector(s.target));
+}
+
+/**
+ * The same steps for the read-only tour (the "?" button and the briefing's link): no
+ * step waits for the student, so every step is Next only and the page cannot be used
+ * while it runs.
+ * @param {TourStep[]} steps
+ * @returns {TourStep[]}
+ */
+export function readOnly(steps) {
+  return steps.map(({ wait, done, readOnly: text, ...s }) => (text ? { ...s, body: text } : s));
 }

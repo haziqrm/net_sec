@@ -1296,6 +1296,14 @@ FRESH = """(() => {
   return {term, times, fresh: term.length === 2 && times.length > 0 && times.every(t => t === 'T+00:00')}; })()"""
 
 
+# The game as the student sees it: the terminal's lines, the log's lines and the status.
+GAME_STATE = """(() => ({
+  term: [...document.querySelectorAll('#term-out > *')].map(e => e.textContent),
+  log: [...document.querySelectorAll('#log .log-line')].map(e => e.textContent),
+  status: document.getElementById('status-line').textContent,
+  goal: document.getElementById('goal-line').textContent}))()"""
+
+
 # Where the tour is: its step, the spotlight and the card, and whether they behave.
 TOUR = """(() => {
   const t = document.getElementById('tour');
@@ -1446,18 +1454,61 @@ def run_tour(page, out):
             check(page.eval("document.activeElement && document.activeElement.id") == "term-input",
                   f"{w}x{h}: after the tour focus is in the terminal")
 
-        # The briefing's link replays the tour, from a game already under way.
-        page.open(theme, 1280, 720)
+        # The briefing's link and the "?" button: the read-only tour, from a game under
+        # way. Every step is Next only (nothing can be clicked or typed), and when it ends
+        # nothing has changed: the terminal, the log and the game are as they were, the
+        # briefing is as it was, and focus goes back to what started it.
+        for start, w, h in (("tour-again", 1280, 720), ("help-btn", 1280, 720), ("help-btn", 1920, 1080)):
+            page.open(theme, w, h, briefing=start == "tour-again")
+            page.type(["ip addr", "arp-scan -l"], 3000)
+            before = page.eval(GAME_STATE)
+            if start == "help-btn":
+                r = page.eval("""(() => { const b = document.getElementById('help-btn'); const t = document.getElementById('theme-btn');
+                  return {name: b.getAttribute('aria-label'), text: b.textContent.trim(),
+                          beside: b.parentElement.nextElementSibling === t,
+                          inBar: !!b.closest('.topbar')}; })()""")
+                check(r == {"name": "How this works", "text": "?", "beside": True, "inBar": True},
+                      f"{w}x{h}: a ? button named How this works, next to the theme button ({r})")
+                page.eval("document.getElementById('help-btn').focus(); 1")
+                page.key("Tab", wait_s=0.1)
+                page.key("Tab", shift=True, wait_s=0.2)
+                tip = page.eval("(() => { const t = document.querySelector('#help-btn + .tip-bubble'); "
+                                "return getComputedStyle(t).display !== 'none' ? t.textContent : null; })()")
+                check(tip == "How this works", f"{w}x{h}: focus on ? shows its tooltip ({tip})")
+                page.shot(os.path.join(out, f"{theme}-{w}x{h}-level-help.png"))
+            page.click(start, 0.8)
+            r = page.eval(TOUR)
+            check(r is not None and r["step"] == "goal" and r["spotIn"] and not r["overlap"],
+                  f"{start} {w}x{h}: the tour starts at step 1, laid out")
+            steps, blocked, waits = [], [], []
+            for _ in range(20):
+                r = page.eval(TOUR)
+                if r is None:
+                    break
+                steps.append(r["step"])
+                blocked.append(r["holeBlocks"] and r["dimBlocks"])
+                waits.append(r["waiting"])
+                label = page.eval("document.getElementById('tour-next').textContent")
+                page.click("tour-next", 0.4)
+            check(steps == TOUR_ORDER and not any(waits) and all(blocked),
+                  f"{start} {w}x{h}: every step Next only, the page blocked ({steps}, waits {waits})")
+            check(label == "Done", f"{start} {w}x{h}: the last button says Done ({label})")
+            time.sleep(0.8)
+            after = page.eval(GAME_STATE)
+            check(after == before, f"{start} {w}x{h}: terminal, log and game unchanged after the tour")
+            r = page.eval("({focus: document.activeElement.id, open: !document.getElementById('briefing-drawer').classList.contains('closed')})")
+            check(r == {"focus": start, "open": start == "tour-again"},
+                  f"{start} {w}x{h}: focus back on {start}, the briefing as it was ({r})")
+        # Esc ends the read-only tour early, changing nothing either.
+        page.open(theme, 1280, 720, briefing=False)
         page.type(["ip addr"], 1200)
-        page.click("tour-again", 0.8)
-        r = page.eval(TOUR)
-        check(r is not None and r["step"] == "goal" and r["spotIn"] and not r["overlap"],
-              "Show the tour again: starts at step 1, laid out")
-        check(page.eval("document.getElementById('briefing-drawer').classList.contains('closed')"),
-              "Show the tour again: the briefing closes first")
-        page.key("Escape", wait_s=1.2)
-        check(page.eval("!document.getElementById('tour')") and page.eval(FRESH)["fresh"],
-              "Show the tour again: leaving it starts the level afresh")
+        before = page.eval(GAME_STATE)
+        page.click("help-btn", 0.8)
+        page.click("tour-next", 0.4)
+        page.key("Escape", wait_s=1.0)
+        check(page.eval("!document.getElementById('tour')") and page.eval(GAME_STATE) == before
+              and page.eval("document.activeElement.id") == "help-btn",
+              "?: Esc ends the tour, nothing changed, focus back on ?")
 
         # Reduced motion: nothing in the card or the tour moves, buttons included.
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
@@ -1817,9 +1868,8 @@ def run_screens(page, out):
         time.sleep(0.2)
         # Worked example speed: the level's worked example starts at the chosen speed.
         sel("set-speed-normal")
-        page.click("replay-intro", 0.1)  # (just to leave; the introduction is checked below)
-        page.eval("document.getElementById('intro-skip')?.click(); 1")
-        time.sleep(1.5)
+        page.eval("location.hash = '#/arp/1'; 1")
+        time.sleep(2.0)
         page.click("example-btn", 0.4)
         page.click("example-confirm", 1.0)
         check(page.eval("document.querySelector('.speed [aria-checked=\"true\"]')?.id") == "speed-normal",
@@ -1831,14 +1881,26 @@ def run_screens(page, out):
         check(page.eval("sessionStorage.getItem('progress.v1')") is None
               and "Progress reset" in page.eval("document.querySelector('.setting-status').textContent"),
               "Reset progress clears completed levels and says so")
-        # Replay the introduction: the scenario card on ARP Level 1 again (loaded without
-        # ?tour=0, which would turn the card off).
-        page.eval("localStorage.setItem('intro.v1', 'seen'); location.href = %s; 1" % json.dumps(page.at("#/settings")))
-        time.sleep(1.5)
-        page.click("replay-intro", 2.0)
-        check(page.eval("location.hash") == "#/arp/1" and page.eval("document.getElementById('intro-dialog')?.open === true"),
-              "Replay the introduction opens ARP Level 1 with the scenario card")
-        page.eval("document.getElementById('intro-skip')?.click(); 1")
+        # Replay the introduction: ARP Level 1 with the tour running, the interactive one
+        # (its terminal step waits for help), which starts the level afresh at the end.
+        page.eval("localStorage.setItem('intro.v1', 'seen'); 1")
+        page.click("replay-intro", 2.5)
+        r = page.eval("({hash: location.hash, step: document.getElementById('tour')?.dataset.step, "
+                      "card: !!document.getElementById('intro-dialog')?.open})")
+        check(r == {"hash": "#/arp/1", "step": "goal", "card": False},
+              f"Replay the introduction opens ARP Level 1 with the tour running ({r})")
+        waits = []
+        for _ in range(20):
+            if page.eval("!document.getElementById('tour')"):
+                break
+            waits.append(page.eval("!!document.getElementById('tour-skip-step')"))
+            page.click("tour-skip-step" if waits[-1] else "tour-next", 0.4)
+        time.sleep(1.2)
+        check(any(waits) and page.eval("document.activeElement.id") == "term-input",
+              "the replayed introduction keeps its interactive steps and ends in the level")
+        page.reload(1.5)
+        check(page.eval("!document.getElementById('tour') && !document.getElementById('intro-dialog')?.open"),
+              "the request is answered once: a reload does not start the tour again")
         # Keyboard: every control is reachable and shows a focus ring.
         page.open(theme, 1280, 720, at="#/settings")
         page.eval("document.body.focus(); document.activeElement.blur(); 1")

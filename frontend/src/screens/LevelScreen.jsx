@@ -31,11 +31,11 @@ import Terminal, { PROMPT } from "../components/Terminal.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import IntroCard from "../components/IntroCard.jsx";
-import { introWanted, markIntroSeen } from "../tour/firstRun.js";
+import { introWanted, markIntroSeen, takeTourRequest } from "../tour/firstRun.js";
 import { markCompleted } from "../progress.js";
 import { exampleSpeed, reducedMotion } from "../prefs.js";
 import Tour from "../tour/Tour.jsx";
-import { INTERFACE_TOUR, stepsFor } from "../tour/steps.js";
+import { INTERFACE_TOUR, readOnly, stepsFor } from "../tour/steps.js";
 import NetworkMap from "../map/NetworkMap.jsx";
 import HostTip from "../map/HostTip.jsx";
 
@@ -100,7 +100,11 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   const [walk, setWalk] = useState(null);
   const [briefingOpen, setBriefingOpen] = useState(false); // the Briefing button opens it
   // The introduction: "card" (the scenario card), "tour" or null (playing).
-  const [intro, setIntro] = useState(() => (introWanted() ? "card" : null));
+  // "card" (the scenario card), "tour", "asked" (Settings asked for the tour: it starts
+  // once the level is loaded) or null. The automatic tour is interactive and starts the
+  // level afresh at the end; the "?" button's and the briefing's tour is read-only.
+  const [intro, setIntro] = useState(() => (takeTourRequest() ? "asked" : introWanted() ? "card" : null));
+  const tourKind = useRef(/** @type {{readOnly: boolean, briefing: boolean, returnTo: string}} */ (null));
   const [tourSteps, setTourSteps] = useState([]);
   // The last command that finished, numbered, so the tour can tell when one has run.
   const [lastCommand, setLastCommand] = useState(null);
@@ -593,20 +597,41 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   };
 
   // The tour starts with the briefing closed, so the map is where the tour expects it.
-  const startTour = () => {
+  // ``returnTo`` (read-only tour only) is the control that gets focus back at the end.
+  const startTour = (returnTo = null) => {
     if (!level || walk) return;
+    tourKind.current = { readOnly: !!returnTo, briefing: briefingOpen, returnTo };
     setBriefingOpen(false);
-    setTourSteps(stepsFor(INTERFACE_TOUR, level.tour_notes));
+    const steps = stepsFor(INTERFACE_TOUR, level.tour_notes);
+    setTourSteps(returnTo ? readOnly(steps) : steps);
     setIntro("tour");
   };
+  useEffect(() => {
+    if (intro === "asked" && level && gameSnap) startTour();
+  }, [intro, level, gameSnap]); // eslint-disable-line react-hooks/exhaustive-deps
   // Hook for logging the tour later (tour_started, tour_step with ms, tour_completed,
   // tour_skipped). Nothing is recorded yet.
   const tourEvent = useCallback(() => {}, []);
 
   // Leaving the introduction starts the level afresh (the clock restarts at T+00:00).
+  // The read-only tour changes nothing: the briefing is as it was, focus goes back.
   const endIntro = () => {
-    markIntroSeen();
+    const kind = tourKind.current;
+    tourKind.current = null;
     setIntro(null);
+    if (kind && kind.readOnly) {
+      setBriefingOpen(kind.briefing);
+      // (the briefing may still be opening: try again for a moment until focus lands)
+      let tries = 0;
+      const back = () => {
+        const el = document.getElementById(kind.returnTo);
+        el?.focus();
+        if (document.activeElement !== el && ++tries < 30) setTimeout(back, 20);
+      };
+      requestAnimationFrame(back);
+      return;
+    }
+    markIntroSeen();
     enqueue(() => reset());
   };
 
@@ -627,6 +652,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onReplay={() => enqueue(() => startWalk("defended"))}
         theme={theme}
         onTheme={toggleTheme}
+        onHelp={() => startTour("help-btn")}
+        helpDisabled={!level || !!walk || intro !== null}
       />
       <main className="stage">
         <MapPanel
@@ -637,7 +664,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
           {...walkControls}
           briefingOpen={briefingOpen}
           drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing}
-            onTour={startTour} tourDisabled={!level || !!walk} />}
+            onTour={() => startTour("tour-again")} tourDisabled={!level || !!walk} />}
         >
           <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} spot={mapView.spot} />
           <HostTip snap={mapView.snap} reveal={mapView.reveal} tip={tip} setTip={setTip} />
@@ -680,9 +707,10 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}
       />
-      <IntroCard open={intro === "card" && !!level} level={level} onTour={startTour} onSkip={endIntro} />
+      <IntroCard open={intro === "card" && !!level} level={level} onTour={() => startTour()} onSkip={endIntro} />
       {intro === "tour" && tourSteps.length > 0 && (
-        <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent} />
+        <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent}
+          doneLabel={tourKind.current && tourKind.current.readOnly ? "Done" : "Start level"} />
       )}
     </>
   );

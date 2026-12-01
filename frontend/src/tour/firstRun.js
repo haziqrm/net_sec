@@ -17,12 +17,26 @@ export function introWanted() {
   }
 }
 
-/** Show the scenario card again on the next level opened (Settings: Replay the introduction). */
-export function clearIntro() {
+const TOUR_NOW = "intro.tour-now";
+
+/** Settings' Replay the introduction: the next level opened starts with the tour. */
+export function requestTour() {
   try {
     window.localStorage.removeItem(KEY);
+    window.sessionStorage.setItem(TOUR_NOW, "1");
   } catch {
-    // nothing to clear
+    // storage blocked: the scenario card shows instead (the flag above is cleared)
+  }
+}
+
+/** Whether a tour was asked for; asking once is answered once. @returns {boolean} */
+export function takeTourRequest() {
+  try {
+    const asked = window.sessionStorage.getItem(TOUR_NOW) === "1";
+    window.sessionStorage.removeItem(TOUR_NOW);
+    return asked;
+  } catch {
+    return false;
   }
 }
 

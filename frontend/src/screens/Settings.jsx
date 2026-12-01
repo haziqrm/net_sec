@@ -8,7 +8,7 @@ import {
   exampleSpeed, motionChoice, setExampleSpeed, setMotion, setTheme, systemReducesMotion, themeChoice,
 } from "../prefs.js";
 import { resetProgress } from "../progress.js";
-import { clearIntro } from "../tour/firstRun.js";
+import { requestTour } from "../tour/firstRun.js";
 
 /**
  * One setting as a row of radio buttons.
@@ -56,7 +56,7 @@ export default function Settings() {
           options={[["slow", "Slow"], ["normal", "Normal"], ["step", "Step by step"]]}
           onChange={(v) => { setExampleSpeed(/** @type {any} */ (v)); setSpeedState(v); }} />
         <div className="setting-actions">
-          <button id="replay-intro" type="button" onClick={() => { clearIntro(); navigate("#/arp/1"); }}>
+          <button id="replay-intro" type="button" onClick={() => { requestTour(); navigate("#/arp/1"); }}>
             Replay the introduction
           </button>
           <button id="reset-progress" type="button" onClick={() => { resetProgress(); setStatus("Progress reset: no levels are marked completed."); }}>

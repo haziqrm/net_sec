@@ -50,9 +50,10 @@ function useTargetRect(selector) {
  * @param {{steps: import("./steps.js").TourStep[],
  *          lastCommand: ?{line: string, n: number}, tipHost: ?string,
  *          onEnd: (how: "completed" | "skipped") => void,
+ *          doneLabel?: string,
  *          onEvent?: (e: {type: string, step?: string, index?: number, ms?: number}) => void}} props
  */
-export default function Tour({ steps, lastCommand, tipHost, onEnd, onEvent = () => {} }) {
+export default function Tour({ steps, lastCommand, tipHost, onEnd, onEvent = () => {}, doneLabel = "Start level" }) {
   const [index, setIndex] = useState(0);
   const [met, setMet] = useState(false);
   const [size, setSize] = useState(null);
@@ -188,7 +189,7 @@ export default function Tour({ steps, lastCommand, tipHost, onEnd, onEvent = () 
           <button id="tour-back" type="button" disabled={index === 0} onClick={() => leave(index - 1)}>Back</button>
           <button id="tour-next" ref={nextBtn} type="button" className="primary" disabled={waiting}
             onClick={() => leave(index + 1)}>
-            {last ? "Start level" : "Next"}
+            {last ? doneLabel : "Next"}
           </button>
         </div>
       </div>

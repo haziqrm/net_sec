@@ -1,11 +1,12 @@
 // Top bar: the Home icon and the breadcrumb "ARP › Level 1" on the left (the icon is
 // the way home, so the breadcrumb does not repeat it); the goal, the replay button once
-// the goal is met, Briefing and the theme switch on the right.
+// the goal is met, Briefing, "?" (How this works: the interface tour, read-only) and
+// the theme switch on the right.
 import { levelSubtitle } from "../format.js";
 import HomeLink from "./HomeLink.jsx";
 import Mark from "./Mark.jsx";
 
-export default function TopBar({ route, level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme }) {
+export default function TopBar({ route, level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme, onHelp, helpDisabled }) {
   const module = route && route.module ? route.module : "arp";
   const n = route && route.n ? route.n : 1;
   const target = theme === "light" ? "dark" : "light";
@@ -48,6 +49,13 @@ export default function TopBar({ route, level, goal, briefingOpen, onBriefing, r
         >
           Briefing
         </button>
+        <span className="tip-wrap">
+          <button id="help-btn" type="button" className="help-btn" aria-label="How this works"
+            disabled={helpDisabled} onClick={onHelp}>
+            <span aria-hidden="true">?</span>
+          </button>
+          <span className="tip-bubble" aria-hidden="true">How this works</span>
+        </span>
         <button id="theme-btn" type="button" className="theme-toggle" aria-label={themeName} title={themeName} onClick={onTheme}>
           <svg className="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
