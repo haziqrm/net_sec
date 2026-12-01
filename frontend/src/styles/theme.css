@@ -3,8 +3,6 @@
    tools/contrast.py checks the text/background pairs in both themes. */
 
 :root {
-  /* the title on the main menu: a heavy system sans, nothing downloaded */
-  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
 
   /* page and panels */

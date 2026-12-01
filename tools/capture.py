@@ -1596,39 +1596,47 @@ def run_menu(page, out):
     for theme in ("dark", "light"):
         print(theme)
         for w, h in ((1280, 720), (1920, 1080)):
-            page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
             page.open(theme, w, h, at="#/")
-            time.sleep(1.0)
+            time.sleep(0.5)
             page.shot(os.path.join(out, f"{theme}-{w}x{h}-menu.png"))
             r = page.eval("""(() => {
               const b = (id) => document.getElementById(id);
               const de = document.documentElement;
+              const box = (e) => e.getBoundingClientRect();
+              const items = ['menu-play', 'menu-instructor', 'menu-settings'].map(b);
+              const tip = b(b('menu-instructor').getAttribute('aria-describedby'));
               return {
-                title: b('page-title').textContent, doc: document.title,
+                lines: document.body.innerText.split('\\n').map(l => l.trim()).filter(Boolean),
+                doc: document.title,
+                svgs: document.querySelectorAll('main svg, main img').length,
                 play: b('menu-play').getAttribute('href'), settings: b('menu-settings').getAttribute('href'),
-                soon: b('menu-instructor').getAttribute('aria-disabled') === 'true' && /Coming soon/.test(b('menu-instructor').textContent),
-                home: !!document.querySelector('#home-link[href="#/"]'), back: !!b('back-link'),
-                scene: !!b('menu-scene'), moving: getComputedStyle(document.querySelector('.scene-normal')).animationName,
-                sceneH: b('menu-scene').getBoundingClientRect().height / innerHeight,
+                disabled: b('menu-instructor').getAttribute('aria-disabled') === 'true' && !b('menu-instructor').getAttribute('href'),
+                tip: tip && tip.textContent, tipShown: tip && getComputedStyle(tip).display !== 'none',
+                home: !!b('home-link'), back: !!b('back-link'),
+                centred: items.every(e => Math.abs(box(e).left + box(e).width / 2 - innerWidth / 2) < 2)
+                  && Math.abs(box(b('page-title')).left + box(b('page-title')).width / 2 - innerWidth / 2) < 2,
+                stacked: items.every((e, i) => i === 0 || box(e).top > box(items[i - 1]).bottom),
+                sameWidth: new Set(items.map(e => Math.round(box(e).width))).size === 1,
+                bold: parseInt(getComputedStyle(b('page-title')).fontWeight) >= 700,
                 fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
                 keycap: getComputedStyle(b('menu-play')).boxShadow,
-                keyEdge: getComputedStyle(de).getPropertyValue('--key-edge').trim(),
-                placeholder: document.body.innerText.includes('[placeholder'),
               }; })()""")
             where = f"{w}x{h}"
-            check(" ".join(r["title"].split()) == "Network Security Playground" and r["doc"] == "Network Security Playground",
-                  f"{where}: title lockup and page title")
+            check(r["lines"] == ["Network Security", "Playground", "Play", "Instructor Mode", "Settings"],
+                  f"{where}: only the title (two lines) and the three buttons ({r['lines']})")
+            check(r["svgs"] == 0, f"{where}: no pictures on the menu")
+            check(r["doc"] == "Network Security Playground", f"{where}: page title")
+            check(r["centred"] and r["stacked"] and r["sameWidth"] and r["bold"],
+                  f"{where}: bold title and buttons centred, stacked, one width")
             check(r["play"] == "#/modules" and r["settings"] == "#/settings", f"{where}: Play and Settings lead on")
-            check(r["soon"], f"{where}: Instructor Mode is marked Coming soon and disabled")
+            check(r["disabled"] and r["tip"] == "Coming soon" and not r["tipShown"],
+                  f"{where}: Instructor Mode disabled, Coming soon only as its (hidden) description")
             check(not r["home"] and not r["back"], f"{where}: no Home icon or Back on the menu")
-            check(r["scene"] and r["moving"] == "scene-normal", f"{where}: the scene's story plays ({r['moving']})")
-            check(0.36 <= r["sceneH"] <= 0.44, f"{where}: the scene is about 40% of the window's height ({r['sceneH']:.2f})")
             check(r["fits"], f"{where}: the menu fits the window, no scrolling")
-            check(" 4px 0px" in r["keycap"] and r["keyEdge"] == ("#3a6b58" if theme == "dark" else "#1b2a3a"),
-                  f"{where}: buttons have the keycap's lower side ({r['keyEdge']}, {r['keycap'][:40]})")
-            check(not r["placeholder"], f"{where}: no placeholder text")
+            check(" 4px 0px" in r["keycap"], f"{where}: buttons have the keycap's lower side ({r['keycap'][:40]})")
 
-        # Keyboard: Tab goes Play, Instructor Mode, Settings, each with a visible ring.
+        # Keyboard: Tab goes Play, Instructor Mode, Settings, each with a visible ring;
+        # focus on Instructor Mode shows its tooltip, and pressing it does nothing.
         page.open(theme, 1280, 720, at="#/")
         page.eval("document.body.focus(); document.activeElement.blur(); 1")
         order, rings = [], []
@@ -1640,23 +1648,21 @@ def run_menu(page, out):
             rings.append(r["ring"])
         check(order == ["menu-play", "menu-instructor", "menu-settings"], f"Tab order ({order})")
         check(all(rings), f"each has a visible focus ring ({rings})")
-        page.eval("document.getElementById('menu-instructor').focus(); 1")
+        page.key("Tab", shift=True, wait_s=0.2)
+        shown = page.eval("getComputedStyle(document.getElementById('menu-instructor-tip')).display !== 'none'")
+        check(shown, "focus on Instructor Mode shows the Coming soon tooltip")
+        page.shot(os.path.join(out, f"{theme}-1280x720-menu-tooltip.png"))
         before = page.eval("location.hash")
-        page.key("Enter", wait_s=0.5)
+        page.key("Enter", wait_s=0.4)
         page.eval("document.getElementById('menu-instructor').click(); 1")
         time.sleep(0.4)
         check(page.eval("location.hash") == before, "Instructor Mode does nothing when pressed")
-
-        # Reduced motion: the packet stands still.
-        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
-        page.open(theme, 1280, 720, at="#/")
-        r = page.eval("""(() => { const st = (s) => getComputedStyle(document.querySelector(s));
-          return {moving: [...document.querySelectorAll('#menu-scene *')].filter(e => getComputedStyle(e).animationName !== 'none').length,
-                  diverted: st('.scene-diverted').opacity, caption: st('.scene-caption-3').opacity, stolen: st('.scene-stolen').opacity}; })()""")
-        check(r["moving"] == 0 and r["diverted"] == "1" and r["caption"] == "1" and r["stolen"] == "1",
-              f"reduced motion: the story's last frame, standing still ({r})")
-        page.shot(os.path.join(out, f"{theme}-1280x720-menu-reduced-motion.png"))
-        page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+        page.mouse(10, 10)
+        r = page.rect("#menu-instructor")
+        page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        time.sleep(0.2)
+        check(page.eval("getComputedStyle(document.getElementById('menu-instructor-tip')).display !== 'none'"),
+              "hover on Instructor Mode shows the tooltip")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
