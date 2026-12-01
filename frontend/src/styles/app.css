@@ -603,6 +603,34 @@ a.tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge);
 @media (prefers-reduced-motion: reduce) { a.tile:active { transform: none; } }
 .screen-error { color: var(--danger); margin: 0; }
 
+/* level selection: cards, two on the first row and the third centred below */
+.level-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin: 0; padding: 0; list-style: none; width: 100%; max-width: 960px; }
+.level-grid > li { flex: 0 0 calc(50% - 12px); display: flex; }
+.level-grid .soon-wrap { flex: 1; }
+.level-card {
+  flex: 1; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 6px 16px; align-items: center;
+  min-height: 132px; padding: 18px 20px; color: var(--ink);
+  background: var(--panel); border: 2px solid var(--edge); border-radius: 12px;
+  box-shadow: 0 6px 0 var(--panel-deep), inset 0 1px 0 var(--bevel-hi);
+}
+.level-name { grid-column: 1; font-size: 18px; font-weight: 700; }
+.level-blurb { grid-column: 1; align-self: start; color: var(--ink-dim); font-size: 14px; }
+.level-done { width: 20px; height: 20px; margin-left: 8px; vertical-align: -3px; color: var(--accent); stroke-width: 3; }
+.play-circle {
+  grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; justify-content: center;
+  width: 60px; height: 60px; border-radius: 50%; color: var(--key-ink); background: var(--key);
+  border: 2px solid var(--edge); box-shadow: 0 4px 0 var(--key-edge), inset 0 1px 0 var(--bevel-hi);
+}
+.play-circle .mark { width: 24px; height: 24px; margin-left: 3px; stroke-width: 2.5; }
+a.play-circle:hover { border-color: var(--ink); }
+a.play-circle:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
+a.play-circle:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { a.play-circle:active { transform: none; } }
+.level-card.is-soon { box-shadow: none; background: transparent; }
+.level-card.is-soon .level-name { grid-row: 1 / span 2; }
+.level-card.is-soon .play-circle { color: var(--ink-dim); background: transparent; box-shadow: none; border-style: dashed; }
+.level-card.is-soon:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
 /* not built yet: dimmed, flat, and a "Coming soon" tooltip on hover or focus */
 .soon-wrap { position: relative; display: flex; justify-content: center; }
 .is-soon { color: var(--ink-dim); background: transparent; box-shadow: none; border-style: dashed; cursor: default; }

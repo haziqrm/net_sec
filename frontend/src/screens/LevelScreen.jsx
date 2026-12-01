@@ -32,6 +32,7 @@ import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import IntroCard from "../components/IntroCard.jsx";
 import { introWanted, markIntroSeen } from "../tour/firstRun.js";
+import { markCompleted } from "../progress.js";
 import Tour from "../tour/Tour.jsx";
 import { INTERFACE_TOUR, stepsFor } from "../tour/steps.js";
 import NetworkMap from "../map/NetworkMap.jsx";
@@ -86,6 +87,9 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     guard.current = () => history.current.length > 0 && !goalMet.current;
     return () => { guard.current = null; };
   }, [guard]);
+  // A won game is remembered for this session (level selection shows a tick).
+  const won = !!(gameSnap && gameSnap.goal.met);
+  useEffect(() => { if (won) markCompleted(levelId); }, [won, levelId]);
   // What the map draws: a snapshot, what may be shown of it, and hosts to highlight.
   const [mapView, setMapView] = useState({ snap: null, reveal: null, spot: null });
   const [termLines, setTermLines] = useState([]);

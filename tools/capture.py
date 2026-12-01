@@ -1546,9 +1546,10 @@ def run_navigation(page, out):
         time.sleep(0.6)
         check(asking(), "under way: the breadcrumb asks first too")
         page.click("leave-confirm", 1.5)
-        # (#/arp is not built yet and sends you to a fresh level, so either is right here.)
-        check(not asking() and page.eval("location.hash") in ("#/arp", "#/arp/1") and not log_has("ip addr"),
-              "Leave level: the game is left")
+        check(not asking() and page.eval("location.hash") == "#/arp" and page.eval("!!document.getElementById('screen-levels')"),
+              "Leave level: goes where the link pointed (ARP's level selection)")
+        page.click("play-arp-1", 2.0)
+        check(not log_has("ip addr"), "the game was left: the level starts again")
 
         # Goal met: progress is recorded, so leaving does not ask.
         page.open(theme, 1280, 720, briefing=False)
@@ -1578,18 +1579,25 @@ def run_navigation(page, out):
         check(r["hash"] == "#/modules" and r["focus"] == "page-title" and r["text"] == "Choose your module:"
               and r["title"].startswith("Choose your module"),
               f"Play opens module selection: focus on its heading, page title updated ({r})")
-        page.click("module-arp", 2.0)
+        page.click("module-arp", 1.0)
+        r = page.eval("({hash: location.hash, title: document.title, focus: document.activeElement.id, text: document.activeElement.textContent})")
+        check(r["hash"] == "#/arp" and r["focus"] == "page-title" and r["text"] == "Level Selection"
+              and r["title"].startswith("Level Selection"),
+              f"ARP opens level selection: focus on its heading, page title updated ({r})")
+        page.click("play-arp-1", 2.0)
         r = page.eval("({hash: location.hash, title: document.title, focus: document.activeElement.id})")
-        check(r["hash"].startswith("#/arp") and r["focus"] == "page-title" and r["title"].startswith("ARP Level 1"),
-              f"ARP leads on to the level: focus on the level's heading, title names the level ({r})")
-        page.eval("history.back(); 1")
-        time.sleep(1.0)
-        check(page.eval("location.hash") == "#/modules" and page.eval("!!document.getElementById('screen-modules')"),
-              "browser Back from the level (nothing typed) returns to module selection")
-        page.eval("history.back(); 1")
-        time.sleep(0.8)
-        check(page.eval("location.hash") == "#/" and page.eval("!!document.getElementById('screen-menu')"),
-              "and Back again to the menu")
+        check(r["hash"] == "#/arp/1" and r["focus"] == "page-title" and r["title"].startswith("ARP Level 1"),
+              f"play opens the level: focus on the level's heading, title names the level ({r})")
+        for to, screen in (("#/arp", "levels"), ("#/modules", "modules"), ("#/", "menu")):
+            page.eval("history.back(); 1")
+            time.sleep(1.0)
+            check(page.eval("location.hash") == to and page.eval(f"!!document.getElementById('screen-{screen}')"),
+                  f"browser Back (nothing typed) returns to {to}")
+        # Addresses that cannot be played lead somewhere that can.
+        for addr, to in (("#/arp/2", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
+            page.open(theme, 1280, 720, at=addr)
+            time.sleep(0.5)
+            check(page.eval("location.hash") == to, f"{addr} leads to {to} ({page.eval('location.hash')})")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1680,6 +1688,42 @@ def run_screens(page, out):
         page.click("back-link", 0.6)
         check(page.eval("location.hash") == "#/" and page.eval("document.activeElement.id") == "page-title",
               "modules: Back goes to the menu, focus on its heading")
+
+        # Level selection, before and after winning ARP Level 1 in this session.
+        for w, h in ((1280, 720), (1920, 1080)):
+            for won in (False, True):
+                where = f"levels {w}x{h}" + (" completed" if won else "")
+                page.open(theme, w, h, at="#/arp")
+                page.eval("sessionStorage.setItem('progress.v1', JSON.stringify(%s)); 1" % ('["arp-1"]' if won else "[]"))
+                page.reload(1.0)
+                page.shot(os.path.join(out, f"{theme}-{w}x{h}-levels{'-completed' if won else ''}.png"))
+                r = frame(where, "Level Selection", "#/modules")
+                check(r["lines"] == ["Back", "Level Selection", "Level 1: Man in the middle",
+                                     *(["(completed)"] if won else []),
+                                     "Get between the victim and its gateway and capture a login.", "Level 2", "Level 3"],
+                      f"{where}: three cards, real text only ({r['lines']})")
+                r = page.eval("""(() => { const c = ['arp-1', 'arp-2', 'arp-3'].map(i => document.getElementById('level-' + i).getBoundingClientRect());
+                  const p = document.getElementById('play-arp-1');
+                  return {two: Math.abs(c[0].top - c[1].top) < 1 && c[1].left > c[0].right,
+                          below: c[2].top > c[0].bottom && Math.abs((c[2].left + c[2].right) / 2 - innerWidth / 2) < 2,
+                          play: p.getAttribute('href'), name: p.getAttribute('aria-label'),
+                          round: getComputedStyle(p).borderRadius === '50%',
+                          tick: !!document.querySelector('#level-arp-1 .level-done')}; })()""")
+                check(r["two"] and r["below"], f"{where}: two cards on the first row, the third centred below")
+                check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Man in the middle" and r["round"],
+                      f"{where}: a round play button opens Level 1 ({r['name']})")
+                check(r["tick"] == won, f"{where}: drawn tick only once completed ({r['tick']})")
+                for n in (2, 3):
+                    soon_checks(page, check, f"level-arp-{n}", where)
+        # Winning the level puts the tick there; resetting the session takes it away.
+        page.open(theme, 1280, 720, briefing=False)
+        page.eval("sessionStorage.removeItem('progress.v1'); 1")
+        page.type(SOLUTION, 4500)
+        page.click("crumb-module", 1.0)
+        check(page.eval("location.hash") == "#/arp" and page.eval("!!document.querySelector('#level-arp-1 .level-done')"),
+              "winning ARP Level 1 ticks it on level selection")
+        page.click("back-link", 0.6)
+        check(page.eval("location.hash") == "#/modules", "levels: Back goes to module selection")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
