@@ -1,0 +1,162 @@
+/* Screens outside a level: main menu, module and level selection, settings. Each is a
+   window: a light frame with a title bar around the dark screen. */
+
+.screen {
+  position: absolute;
+  inset: 0.16rem;
+  display: flex;
+  flex-direction: column;
+  border: solid var(--chrome);
+  border-width: 0 0.12rem 0.16rem;
+  background: var(--bg);
+}
+.window-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.135rem;
+  height: 0.48rem;
+  background: var(--chrome);
+  color: #000000;
+  font-size: 0.24rem;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.window-bar .hexagon { width: 0.32rem; height: 0.37rem; }
+.screen-bar {
+  position: absolute;
+  z-index: 1;
+  top: 0.89rem;
+  left: 0.3rem;
+  right: 0.32rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.home-link { flex: none; color: var(--fg); }
+.home-link .pixel-icon { width: 0.6rem; height: 0.6rem; }
+.home-link:hover { color: var(--green); }
+.back-link { color: var(--fg); font-size: 0.36rem; line-height: 1; text-transform: uppercase; text-decoration: none; }
+.back-link:hover { color: var(--green); }
+.screen-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.screen-error { color: var(--fg); font-size: 0.24rem; }
+
+/* ----- headings: green display words, then white ----- */
+.screen-title { margin: 0; font-size: 1.02rem; line-height: 1; text-align: center; text-transform: uppercase; text-shadow: var(--glow-white); white-space: nowrap; }
+.title-display { font-family: var(--display); color: var(--green); text-shadow: var(--glow-green); }
+
+/* ----- main menu ----- */
+#screen-menu { inset: 0.53rem 0.65rem 0.52rem; border-width: 0 0.13rem 0.13rem 0.12rem; }
+#screen-menu .window-bar { gap: 0.145rem; }
+#screen-menu .screen-body { padding-top: 3.2rem; }
+#screen-menu .screen-title { position: relative; text-shadow: none; }
+/* The screen's real heading, laid invisibly over the logo so its focus ring frames it. */
+.title-name { position: absolute; inset: 0; overflow: hidden; color: transparent; font-size: 0.2rem; }
+.logo { display: flex; align-items: center; gap: 0.14rem; text-transform: none; }
+.logo-green::before, .logo-white::before { content: attr(data-text); }
+.logo-green { font: 400 0.802rem/1 var(--display); color: var(--green); text-shadow: var(--glow-logo-green); }
+.logo-white { font-size: 1.3rem; line-height: 1; color: var(--fg); text-shadow: var(--glow-logo-white); }
+.menu-actions { display: flex; gap: 0.52rem; margin-top: 0.27rem; }
+.menu-button { color: var(--fg); font-size: 0.497rem; line-height: 1; text-transform: uppercase; text-decoration: none; white-space: nowrap; }
+.menu-button:hover:not(.is-soon) { color: var(--green); }
+
+/* ----- module selection: one square card per module ----- */
+#screen-modules .screen-body { padding-top: 1.98rem; }
+#screen-modules .screen-title > span { display: block; }
+#screen-modules .title-display { font-size: 0.747rem; line-height: 1.35; }
+.module-row { display: flex; gap: 0.59rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.tile {
+  display: grid;
+  place-items: center;
+  width: 2.44rem;
+  height: 2.75rem;
+  border: var(--line) solid var(--chrome);
+  color: var(--fg);
+  font-size: 0.4rem;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+a.tile:hover { border-color: var(--green); color: var(--green); }
+
+/* ----- level selection: two cards, and the third centred below ----- */
+#screen-levels .screen-body { padding-top: 1.38rem; }
+#screen-levels .screen-title { display: flex; align-items: center; gap: 0.27rem; }
+#screen-levels .title-display { font-size: 0.68rem; }
+.level-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.52rem; width: 10.9rem; margin: 0.62rem 0 0; padding: 0; list-style: none; }
+.level-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.06rem;
+  width: 5.16rem;
+  height: 2.57rem;
+  padding: 0.27rem;
+  border: var(--line) solid var(--chrome);
+}
+.level-card.is-done { border-color: var(--green); }
+.level-name { font-size: 0.28rem; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
+.level-blurb { color: var(--chrome); font-size: 0.22rem; line-height: 1.25; }
+/* completed: a tick in a small green square */
+.level-done { position: absolute; top: 0.2rem; left: 0.27rem; width: 0.36rem; height: 0.36rem; padding: 0.04rem; background: var(--green); color: var(--bg); }
+.play-button {
+  position: absolute;
+  top: 0.19rem;
+  right: 0.18rem;
+  display: grid;
+  place-items: center;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: var(--line) solid var(--fg);
+  color: var(--green);
+}
+.play-button .pixel-icon { width: 0.34rem; height: 0.34rem; }
+a.play-button:hover { border-color: var(--green); }
+
+/* ----- not built yet: dimmed, with a "Coming soon" tooltip on hover or focus ----- */
+.soon-wrap { position: relative; display: flex; justify-content: center; }
+.is-soon { color: rgba(217, 217, 217, 0.45); border-color: rgba(217, 217, 217, 0.35); cursor: default; }
+.is-soon .play-button { color: inherit; border-color: inherit; }
+.soon-tip, .tip-bubble {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 0.12rem);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.06rem 0.12rem;
+  border: var(--line-nested) solid var(--chrome);
+  background: var(--bg-nested);
+  color: var(--fg);
+  font-size: 0.2rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.soon-wrap:hover .soon-tip, .is-soon:focus-visible + .soon-tip { display: block; }
+
+/* ----- settings: one setting per row, its label left and its options right ----- */
+#screen-settings .screen-body { padding-top: 1.5rem; }
+#screen-settings .screen-title { font-family: var(--display); font-size: 0.68rem; color: var(--green); text-shadow: var(--glow-green); }
+.settings { display: flex; flex-direction: column; gap: 0.3rem; width: 11.2rem; margin-top: 0.75rem; font-size: 0.24rem; }
+.setting {
+  display: grid;
+  grid-template-columns: 4.6rem 1fr;
+  align-items: center;
+  gap: 0.12rem 0.2rem;
+  margin: 0;
+  padding: 0.28rem 0.3rem;
+  border: var(--line) solid var(--chrome);
+}
+.setting-label { float: left; padding: 0; text-transform: uppercase; }
+.setting-options { display: flex; flex-wrap: wrap; gap: 0.1rem 0.42rem; }
+.option { display: inline-flex; align-items: center; gap: 0.12rem; text-transform: uppercase; cursor: pointer; }
+.option input { appearance: none; width: 0.26rem; height: 0.26rem; margin: 0; border: var(--line) solid var(--fg); cursor: pointer; }
+.option input:checked { border-color: var(--green); background: var(--green); box-shadow: inset 0 0 0 0.03rem var(--bg); }
+.option input:checked + span { color: var(--green); }
+.setting-note { grid-column: 2; color: var(--chrome); font-size: 0.2rem; }
+.settings > .setting-note { font-size: 0.2rem; }
+.setting-actions { display: flex; gap: 0.2rem; }
+.setting-actions button { padding: 0.17rem 0.24rem; }
+.setting-status { min-height: 1.3em; color: var(--green); }

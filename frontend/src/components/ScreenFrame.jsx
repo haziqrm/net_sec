@@ -1,16 +1,19 @@
-// The frame of every screen outside a level: the Home icon top left (not on the main
-// menu, which is home), Back top right
-// (when there is somewhere to go back to) and the page heading, which takes focus when
-// the screen opens so keyboard and screen-reader users start at the top.
+// The frame of every screen outside a level: a window with a title bar, the Home icon top
+// left (not on the main menu, which is home), Back top right (when there is somewhere to
+// go back to) and the page heading, which takes focus when the screen opens so keyboard
+// and screen-reader users start at the top.
 import HomeLink from "./HomeLink.jsx";
+import { Hexagon } from "./PixelIcons.jsx";
 
 /**
- * @param {{id: string, title: any, back?: string, children: any, wide?: boolean, home?: boolean}} props
- *   ``back`` is the address Back goes to; ``id`` names the screen for styling and checks
+ * @param {{id: string, windowTitle: string, title: any, back?: string, children: any, home?: boolean}} props
+ *   ``back`` is the address Back goes to; ``id`` names the screen for styling and checks;
+ *   ``windowTitle`` is the title bar's text (decoration: the heading names the screen)
  */
-export default function ScreenFrame({ id, title, back, children, wide = false, home = true }) {
+export default function ScreenFrame({ id, windowTitle, title, back, children, home = true }) {
   return (
-    <div id={`screen-${id}`} className={"screen" + (wide ? " screen-wide" : "")}>
+    <div id={`screen-${id}`} className="screen">
+      <div className="window-bar" aria-hidden="true"><Hexagon /><span>{windowTitle}</span></div>
       <header className="screen-bar">
         {home ? <HomeLink /> : <span />}
         {back && <a id="back-link" href={back} className="back-link">Back</a>}
