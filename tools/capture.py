@@ -5,12 +5,12 @@ Drives a headless Chromium browser (Edge or Chrome) through the DevTools protoco
 using only the standard library. The demo must already be running.
 
 Usage:
-    python -m tools.capture states  <out_dir>   # four states x two themes x two sizes
+    python -m tools.capture states  <out_dir>   # four states x two sizes
     python -m tools.capture details <out_dir>   # host-details checks and screenshots
     python -m tools.capture layout  <out_dir>   # declutter checks: cards, legend, coach slot
     python -m tools.capture hints   <out_dir>   # hint checks: levels, log lines, dismiss and re-open
     python -m tools.capture example <out_dir>   # worked example: confirm, stepper, exit clean-up
-    python -m tools.capture packets <out_dir>   # packet glow, trail and ring; reduced motion
+    python -m tools.capture packets <out_dir>   # square packets, trail and arrival outline; reduced motion
     python -m tools.capture defence <out_dir>   # defence switch: confirm, locked entry, rejection
     python -m tools.capture terminal <out_dir>  # newest line and prompt stay in view
     python -m tools.capture coach   <out_dir>   # coach card and log line always agree
@@ -42,6 +42,7 @@ import time
 import urllib.request
 
 PORT = 9333
+THEMES = ("dark",)  # the page has one theme
 CANDIDATES = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -247,7 +248,7 @@ def launch(browser):
 # ----- states: start, mid-attack, goal reached, defended replay ---------------------
 
 def run_states(page, out):
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         for w, h in ((1280, 720), (1920, 1080)):
             page.open(theme, w, h)
             big = w == 1920
@@ -301,7 +302,7 @@ def run_details(page, out):
           const w = document.querySelector('.map-wrap').getBoundingClientRect();
           return t.left >= w.left && t.right <= w.right && t.top >= w.top && t.bottom <= w.bottom; })()""")
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
 
@@ -409,15 +410,13 @@ FLAT = """[%s].every(s => { const e = document.querySelector(s); if (!e) return 
     && parseFloat(c.borderRightWidth) === 0 && parseFloat(c.borderTopLeftRadius) === 0 && c.boxShadow === 'none'; })"""
 
 
-# Interface parts (buttons, panels, the dialog, the walkthrough outline) that use one of
-# the network colours for a border, outline or fill. Colour is kept for the network.
-CHROME_COLOURS = """(() => { const probe = document.createElement('i'); document.body.appendChild(probe);
-  const rgb = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
-  const net = new Set(['--accent', '--poison', '--danger', '--traffic'].map(rgb)); probe.remove();
-  return [...document.querySelectorAll('button, .plate, .panel, dialog, .map-panel')].filter(e => {
+# Interface parts that use red for text, a border or a fill. Red is kept for Reset (and
+# for the blocked-reply marker on the map, which is not part of the interface).
+RED_PARTS = """(() => { const probe = document.createElement('i'); document.body.appendChild(probe);
+  probe.style.color = 'var(--red)'; const red = getComputedStyle(probe).color; probe.remove();
+  return [...document.querySelectorAll('body *')].filter(e => {
     const c = getComputedStyle(e);
-    return [c.borderTopColor, c.outlineColor, c.backgroundColor].some(x => net.has(x))
-      && (parseFloat(c.borderTopWidth) > 0 || parseFloat(c.outlineWidth) > 0 || net.has(c.backgroundColor)); })
+    return !e.closest('#map') && [c.color, c.borderTopColor, c.backgroundColor].includes(red); })
     .map(e => e.id || e.className); })()"""
 
 
@@ -431,7 +430,7 @@ def run_layout(page, out):
 
     term_h = "document.getElementById('term').getBoundingClientRect().height"
     legend = "[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')"
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
@@ -466,8 +465,8 @@ def run_layout(page, out):
             return c.borderLeftStyle !== 'none' && l > r; }).map(el => el.id || el.className.baseVal || el.className)""")
         check(stripes == [] and page.eval("!document.querySelector('.row-changed-bar')"),
               "no left-edge accent stripes (log rows, event rows, coach card, ARP card)" + (f": {stripes[:5]}" if stripes else ""))
-        chrome = page.eval(CHROME_COLOURS)
-        check(chrome == [], "colour means the network: none on the interface at the goal" + (f": {chrome}" if chrome else ""))
+        chrome = page.eval(RED_PARTS)
+        check(chrome == ["reset-btn"], f"red is only on Reset at the goal ({chrome})")
         # Drawn marks, not glyphs: no ✓ ✗ ▸ ○ as text, and the log's expanders, the goal
         # line's tick and the goal steps are drawn.
         check(page.eval("""!/[\u2713\u2717\u25B8\u25CB]/.test(document.body.textContent)
@@ -476,28 +475,29 @@ def run_layout(page, out):
             && !!document.querySelector('#goal-line svg.goal-mark path')
             && document.querySelectorAll('#goal-steps li svg.goal-mark').length === document.querySelectorAll('#goal-steps li').length"""),
               "drawn marks: no glyph icons; chevrons, the goal tick and the step marks are drawn")
-        # Two radii: 12 for plates (panels, drawer, dialog, host plates and the outlines
-        # around them), 6 for everything on them. The switch's round track and knob are shapes.
+        # Square corners everywhere (the CRT layer's rounded screen corners are drawn by its
+        # ::before, which is not an element).
         radii = page.eval("""(() => { const seen = new Set();
             for (const e of document.querySelectorAll('body *')) {
-              if (e.closest('.switch')) continue;
               const r = parseFloat(getComputedStyle(e).borderTopLeftRadius); if (r) seen.add(r); }
             for (const e of document.querySelectorAll('#map rect[rx]')) seen.add(+e.getAttribute('rx'));
             return [...seen].sort((a, b) => a - b); })()""")
-        check(set(radii) <= {6, 12}, f"two radii: 6 and 12 only ({radii})")
-        # One glow: no plate halos, cable glows, attacker glow or scanlines (the moving
-        # packet keeps its halo; none is moving here).
+        check(radii == [], f"square corners everywhere ({radii})")
+        # Only headings and the goal glow (as text): no box glows, no filters. The CRT look
+        # is one layer on top that never takes a click.
         glows = page.eval("""[...document.querySelectorAll('body *')].filter(e => {
             const c = getComputedStyle(e);
             return (c.filter && c.filter !== 'none') || /rgba?\\([^)]*\\) 0px 0px [1-9]/.test(c.boxShadow); })
           .map(e => e.id || (e.className.baseVal ?? e.className))""")
-        check(glows == [] and page.eval("getComputedStyle(document.body, '::after').content") in ("none", "normal"),
-              "one glow: nothing else glows at rest, no scanlines" + (f": {glows[:5]}" if glows else ""))
-        # Type: one monospace face throughout, the map included.
+        check(glows == [], "no box glows or filters" + (f": {glows[:5]}" if glows else ""))
+        r = page.eval("""(() => { const c = [...document.querySelectorAll('.crt')];
+            return {layers: c.length, clicks: getComputedStyle(c[0]).pointerEvents, moves: getComputedStyle(c[0]).animationName}; })()""")
+        check(r == {"layers": 1, "clicks": "none", "moves": "none"}, f"one CRT layer, still, and clicks go through it ({r})")
+        # Type: one monospace face throughout, the map included, and it has loaded.
         fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text, '
             + '#node-victim .node-role, #node-victim .node-addr, #term')]
-          .filter(e => !/mono|consolas|menlo/i.test(getComputedStyle(e).fontFamily)).map(e => e.id || e.tagName))()""")
-        check(fonts == [], "type: monospace throughout" + (f": {fonts}" if fonts else ""))
+          .filter(e => !/^"?VCR OSD Mono/.test(getComputedStyle(e).fontFamily) || !document.fonts.check("16px VCR OSD Mono")).map(e => e.id || e.tagName))()""")
+        check(fonts == [], "type: the pixel font throughout, loaded" + (f": {fonts}" if fonts else ""))
         page.eval("[...document.querySelectorAll('#log details')].forEach(d => d.open = false);"
                   " const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; 1")
         time.sleep(0.2)
@@ -511,32 +511,30 @@ def run_layout(page, out):
         check(page.eval("document.getElementById('coach').hidden"), "replay: coach slot hidden")
         check(page.eval(legend) == "normal", "replay: legend shows normal only")
         check(page.eval(FLAT % "'#replay-banner', '#stepper'"), "no card in a card: the replay banner and stepper are not boxed")
-        chrome = page.eval(CHROME_COLOURS)
-        check(chrome == [], "colour means the network: no network colour on buttons, panels or the replay outline"
-              + (f": {chrome}" if chrome else ""))
+        chrome = page.eval(RED_PARTS)
+        check(chrome == ["reset-btn"], f"red is only on Reset in the replay ({chrome})")
         page.shot(os.path.join(out, f"{theme}-1280x720-4-defended-replay.png"))
 
-        # Sizes: at 1920x1080 the log is capped near a fifth of the height and the map
-        # fills its panel; 1280x720 keeps its layout. ``empty`` is the share of the map's
-        # area that its drawing (kept in proportion) does not cover.
+        # Sizes: the 1440x1024 design is scaled to fit and keeps its shape, so the shares
+        # are the same at every size. ``empty`` is the share of the map's area that its
+        # drawing (kept in proportion) does not cover.
         for w, h in ((1920, 1080), (1280, 720)):
             page.open(theme, w, h, briefing=False)
             r = page.eval("""(() => {
               const m = document.getElementById('map').getBoundingClientRect();
               const [, , vw, vh] = document.getElementById('map').getAttribute('viewBox').split(' ').map(Number);
               const s = Math.min(m.width / vw, m.height / vh);
-              const de = document.documentElement;
-              return {log: document.querySelector('.log-panel').getBoundingClientRect().height / innerHeight,
+              const de = document.documentElement, root = document.getElementById('root').getBoundingClientRect();
+              return {shape: root.width / root.height, full: Math.max(root.width / innerWidth, root.height / innerHeight),
+                      log: document.querySelector('.log-panel').getBoundingClientRect().height / root.height,
                       empty: 1 - (vw * s * vh * s) / (m.width * m.height), term: document.getElementById('term').getBoundingClientRect().width,
                       fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight}; })()""")
             where = f"{w}x{h}"
-            if w == 1920:
-                check(0.17 <= r["log"] <= 0.21, f"{where}: event log is about a fifth of the height ({r['log']:.3f})")
-                check(r["empty"] < 0.12, f"{where}: the map fills its panel ({r['empty']:.3f} empty)")
-                check(r["term"] >= 400, f"{where}: the terminal keeps a usable width ({r['term']:.0f}px)")
-            else:
-                check(0.2 <= r["log"] <= 0.26 and r["empty"] < 0.2,
-                      f"{where}: layout as before (log {r['log']:.3f}, map {r['empty']:.3f} empty)")
+            check(abs(r["shape"] - 1440 / 1024) < 0.01 and abs(r["full"] - 1) < 0.01,
+                  f"{where}: the design keeps its shape and is as large as fits ({r['shape']:.3f}, {r['full']:.3f})")
+            check(0.27 <= r["log"] <= 0.29 and r["empty"] < 0.05,
+                  f"{where}: the design's proportions (log {r['log']:.3f}, map {r['empty']:.3f} empty)")
+            check(r["term"] >= 360, f"{where}: the terminal keeps a usable width ({r['term']:.0f}px)")
             check(r["fits"], f"{where}: the level fits the window")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
@@ -556,7 +554,7 @@ def run_hints(page, out):
     label = f"{coach}.querySelector('.coach-label')?.textContent || ''"
     used = "[...document.querySelectorAll('#log .log-line')].filter(e => e.textContent.includes('Hint used')).map(e => e.textContent)"
     addr = r"/\d{1,3}(\.\d{1,3}){3}|([0-9a-f]{2}:){2,}/i"
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
@@ -718,7 +716,7 @@ def run_example(page, out):
         check(not has(other_addr) and not has(you_addr), "exit: nothing the example revealed is left in the page")
         check(page.eval(state) == fresh, "the example did not change the live game")
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
@@ -808,7 +806,7 @@ def run_example(page, out):
               "step 4: the rest of the map dimmed, its text not")
         page.shot(os.path.join(out, f"{theme}-1280x720-step4-after.png"))
         check(page.eval("""(() => { const m = document.getElementById('map').getBoundingClientRect();
-            return 21 * Math.min(m.width / 820, m.height / 390) >= 13; })()"""),
+            return 19 * Math.min(m.width / 771, m.height / 375) >= 13; })()"""),
               "step 4: the banner leaves the map's smallest text at 13px or more")
 
         page.click("walk-back", 0.5)
@@ -919,10 +917,11 @@ SAMPLE = """(async () => {
   for (const at of %s) {
     await new Promise(r => setTimeout(r, Math.max(0, at - (performance.now() - t0))));
     const layer = document.getElementById('layer-packets'), dot = layer.querySelector('.packet-dot');
-    out.push({at, dot: dot ? [+dot.getAttribute('cx'), +dot.getAttribute('cy')] : null,
-              halo: !!layer.querySelector('.packet-halo'), ghosts: layer.querySelectorAll('.packet-ghost').length,
-              ring: !!layer.querySelector('.packet-ring'), mark: !!layer.querySelector('.packet-mark'),
-              blur: dot ? getComputedStyle(layer.querySelector('.packet-halo')).filter : ''});
+    out.push({at, dot: dot ? ['x', 'y'].map(k => +dot.getAttribute(k) + +dot.getAttribute('width') / 2) : null,
+              ghosts: [...layer.querySelectorAll('.packet-ghost')].map(g => +g.getAttribute('fill-opacity')),
+              round: layer.querySelectorAll('circle, ellipse, [rx]').length,
+              fill: dot ? getComputedStyle(dot).fill : '',
+              ring: !!layer.querySelector('.packet-ring'), mark: !!layer.querySelector('.packet-mark')});
   }
   return out; })()"""
 
@@ -935,8 +934,9 @@ def run_packets(page, out):
         if not cond:
             failures.append(what)
 
-    victim_port = [246, 166]  # where packets land beside the victim: 30 units out from its plate (packets.js)
-    for theme in ("dark", "light"):
+    victim_port = [258, 105]  # where packets land beside the victim: 10 units in from its cable's end (packets.js)
+    green, white = "rgb(64, 255, 0)", "rgb(255, 255, 255)"
+    for theme in THEMES:
         print(theme)
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
         page.open(theme, 1280, 720)
@@ -946,12 +946,12 @@ def run_packets(page, out):
         s = page.eval(SAMPLE % (json.dumps(SOLUTION[2]), "[300, 600, 1250]"))
         a, b, end = s
         check(a["dot"] and b["dot"] and a["dot"] != b["dot"], "the ARP packet moves along the cable")
-        check(a["halo"] and "blur" in a["blur"], "it glows (blurred halo)")
-        check(a["ghosts"] == 4, "it has a trail of 4 ghost dots")
-        check(end["dot"] is None and end["ring"], "on arrival the dot goes and a ring spreads out")
+        check(a["fill"] == green and not any(x["round"] for x in s), f"it is a green square, nothing round ({a['fill']})")
+        check(sorted(a["ghosts"]) == [0.35, 0.6], f"two trailing squares, at 60% and 35% ({a['ghosts']})")
+        check(end["dot"] is None and end["ring"], "on arrival the square goes and an outline spreads out")
         time.sleep(1.5)
 
-        # Mid-flight screenshots: the forged reply (amber), then the victim's login (blue).
+        # Mid-flight screenshots: the victim's login going to the attacker, then the forged reply.
         page.eval(f"(() => {{ const i = document.getElementById('term-input'); i.value = 'wait';"
                   f" document.getElementById('term-form').requestSubmit(); return 1; }})()")
         time.sleep(0.5)
@@ -960,20 +960,23 @@ def run_packets(page, out):
         time.sleep(2.5)
         page.click("reset-btn", 1.0)
         page.type(SOLUTION[:2], 1500)
+        s = page.eval(SAMPLE % (json.dumps("wait"), "[400]"))
+        check(s[0]["fill"] == white, f"normal traffic is a white square ({s[0]['fill']})")
+        time.sleep(1.5)
         page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
                   " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
         time.sleep(0.5)
         page.shot(os.path.join(out, f"{theme}-closeup-arp-mid-flight.png"), ".map-panel")
         time.sleep(2.5)
 
-        # Reduced motion: no travel, no trail, no ring; the dot waits at its destination.
+        # Reduced motion: no travel, no trail, no outline; the square waits at its destination.
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
         page.click("reset-btn", 1.0)
         page.type(SOLUTION[:2], 1500)
         s = page.eval(SAMPLE % (json.dumps(SOLUTION[2]), "[120, 380, 700]"))
         a, b, end = s
-        check(a["dot"] == victim_port and b["dot"] == victim_port, "reduced motion: the dot stays at the victim")
-        check(a["ghosts"] == 0 and b["ghosts"] == 0, "reduced motion: no trail")
+        check(a["dot"] == victim_port and b["dot"] == victim_port, "reduced motion: the square stays at the victim")
+        check(a["ghosts"] == [] and b["ghosts"] == [], "reduced motion: no trail")
         check(not any(x["ring"] for x in s), "reduced motion: no arrival ring")
         check(end["dot"] is None and end["mark"], "reduced motion: then the outcome mark shows")
         time.sleep(1.0)
@@ -999,7 +1002,7 @@ def run_defence(page, out):
     server = "fetch('/api/state').then(r => r.json()).then(j => j.snapshot.defence)"
     dialog = "document.getElementById('defence-dialog')"
     log_text = "[...document.querySelectorAll('#log .log-line')].map(e => e.textContent).join('\\n')"
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
@@ -1047,8 +1050,8 @@ def run_defence(page, out):
                   " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
         check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "arpspoof: rejected mark on the map")
         check(page.eval("(() => { const m = document.querySelector('#layer-packets .mark-bad');"
-                        " return !!m && !!m.querySelector('path.mark-glyph') && m.textContent === 'rejected'; })()"),
-              "the rejected mark is a drawn cross and the word, not a glyph")
+                        " return !!m && !!m.querySelector('path.mark-glyph') && !!m.querySelector('rect.blocked-box') && m.textContent === 'rejected'; })()"),
+              "the rejected mark is a drawn cross in a box and the word, not a glyph")
         page.shot(os.path.join(out, f"{theme}-1280x720-3-rejected.png"))
         time.sleep(1.5)
         check("rejected" in page.eval(log_text), "log has the rejection")
@@ -1100,7 +1103,7 @@ def run_terminal(page, out):
         v = page.eval(TERM_IN_VIEW)
         check(v["last"] and v["prompt"] and (v["overflow"] or not need_overflow), what)
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
@@ -1190,7 +1193,7 @@ def run_coach(page, out):
             check(r["moved"] and any(x["moving"] and x["card"] and x["card"] == x["log"] for x in r["samples"]),
                   f"{line[:28]!r}: card already shows the result while the packet moves")
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
@@ -1220,7 +1223,7 @@ OVERLAPS = """(async () => {
   const t0 = performance.now(), found = new Set(), seen = new Set();
   let quiet = 0;
   while (performance.now() - t0 < 6000 && quiet < 8) {
-    const shapes = [...document.querySelectorAll('#layer-packets circle, #layer-packets text, #layer-packets rect, #layer-packets path')];
+    const shapes = [...document.querySelectorAll('#layer-packets text, #layer-packets rect, #layer-packets path')];
     const texts = [...document.querySelectorAll('#layer-nodes .node-addr, #layer-nodes .node-role')];
     for (const sh of shapes) {
       seen.add(name(sh));
@@ -1252,7 +1255,7 @@ def run_marks(page, out):
         check(set(expect) <= set(r["seen"]), f"{what}: saw {', '.join(sorted(r['seen']))}")
         check(not r["overlaps"], f"{what}: nothing covers a host's role, IP or MAC")
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
         page.open(theme, 1280, 720)
@@ -1351,7 +1354,7 @@ def run_tour(page, out):
         return page.eval(f"""(() => {{ const h = document.documentElement.outerHTML;
           return !{FULL_MAC}.test(h) && !h.includes('10.0.0.9') && !h.includes('10.0.0.5'); }})()""")
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720, briefing=False, intro=True)
         check(card_open(), "first load: the scenario card is open")
@@ -1591,7 +1594,7 @@ def run_navigation(page, out):
     def log_has(text):
         return page.eval(f"[...document.querySelectorAll('#log .log-line')].some(l => l.textContent.includes({json.dumps(text)}))")
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         for w, h in ((1280, 720), (1920, 1080)):
             page.open(theme, w, h, briefing=False)
@@ -1606,8 +1609,8 @@ def run_navigation(page, out):
                   f"{w}x{h}: breadcrumb ARP > Level 1 ({r['crumbs']}, {r['current']})")
             order = page.eval("""[...document.querySelectorAll('.topbar a, .topbar button:not([hidden]), .topbar #goal-line')]
               .map(e => e.id || e.className).join(' ')""")
-            check(order.startswith("home-link crumb-module goal-line") and order.index("goal-line") < order.index("briefing-btn") < order.index("theme-btn"),
-                  f"{w}x{h}: top bar order Home, breadcrumb ... Goal, Briefing, Theme ({order})")
+            check(order.startswith("home-link crumb-module goal-line") and order.index("goal-line") < order.index("briefing-btn") < order.index("help-btn") and "theme-btn" not in order,
+                  f"{w}x{h}: top bar order Home, breadcrumb ... Goal, Briefing, ?; no theme button ({order})")
             check(r["fits"], f"{w}x{h}: the top bar fits without overflow")
         page.shot(os.path.join(out, f"{theme}-closeup-top-bar.png"), ".topbar")
 
@@ -1730,20 +1733,26 @@ def run_navigation(page, out):
 
 # ----- screens: module selection, level selection and settings -------------------
 
+def same_text(lines, expected):
+    """Whether the page's lines are the expected ones; the styles show many in capitals."""
+    return lines == [line.lower() for line in expected]
+
+
 SCREEN_FRAME = """(() => {
   const b = (id) => document.getElementById(id);
   const box = (e) => e.getBoundingClientRect();
   const de = document.documentElement;
-  const home = b('home-link'), back = b('back-link');
+  const home = b('home-link'), back = b('back-link'), root = box(b('root'));
+  const nearTop = (e) => (box(e).top - root.top) / root.height < 0.13;
   return {
-    lines: document.body.innerText.split('\\n').map(l => l.trim()).filter(Boolean),
+    lines: document.body.innerText.split('\\n').map(l => l.trim().toLowerCase()).filter(Boolean),
     title: b('page-title').textContent, doc: document.title,
     home: home && home.getAttribute('href'), back: back && back.getAttribute('href'),
-    homeLeft: home && box(home).left < 80 && box(home).top < 80,
-    backRight: back && box(back).right > innerWidth - 80 && box(back).top < 80,
+    homeLeft: home && (box(home).left - root.left) / root.width < 0.06 && nearTop(home),
+    backRight: back && (root.right - box(back).right) / root.width < 0.06 && nearTop(back),
     fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
     placeholder: document.body.innerText.includes('[placeholder'),
-    decoration: document.querySelectorAll('main svg:not(.mark), main img').length,
+    decoration: document.querySelectorAll('main svg:not(.mark, .pixel-icon), main img').length,
   }; })()"""
 
 
@@ -1784,7 +1793,7 @@ def run_screens(page, out):
               f"{where}: fits, no placeholder text, no illustrations")
         return r
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         for w, h in ((1280, 720), (1920, 1080)):
             where = f"modules {w}x{h}"
@@ -1792,15 +1801,15 @@ def run_screens(page, out):
             time.sleep(0.4)
             page.shot(os.path.join(out, f"{theme}-{w}x{h}-modules.png"))
             r = frame(where, "Choose your module:", "#/")
-            check(r["lines"] == ["Back", "Choose your module:", "ARP", "DNS", "TCP", "Firewall"],
-                  f"{where}: only the heading and four tiles ({r['lines']})")
+            check(same_text(r["lines"], ["Module select", "Back", "Choose your", "module:", "ARP", "DNS", "TCP", "Firewall"]),
+                  f"{where}: only the window title, the heading and four tiles ({r['lines']})")
             r = page.eval("""(() => { const t = ['arp', 'dns', 'tcp', 'firewall'].map(m => document.getElementById('module-' + m));
               const bx = t.map(e => e.getBoundingClientRect());
               return {row: bx.every((b, i) => Math.abs(b.top - bx[0].top) < 1 && (i === 0 || b.left > bx[i - 1].right)),
                       same: new Set(bx.map(b => Math.round(b.width) + 'x' + Math.round(b.height))).size === 1,
-                      arp: t[0].getAttribute('href'), keycap: getComputedStyle(t[0]).boxShadow}; })()""")
+                      arp: t[0].getAttribute('href'), lit: getComputedStyle(t[0]).borderTopColor !== getComputedStyle(t[1]).borderTopColor}; })()""")
             check(r["row"] and r["same"], f"{where}: four tiles of one size in a row")
-            check(r["arp"] == "#/arp" and " 4px 0px" in r["keycap"], f"{where}: ARP is active and raised")
+            check(r["arp"] == "#/arp" and r["lit"], f"{where}: ARP is active, the others dimmed")
             for m in ("dns", "tcp", "firewall"):
                 soon_checks(page, check, f"module-{m}", where)
         page.open(theme, 1280, 720, at="#/modules")
@@ -1824,21 +1833,22 @@ def run_screens(page, out):
                 page.reload(1.0)
                 page.shot(os.path.join(out, f"{theme}-{w}x{h}-levels{'-completed' if won else ''}.png"))
                 r = frame(where, "Level Selection", "#/modules")
-                check(r["lines"] == ["Back", "Level Selection", "Level 1: Man in the middle",
-                                     *(["(completed)"] if won else []),
-                                     "Get between the victim and its gateway and capture a login.", "Level 2", "Level 3"],
+                check(same_text(r["lines"], ["Level select", "Back", "Level", "Selection", "Level 1: Man in the middle",
+                                             *(["(completed)"] if won else []),
+                                             "Get between the victim and its gateway and capture a login.", "Level 2", "Level 3"]),
                       f"{where}: three cards, real text only ({r['lines']})")
                 r = page.eval("""(() => { const c = ['arp-1', 'arp-2', 'arp-3'].map(i => document.getElementById('level-' + i).getBoundingClientRect());
                   const p = document.getElementById('play-arp-1');
                   return {two: Math.abs(c[0].top - c[1].top) < 1 && c[1].left > c[0].right,
                           below: c[2].top > c[0].bottom && Math.abs((c[2].left + c[2].right) / 2 - innerWidth / 2) < 2,
                           play: p.getAttribute('href'), name: p.getAttribute('aria-label'),
-                          round: getComputedStyle(p).borderRadius === '50%',
+                          square: Math.abs(p.getBoundingClientRect().width - p.getBoundingClientRect().height) < 1,
+                          done: getComputedStyle(document.getElementById('level-arp-1')).borderTopColor === 'rgb(64, 255, 0)',
                           tick: !!document.querySelector('#level-arp-1 .level-done')}; })()""")
                 check(r["two"] and r["below"], f"{where}: two cards on the first row, the third centred below")
-                check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Man in the middle" and r["round"],
-                      f"{where}: a round play button opens Level 1 ({r['name']})")
-                check(r["tick"] == won, f"{where}: drawn tick only once completed ({r['tick']})")
+                check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Man in the middle" and r["square"],
+                      f"{where}: a square play button opens Level 1 ({r['name']})")
+                check(r["tick"] == won and r["done"] == won, f"{where}: tick and green border only once completed ({r['tick']}, {r['done']})")
                 for n in (2, 3):
                     soon_checks(page, check, f"level-arp-{n}", where)
         # Winning the level puts the tick there; resetting the session takes it away.
@@ -1861,16 +1871,18 @@ def run_screens(page, out):
             time.sleep(0.4)
             page.shot(os.path.join(out, f"{theme}-{w}x{h}-settings.png"))
             r = frame(where, "Settings", "#/")
-            check(r["lines"] == ["Back", "Settings", "Theme", "System", "Light", "Dark", "Motion", "System", "Reduced", "Full",
-                                 "Following your system's setting (full motion).", "Worked example speed", "Slow", "Normal",
-                                 "Step by step", "Replay the introduction", "Reset progress",
-                                 "This is a simulation: nothing here touches a real network."],
-                  f"{where}: theme, motion, example speed, introduction, progress and the note, nothing else ({r['lines']})")
+            check(same_text(r["lines"], ["Settings", "Back", "Settings", "Motion", "System", "Reduced", "Full",
+                                         "Following your system's setting (full motion).", "Worked example speed", "Slow", "Normal",
+                                         "Step by step", "Replay the introduction", "Reset progress",
+                                         "This is a simulation: nothing here touches a real network."]),
+                  f"{where}: motion, example speed, introduction, progress and the note, nothing else ({r['lines']})")
             check(page.eval("document.getElementById('set-theme-' + localStorage.getItem('theme')).checked"),
                   f"{where}: the saved theme is selected")
         sel = lambda id_: page.eval(f"document.getElementById('{id_}').click(); 1")
         attr = lambda a: page.eval(f"document.documentElement.getAttribute('{a}')")
-        # Theme: explicit choices, and System follows the system's colour scheme.
+        # Theme: not offered (there is one theme), but the setting itself still works:
+        # explicit choices, and System follows the system's colour scheme.
+        check(page.eval("document.getElementById('set-theme-dark').getClientRects().length") == 0, "theme: the choice is not shown")
         sel("set-theme-light")
         check(attr("data-theme") == "light", "theme: Light applies at once")
         media("no-preference", "dark")
@@ -1941,8 +1953,8 @@ def run_screens(page, out):
                           "return {id: a.id, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2}; })()")
             ids.append(r["id"])
             rings.append(r["ring"])
-        check(ids[:7] == ["home-link", "back-link", "set-theme-light" if theme == "light" else "set-theme-dark",
-                          "set-motion-system", "set-speed-slow", "replay-intro", "reset-progress"] and all(rings[:7]),
+        check(ids[:6] == ["home-link", "back-link", "set-motion-system", "set-speed-slow",
+                          "replay-intro", "reset-progress"] and all(rings[:6]),
               f"settings: Tab reaches every setting with a ring ({ids})")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
@@ -1958,7 +1970,7 @@ def run_menu(page, out):
         if not cond:
             failures.append(what)
 
-    for theme in ("dark", "light"):
+    for theme in THEMES:
         print(theme)
         for w, h in ((1280, 720), (1920, 1080)):
             page.open(theme, w, h, at="#/")
@@ -1971,34 +1983,32 @@ def run_menu(page, out):
               const items = ['menu-play', 'menu-instructor', 'menu-settings'].map(b);
               const tip = b(b('menu-instructor').getAttribute('aria-describedby'));
               return {
-                lines: document.body.innerText.split('\\n').map(l => l.trim()).filter(Boolean),
+                lines: document.body.innerText.split('\\n').map(l => l.trim().toLowerCase()).filter(Boolean),
                 doc: document.title,
                 svgs: document.querySelectorAll('main svg, main img').length,
                 play: b('menu-play').getAttribute('href'), settings: b('menu-settings').getAttribute('href'),
                 disabled: b('menu-instructor').getAttribute('aria-disabled') === 'true' && !b('menu-instructor').getAttribute('href'),
                 tip: tip && tip.textContent, tipShown: tip && getComputedStyle(tip).display !== 'none',
                 home: !!b('home-link'), back: !!b('back-link'),
-                centred: items.every(e => Math.abs(box(e).left + box(e).width / 2 - innerWidth / 2) < 2)
+                centred: Math.abs(box(items[0]).left + box(items[2]).right - innerWidth) < 4
                   && Math.abs(box(b('page-title')).left + box(b('page-title')).width / 2 - innerWidth / 2) < 2,
-                stacked: items.every((e, i) => i === 0 || box(e).top > box(items[i - 1]).bottom),
-                sameWidth: new Set(items.map(e => Math.round(box(e).width))).size === 1,
-                bold: parseInt(getComputedStyle(b('page-title')).fontWeight) >= 700,
+                row: items.every((e, i) => i === 0 || (box(e).left > box(items[i - 1]).right
+                  && Math.abs(box(e).top - box(items[0]).top) < 1)),
+                logo: !!document.querySelector('#page-title .logo[aria-hidden="true"]')
+                  && document.fonts.check('16px Daydream') && document.fonts.check('16px VCR OSD Mono'),
                 fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
-                keycap: getComputedStyle(b('menu-play')).boxShadow,
               }; })()""")
             where = f"{w}x{h}"
-            check(r["lines"] == ["Network Security", "Playground", "Play", "Instructor Mode", "Settings"],
-                  f"{where}: only the title (two lines) and the three buttons ({r['lines']})")
+            check(same_text(r["lines"], ["Main menu", "Network Security Playground", "Play", "Instructor Mode", "Settings"]),
+                  f"{where}: only the window title, the heading (behind the logo) and the three choices ({r['lines']})")
             check(r["svgs"] == 0, f"{where}: no pictures on the menu")
             check(r["doc"] == "Network Security Playground", f"{where}: page title")
-            check(r["centred"] and r["stacked"] and r["sameWidth"] and r["bold"],
-                  f"{where}: bold title and buttons centred, stacked, one width")
+            check(r["centred"] and r["row"] and r["logo"], f"{where}: the logo, and the choices centred below it in a row")
             check(r["play"] == "#/modules" and r["settings"] == "#/settings", f"{where}: Play and Settings lead on")
             check(r["disabled"] and r["tip"] == "Coming soon" and not r["tipShown"],
                   f"{where}: Instructor Mode disabled, Coming soon only as its (hidden) description")
             check(not r["home"] and not r["back"], f"{where}: no Home icon or Back on the menu")
             check(r["fits"], f"{where}: the menu fits the window, no scrolling")
-            check(" 4px 0px" in r["keycap"], f"{where}: buttons have the keycap's lower side ({r['keycap'][:40]})")
 
         # Keyboard: Tab goes Play, Instructor Mode, Settings, each with a visible ring;
         # focus on Instructor Mode shows its tooltip, and pressing it does nothing.
