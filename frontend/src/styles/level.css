@@ -25,8 +25,8 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: auto auto 1fr;
-  grid-template-areas: "brief help goal" "brief help replay";
+  grid-template-columns: auto auto auto 1fr;
+  grid-template-areas: "brief help fx goal" "brief help fx replay";
   align-items: center;
   gap: 0 0.12rem;
 }
@@ -35,6 +35,8 @@
 .briefing-btn[aria-expanded="true"] { border-color: var(--green); color: var(--green); }
 .tip-wrap { grid-area: help; position: relative; display: inline-flex; }
 .tip-wrap:hover .tip-bubble, .help-btn:focus-visible + .tip-bubble { display: block; }
+.fx-btn { grid-area: fx; }
+.fx-btn[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
 .goal-line {
   grid-area: goal;
   justify-self: end;
@@ -45,7 +47,7 @@
   text-shadow: var(--glow-green);
   white-space: nowrap;
 }
-.goal-line.met { font-size: 0.235rem; }
+.goal-line.met { font-size: 0.21rem; }
 .goal-line .goal-mark { width: 0.22rem; height: 0.22rem; margin-right: 0.1rem; vertical-align: -0.02rem; }
 .replay-btn { grid-area: replay; justify-self: end; margin-top: 0.07rem; }
 .topbar .replay-btn { padding: 0.04rem 0.12rem; font-size: 0.17rem; }

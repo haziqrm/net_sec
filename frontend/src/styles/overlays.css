@@ -11,7 +11,7 @@ dialog.confirm::after {
   pointer-events: none;
   background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, var(--crt-scanline)) 0 1px, transparent 1px 4px);
 }
-[data-crt="off"] dialog.confirm::after { display: none; }
+[data-fx="off"] dialog.confirm::after { display: none; }
 dialog.confirm > p { margin: 0.22rem 0.24rem; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 0.12rem; padding: 0 0.24rem 0.24rem; }
 .confirm-actions button { padding: 0.12rem 0.18rem; }

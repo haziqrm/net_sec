@@ -17,6 +17,5 @@ setupCrt();
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <App />
-    <div className="crt" aria-hidden="true" />
   </StrictMode>,
 );

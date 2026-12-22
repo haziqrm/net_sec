@@ -1,24 +1,25 @@
 <!doctype html>
-<html lang="en" data-crt-curve="off">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ARP Playground</title>
   <script>
-    // Theme and motion before anything is drawn: the saved choice, else the system's
+    // Theme, motion and screen effects before anything is drawn: the saved choice, else the system's
     // setting (src/prefs.js keeps them up to date after this).
     (function () {
-      var theme = null, motion = null, mm = function (q) { return !!window.matchMedia && window.matchMedia(q).matches; };
-      try { theme = localStorage.getItem("theme"); motion = localStorage.getItem("motion"); } catch (e) {}
+      var theme = null, motion = null, fx = null, mm = function (q) { return !!window.matchMedia && window.matchMedia(q).matches; };
+      try { theme = localStorage.getItem("theme"); motion = localStorage.getItem("motion"); fx = localStorage.getItem("fx"); } catch (e) {}
       if (theme !== "light" && theme !== "dark") theme = mm("(prefers-color-scheme: light)") ? "light" : "dark";
       if (motion !== "reduce" && motion !== "full") motion = mm("(prefers-reduced-motion: reduce)") ? "reduce" : "full";
       document.documentElement.setAttribute("data-theme", theme);
       document.documentElement.setAttribute("data-motion", motion);
+      document.documentElement.setAttribute("data-fx", fx === "off" ? "off" : "on");
     })();
   </script>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="screen"><div id="root"></div></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

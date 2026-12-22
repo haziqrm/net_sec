@@ -34,8 +34,18 @@ const Use = ({ id, x, y, w, h = w, className }) => (
   <use href={`#${id}`} x={x} y={y} width={w} height={h} className={className} />
 );
 
-function Cable({ id, a, b, state }) {
-  return <path id={id} d={`M${a.x},${a.y} L${b.x},${b.y}`} className={`cable cable-${state}`} />;
+// A cable and the signal running along it from a to b (crt.js moves it). ``from`` is how
+// far along its route the cable starts, so the signal runs on from one to the next.
+function Cable({ id, a, b, state, from = 0 }) {
+  const d = `M${a.x},${a.y} L${b.x},${b.y}`;
+  const attack = state === "poisoned" || state === "intercepted";
+  return (
+    <>
+      <path id={id} d={d} className={`cable cable-${state}`} />
+      <path d={d} className={"signal" + (attack ? " signal-attack" : "")} data-from={from}
+        data-flow={attack || state === "normal" ? "busy" : "quiet"} />
+    </>
+  );
 }
 
 // A cable's state as a plain label: text cut out of the cable by a halo in the map's own
@@ -51,11 +61,12 @@ function Tag({ x, y, text, cls }) {
 function Cables({ snap, geo }) {
   const { toGateway, toAttacker, victimSide } = linkStates(snap);
   const { port, junction } = geo;
+  const toJunction = port.victim ? junction.x - port.victim.x : 0;
   return (
     <g id="layer-links">
       {port.victim && <Cable id="link-victim-junction" a={port.victim} b={junction} state={victimSide} />}
-      {port.gateway && <Cable id="link-junction-gateway" a={junction} b={port.gateway} state={toGateway} />}
-      {port.attacker && <Cable id="link-junction-attacker" a={junction} b={port.attacker} state={toAttacker} />}
+      {port.gateway && <Cable id="link-junction-gateway" a={junction} b={port.gateway} state={toGateway} from={toJunction} />}
+      {port.attacker && <Cable id="link-junction-attacker" a={junction} b={port.attacker} state={toAttacker} from={toJunction} />}
     </g>
   );
 }

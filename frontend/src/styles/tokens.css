@@ -38,8 +38,10 @@
   --line: 0.03rem;       /* panel and button borders */
   --line-nested: 0.02rem;
 
-  /* CRT overlay (crt.css). Lower --crt-vignette for a weaker vignette, 0 for none. */
-  --crt-vignette: 0.14;
+  /* The CRT screen (crt.css; the curve and everything that moves are set in crt.js).
+     --crt-vignette is how dark the corners get, 0 for none. */
+  --crt-vignette: 0.45;
+  --crt-grain: 0.05;
   --crt-scanline: 0.12;
   --crt-radius: 0.72rem;
 

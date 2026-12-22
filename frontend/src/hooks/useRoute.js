@@ -7,6 +7,7 @@
 //   #/settings    settings           anything else: the main menu
 // @ts-check
 import { useCallback, useEffect, useRef, useState } from "react";
+import { changeView } from "../transition.js";
 
 /**
  * @typedef {{name: "home"} | {name: "modules"} | {name: "settings"} |
@@ -75,7 +76,7 @@ export function useRoute(guard, onHeld) {
       }
       pass.current = false;
       current.current = to;
-      setRoute(parseHash(to));
+      changeView(() => setRoute(parseHash(current.current)), { must: true });
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);

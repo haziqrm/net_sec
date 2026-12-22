@@ -34,6 +34,7 @@ import IntroCard from "../components/IntroCard.jsx";
 import { introWanted, markIntroSeen, takeTourRequest, tourOffered } from "../tour/firstRun.js";
 import { markCompleted } from "../progress.js";
 import { exampleSpeed, reducedMotion } from "../prefs.js";
+import { changeView, flicker } from "../transition.js";
 import Tour from "../tour/Tour.jsx";
 import { INTERFACE_TOUR, readOnly, stepsFor } from "../tour/steps.js";
 import NetworkMap from "../map/NetworkMap.jsx";
@@ -318,31 +319,33 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       return;
     }
     const w = WALK[mode];
-    walkData.current = data;
-    walkMode.current = mode;
-    walkIndex.current = -1;
-    walkSeen.current = -1;
-    walkGen.current += 1;
-    walkSpeed.current = reducedMotion() ? "step" : exampleSpeed();
-    replaying.current = true;
-    let intro, header, note;
-    if (mode === "defended") {
-      const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
-      intro = `The victim now has a locked entry for the gateway. Re-running ${whose}…`;
-      header = "--- replay with a static ARP entry (your game is unchanged) ---";
-      note = `Replay started: ${whose} against the defended network.`;
-    } else {
-      intro = walkInfo(-1).text;
-      header = "--- worked example (your game is unchanged) ---";
-      note = "Worked example started.";
-    }
-    setWalk({ mode, intro, text: intro, title: mode === "example" ? walkInfo(-1).title : "", index: -1,
-              total: data.frames.length, playing: false, done: false, speed: walkSpeed.current });
-    setCoach(null);
-    termWrite(header, "term-replay", -1);
-    scrollTerminal();
-    logNote(note, "info", undefined, { cls: w.cls, walk: -1 });
-    setMapView({ snap: data.start, reveal: walkReveal(-1), spot: null });
+    await changeView(() => {
+      walkData.current = data;
+      walkMode.current = mode;
+      walkIndex.current = -1;
+      walkSeen.current = -1;
+      walkGen.current += 1;
+      walkSpeed.current = reducedMotion() ? "step" : exampleSpeed();
+      replaying.current = true;
+      let intro, header, note;
+      if (mode === "defended") {
+        const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
+        intro = `The victim now has a locked entry for the gateway. Re-running ${whose}…`;
+        header = "--- replay with a static ARP entry (your game is unchanged) ---";
+        note = `Replay started: ${whose} against the defended network.`;
+      } else {
+        intro = walkInfo(-1).text;
+        header = "--- worked example (your game is unchanged) ---";
+        note = "Worked example started.";
+      }
+      setWalk({ mode, intro, text: intro, title: mode === "example" ? walkInfo(-1).title : "", index: -1,
+                total: data.frames.length, playing: false, done: false, speed: walkSpeed.current });
+      setCoach(null);
+      termWrite(header, "term-replay", -1);
+      scrollTerminal();
+      logNote(note, "info", undefined, { cls: w.cls, walk: -1 });
+      setMapView({ snap: data.start, reveal: walkReveal(-1), spot: null });
+    }, { must: true });
     if (mode === "defended") {
       await wait(FRAME_PAUSE_MS);
       await autoPlay();
@@ -481,22 +484,27 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     if (!data) return;
     const seen = walkSeen.current + 1;
     const total = data.frames.length;
-    clearWalk();
-    setCoach(null);
-    if (mode === "example") {
-      setTermLines((ls) => ls.filter((l) => l.walk === undefined));
-      setLog((ls) => ls.filter((e) => e.walk === undefined));
-      logNote(`Worked example viewed (${seen === total ? `${total} steps` : `${seen} of ${total} steps`})`, "info");
-    } else {
-      termWrite("--- back to your game ---", "term-replay");
-    }
-    scrollTerminal();
+    let live = null;
+    let failed = "";
     try {
-      const { snapshot } = await getState();
-      render(snapshot);
+      live = (await getState()).snapshot;
     } catch (err) {
-      logNote(err.message, "error");
+      failed = err.message;
     }
+    await changeView(() => {
+      clearWalk();
+      setCoach(null);
+      if (mode === "example") {
+        setTermLines((ls) => ls.filter((l) => l.walk === undefined));
+        setLog((ls) => ls.filter((e) => e.walk === undefined));
+        logNote(`Worked example viewed (${seen === total ? `${total} steps` : `${seen} of ${total} steps`})`, "info");
+      } else {
+        termWrite("--- back to your game ---", "term-replay");
+      }
+      scrollTerminal();
+      if (live) render(live);
+      else logNote(failed, "error");
+    }, { must: true });
     if (inputRef.current) inputRef.current.focus();
   };
 
@@ -636,10 +644,12 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     enqueue(() => reset());
   };
 
-  const closeBriefing = useCallback(() => {
+  const leaveIntro = () => changeView(endIntro);
+
+  const closeBriefing = useCallback(() => changeView(() => {
     setBriefingOpen(false);
     document.getElementById("briefing-btn")?.focus();
-  }, []);
+  }), []);
 
   return (
     <>
@@ -648,12 +658,12 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         level={level}
         goal={gameSnap && gameSnap.goal}
         briefingOpen={briefingOpen}
-        onBriefing={() => setBriefingOpen((o) => !o)}
+        onBriefing={() => changeView(() => setBriefingOpen((o) => !o))}
         replaying={!!walk}
         onReplay={() => enqueue(() => startWalk("defended"))}
         theme={theme}
         onTheme={toggleTheme}
-        onHelp={() => startTour("help-btn")}
+        onHelp={() => changeView(() => startTour("help-btn"))}
         helpDisabled={!level || !!walk || intro !== null}
       />
       <main className="stage">
@@ -665,7 +675,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
           {...walkControls}
           briefingOpen={briefingOpen}
           drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing}
-            onTour={() => startTour("tour-again")} tourDisabled={!level || !!walk} />}
+            onTour={() => changeView(() => startTour("tour-again"))} tourDisabled={!level || !!walk} />}
         >
           <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} spot={mapView.spot} />
           <HostTip snap={mapView.snap} reveal={mapView.reveal} tip={tip} setTip={setTip} />
@@ -676,7 +686,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
           inputRef={inputRef}
           onSubmit={onSubmit}
           onHistory={onHistory}
-          onReset={() => { stopWalk(); enqueue(reset); }}
+          onReset={() => { stopWalk(); flicker(); enqueue(reset); }}
           readOnly={walk ? walk.mode : null}
           coach={coach}
           onDismissCoach={() => setCoach(null)}
@@ -708,9 +718,9 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}
       />
-      <IntroCard open={intro === "card" && !!level} level={level} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
+      <IntroCard open={intro === "card" && !!level} level={level} offerTour={offerTour} onTour={() => changeView(() => startTour())} onSkip={leaveIntro} />
       {intro === "tour" && tourSteps.length > 0 && (
-        <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent}
+        <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={leaveIntro} onEvent={tourEvent}
           doneLabel={tourKind.current && tourKind.current.readOnly ? "Done" : "Start level"} />
       )}
     </>

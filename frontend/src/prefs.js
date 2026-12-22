@@ -1,5 +1,5 @@
-// Settings kept in this browser (localStorage): theme, motion and the worked example's
-// starting speed. Progress and the introduction are per session (see progress.js and
+// Settings kept in this browser (localStorage): theme, motion, screen effects and the
+// worked example's starting speed. Progress and the introduction are per session (see progress.js and
 // tour/firstRun.js).
 //
 // Theme and motion are applied as attributes on <html>, data-theme ("light"/"dark") and
@@ -69,6 +69,17 @@ export function setMotion(choice) {
 
 /** Whether the page should keep still: the explicit choice, else the system's. */
 export const reducedMotion = () => root().getAttribute("data-motion") === "reduce";
+
+// ----- screen effects --------------------------------------------------------------
+
+/** Whether the CRT effects are on: data-fx on <html>, read by crt.css and crt.js. */
+export const fxOn = () => root().getAttribute("data-fx") !== "off";
+
+/** @param {boolean} on */
+export function setFx(on) {
+  write("fx", on ? null : "off");
+  root().setAttribute("data-fx", on ? "on" : "off");
+}
 
 // ----- worked example speed --------------------------------------------------------
 

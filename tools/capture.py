@@ -162,7 +162,7 @@ class Page:
         # page load (going to the same address again would only change the # part).
         self.dt.call("Page.navigate", url=self.at("", "setup=1"))
         time.sleep(1.2)
-        self.eval(f"localStorage.setItem('theme', '{theme}'); ['motion', 'example-speed']"
+        self.eval(f"localStorage.setItem('theme', '{theme}'); ['motion', 'example-speed', 'fx']"
                   ".forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); 1")
         self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
@@ -185,9 +185,15 @@ class Page:
           await new Promise(r => setTimeout(r, %d));
           return document.getElementById('status-line').textContent; })()""" % (json.dumps(lines), wait_ms))
 
+    SETTLED = "!document.documentElement.hasAttribute('data-changing')"
+
     def click(self, element_id, wait_s):
+        """Click, once any change of page is over (clicks are ignored until then), then wait
+        for ``wait_s`` and for the change this click starts, if any."""
+        self.wait_for(self.SETTLED, 3)
         self.eval(f"document.getElementById('{element_id}').click(); 1")
         time.sleep(wait_s)
+        self.wait_for(self.SETTLED, 3)
 
     def wait_for(self, expr, timeout_s=20):
         """Poll until a JS expression is truthy; returns whether it became so."""
@@ -475,24 +481,55 @@ def run_layout(page, out):
             && !!document.querySelector('#goal-line svg.goal-mark path')
             && document.querySelectorAll('#goal-steps li svg.goal-mark').length === document.querySelectorAll('#goal-steps li').length"""),
               "drawn marks: no glyph icons; chevrons, the goal tick and the step marks are drawn")
-        # Square corners everywhere (the CRT layer's rounded screen corners are drawn by its
-        # ::before, which is not an element).
+        # Square corners everywhere but the CRT screen itself and the glass over it.
         radii = page.eval("""(() => { const seen = new Set();
-            for (const e of document.querySelectorAll('body *')) {
+            for (const e of document.querySelectorAll('body *:not(#screen, .glass)')) {
               const r = parseFloat(getComputedStyle(e).borderTopLeftRadius); if (r) seen.add(r); }
             for (const e of document.querySelectorAll('#map rect[rx]')) seen.add(+e.getAttribute('rx'));
             return [...seen].sort((a, b) => a - b); })()""")
         check(radii == [], f"square corners everywhere ({radii})")
-        # Only headings and the goal glow (as text): no box glows, no filters. The CRT look
-        # is one layer on top that never takes a click.
-        glows = page.eval("""[...document.querySelectorAll('body *')].filter(e => {
+        # Glows and filters belong to the CRT screen only (crt.css), and never blur text to read.
+        glows = page.eval("""[...document.querySelectorAll('body *:not(.crt *)')].filter(e => {
             const c = getComputedStyle(e);
-            return (c.filter && c.filter !== 'none') || /rgba?\\([^)]*\\) 0px 0px [1-9]/.test(c.boxShadow); })
+            return (c.filter !== 'none' && !c.filter.includes('#crt-')) || /rgba?\\([^)]*\\) 0px 0px [1-9][^,]*px(?! inset)$/.test(c.boxShadow); })
           .map(e => e.id || (e.className.baseVal ?? e.className))""")
-        check(glows == [], "no box glows or filters" + (f": {glows[:5]}" if glows else ""))
-        r = page.eval("""(() => { const c = [...document.querySelectorAll('.crt')];
-            return {layers: c.length, clicks: getComputedStyle(c[0]).pointerEvents, moves: getComputedStyle(c[0]).animationName}; })()""")
-        check(r == {"layers": 1, "clicks": "none", "moves": "none"}, f"one CRT layer, still, and clicks go through it ({r})")
+        check(glows == [], "no box glows or stray filters" + (f": {glows[:5]}" if glows else ""))
+        wobbly = page.eval("""['#term', '#log', '#status-line'].filter(s => {
+            for (let e = document.querySelector(s); e.id !== 'screen'; e = e.parentElement)
+              if (getComputedStyle(e).filter !== 'none') return true;
+            return false; })""")
+        check(wobbly == [], f"terminal, log and status text stay out of the wobble ({wobbly})")
+        r = page.eval("""(() => { const css = (s) => getComputedStyle(document.querySelector(s));
+            return {curve: css('#screen').filter.includes('#crt-'), inside: !!document.querySelector('#screen > .crt'),
+              clicks: [css('.crt').pointerEvents, css('.glass').pointerEvents]}; })()""")
+        check(r == {"curve": True, "inside": True, "clicks": ["none", "none"]},
+              f"the screen is curved with its layers inside, and clicks go through them ({r})")
+        moving = """(async () => { const at = () => document.querySelector('.signal').getAttribute('stroke-dashoffset');
+            const a = at(); await new Promise(r => setTimeout(r, 300)); return at() !== a; })()"""
+        check(page.eval(moving), "effects on: the signal runs along the cables")
+        page.eval("document.documentElement.setAttribute('data-motion', 'reduce'); 1")
+        time.sleep(0.2)
+        check(not page.eval(moving) and page.eval("getComputedStyle(document.getElementById('screen')).filter !== 'none'"),
+              "reduced motion: nothing moves, the curve stays")
+        page.eval("document.documentElement.setAttribute('data-motion', 'full'); 1")
+        page.click("fx-btn", 0.2)
+        check(not page.eval(moving) and page.eval("getComputedStyle(document.getElementById('screen')).filter === 'none'"
+              " && getComputedStyle(document.querySelector('.glass')).display === 'none'"), "FX button: effects off, flat and still")
+        page.click("fx-btn", 0.2)
+        check(page.eval(moving), "FX button: effects on again")
+        # Changing view: one short tear, with clicks ignored until it is over; a fade without effects.
+        change = """(async () => { const root = document.documentElement, btn = document.getElementById('briefing-btn');
+            const open = () => btn.getAttribute('aria-expanded'); const was = open(); let tore = false; const t = performance.now();
+            btn.click(); btn.click();
+            while (root.hasAttribute('data-changing')) { tore = tore || root.hasAttribute('data-tear'); btn.click();
+              await new Promise(r => requestAnimationFrame(r)); }
+            return {ms: performance.now() - t, tore, once: open() !== was}; })()"""
+        r = page.eval(change)
+        check(r["tore"] and r["once"] and r["ms"] >= 300, f"view change: the picture tears once, extra clicks ignored ({r})")
+        page.click("fx-btn", 0.2)
+        r = page.eval(change)
+        check(not r["tore"] and r["once"] and r["ms"] < 300, f"effects off: a plain fade ({r})")
+        page.click("fx-btn", 0.2)
         # Type: one monospace face throughout, the map included, and it has loaded.
         fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text, '
             + '#node-victim .node-role, #node-victim .node-addr, #term')]
@@ -1603,7 +1640,8 @@ def run_navigation(page, out):
               home: !!document.querySelector('#home-link[href="#/"]'),
               crumbs: [...document.querySelectorAll('#page-title a')].map(a => a.getAttribute('href')),
               current: document.querySelector('#page-title [aria-current="page"]')?.textContent,
-              fits: document.querySelector('.topbar').scrollWidth <= document.querySelector('.topbar').clientWidth }))()""")
+              fits: (t => [...t.querySelectorAll('*')].every(e => e.getBoundingClientRect().right <= t.getBoundingClientRect().right)
+                && document.getElementById('goal-line').getBoundingClientRect().left >= document.getElementById('fx-btn').getBoundingClientRect().right)(document.querySelector('.topbar')) }))()""")
             check(r["home"], f"{w}x{h}: Home icon links to the menu")
             check(r["crumbs"] == ["#/arp"] and r["current"] == "Level 1",
                   f"{w}x{h}: breadcrumb ARP > Level 1 ({r['crumbs']}, {r['current']})")
@@ -1642,7 +1680,8 @@ def run_navigation(page, out):
         check(page.eval("document.getElementById('goal-line').classList.contains('met')"), "won the level")
         r = page.eval("""(() => { const g = document.getElementById('goal-line'), t = document.querySelector('.topbar');
           return {h: g.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(g).fontSize),
-                  fits: t.scrollWidth <= t.clientWidth}; })()""")
+                  fits: g.getBoundingClientRect().right <= t.getBoundingClientRect().right
+                    && g.getBoundingClientRect().left >= document.getElementById('fx-btn').getBoundingClientRect().right}; })()""")
         check(r["h"] < r["fs"] * 2 and r["fits"], f"goal reached at 1280x720: the goal stays on one line ({r})")
         page.click("home-link", 0.8)
         check(not asking() and page.eval("location.hash") == "#/", "goal met: Home leaves without asking")

@@ -7,8 +7,6 @@
 body {
   margin: 0;
   height: 100vh;
-  display: grid;
-  place-items: center;
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
@@ -16,7 +14,7 @@ body {
   font-synthesis: none; /* the pixel fonts have one weight; a made-up bold is a blur */
 }
 
-/* The screen: the 1440x1024 design, as large as the window allows. */
+/* The page: the 1440x1024 design, as large as the window allows. */
 #root { position: relative; width: 14.4rem; height: 10.24rem; }
 
 h1, h2, h3, strong { font-weight: 400; }

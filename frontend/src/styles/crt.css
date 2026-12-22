@@ -1,29 +1,83 @@
-/* The CRT look: one fixed layer above the app that never takes a click. Nothing in it
-   moves. ?crt=off in the address takes it away (see crt.js). */
+/* The CRT screen (crt.js says what is on top of what). None of it takes a click. The FX
+   button in the level's header, or ?crt=off in the address, turns all of it off. */
 
-.crt {
+/* The tube: fills the window, clips to its rounded corners, and is bent as one picture. */
+#screen {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  display: grid;
+  place-items: center;
   overflow: hidden;
-  pointer-events: none;
+  isolation: isolate;
+  background: var(--bg);
+}
+[data-fx="on"] body { background: var(--bezel); }
+[data-fx="on"] #screen { border-radius: var(--crt-radius); }
+[data-fx="on"][data-curve] #screen { filter: url("#crt-curve"); }
+[data-fx="on"][data-curve][data-tear] #screen { filter: url("#crt-tear"); }
+[data-fx="on"][data-curve][data-tear] dialog[open] { filter: url("#crt-tear-card"); }
+.crt-filters { position: absolute; width: 0; height: 0; }
+
+.crt, .glass { position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: none; }
+[data-fx="off"] :is(.crt, .glass) { display: none; }
+.crt > * { position: absolute; inset: 0; }
+.crt-grain { width: 100%; height: 100%; opacity: var(--crt-grain); image-rendering: pixelated; }
+.crt-lines {
   background:
     repeating-linear-gradient(to bottom, rgba(0, 0, 0, var(--crt-scanline)) 0 1px, transparent 1px 4px),
-    radial-gradient(ellipse farthest-corner at center, transparent 60%, rgba(0, 0, 0, var(--crt-vignette)) 100%),
     repeating-linear-gradient(to bottom, rgba(217, 217, 217, 0.02) 0 1.07rem, transparent 1.07rem 2.14rem);
 }
-/* rounded screen corners: a hole with a dark surround and a faint edge line */
-.crt::before {
+.crt > .crt-roll { inset: 0 0 auto; height: 18vh; background: linear-gradient(to bottom, transparent, rgba(217, 255, 210, 0.035) 80%, transparent); }
+[data-motion="reduce"] .crt-roll { display: none; }
+/* the bright line that runs down while a page changes */
+.crt > .crt-sweep {
+  inset: -3px 0 auto;
+  height: 3px;
+  opacity: 0;
+  background: #e9ffe4;
+  box-shadow: 0 0 0.12rem 0.03rem var(--green);
+}
+.crt-flicker { background: #000000; opacity: 0; }
+
+.glass {
+  border-radius: var(--crt-radius);
+  background:
+    linear-gradient(118deg, transparent 12%, rgba(255, 255, 255, 0.028) 24%, rgba(255, 255, 255, 0.012) 36%, transparent 37%),
+    radial-gradient(ellipse farthest-corner at center, transparent 45%, rgba(0, 0, 0, calc(var(--crt-vignette) * 0.3)) 72%, rgba(0, 0, 0, var(--crt-vignette)) 100%);
+  box-shadow: inset 0 0 0.5rem rgba(0, 0, 0, 0.4);
+}
+
+/* ----- living lines: the map's cables, the icons and the panel borders ----- */
+[data-fx="on"] :is(#layer-links, .node-icon, .home-link .pixel-icon) { filter: url("#crt-line"); }
+
+/* A panel's border is drawn by a layer of its own, so that only the border wobbles and
+   the text inside stays crisp. */
+[data-fx="on"] :is(.panel, .terminal-box, .topbar) { --edge: var(--chrome); border-color: transparent; }
+[data-fx="on"] :is(.panel, .terminal-box) { position: relative; }
+[data-fx="on"] :is(.panel, .terminal-box, .topbar)::after {
   content: "";
   position: absolute;
-  inset: 0;
-  border: 2px solid rgba(217, 217, 217, 0.12);
-  border-radius: var(--crt-radius);
-  box-shadow: 0 0 0 100vmax var(--bezel);
+  z-index: 4;
+  inset: calc(-1 * var(--line));
+  border: var(--line) solid var(--edge);
+  filter: url("#crt-line");
+  pointer-events: none;
 }
-[data-crt="off"] .crt { display: none; }
+/* The title bar reaches under the border, so the wobble never opens a gap between them. */
+[data-fx="on"] :is(.panel, .terminal-box) > .panel-head {
+  height: 0.36rem;
+  margin: calc(-1 * var(--line)) calc(-1 * var(--line)) 0;
+  padding: var(--line) 0.08rem 0;
+}
+[data-fx="on"] .map-panel.replaying { --edge: var(--green); }
+[data-fx="on"] .map-panel.replaying::after { border-style: dashed; }
+[data-fx="on"] .terminal-box:has(#term-input:focus-visible) { --edge: var(--green); }
 
-/* Optional barrel curvature: the filter is built in crt.js. It goes on body, which fills
-   the window, so fixed layers inside it keep their place. */
-[data-crt-curve="on"]:not([data-crt="off"]) body { filter: url("#crt-curve"); }
-.crt-filter { position: absolute; width: 0; height: 0; }
+/* The signal running along each cable: quick and bright where the victim's traffic goes,
+   slow and faint elsewhere. */
+.signal { display: none; fill: none; stroke-width: 5; }
+[data-fx="on"] .signal { display: inline; }
+.signal[data-flow="busy"] { stroke: var(--fg); stroke-dasharray: 12 20; }
+.signal[data-flow="quiet"] { stroke: var(--chrome); stroke-dasharray: 4 30; opacity: 0.45; }
+.signal-attack[data-flow="busy"] { stroke: var(--green); }
+[data-fx="on"] :is(.cable-normal, .cable-poisoned, .cable-intercepted, .cable-idle) { stroke-opacity: 0.5; }
