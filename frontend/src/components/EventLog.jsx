@@ -3,6 +3,7 @@
 // so the first visible line is never cut in half.
 import { useLayoutEffect, useRef } from "react";
 import Mark from "./Mark.jsx";
+import { Hexagon } from "./PixelIcons.jsx";
 
 /**
  * @typedef {Object} LogEntry
@@ -96,6 +97,7 @@ export default function EventLog({ entries }) {
   return (
     <section className="panel plate log-panel" aria-label="Event log">
       <div className="panel-head">
+        <Hexagon />
         <h2>Event log</h2>
       </div>
       <ol id="log" className="log" ref={ref}>

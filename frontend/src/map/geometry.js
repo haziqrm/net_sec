@@ -1,24 +1,25 @@
-// Map layout. The hosts share one cable (a bus): the victim and the gateway sit on it,
-// and the attacker's drop cable joins it at a junction between them. Every size is in
-// SVG units; the viewBox is small enough that the smallest text (21 units) is at least
-// 13px on screen at 1280x720, even with the briefing drawer open.
+// Map layout. The hosts share one cable (a bus): the victim and the gateway sit at its
+// ends, and the attacker's drop cable joins it at a junction between them. Every size is
+// in SVG units, which are the design's pixels: the map is drawn one to one when the
+// window is 1440x1024. Its smallest text (19 units) is 13px on screen at 1280x720.
 // @ts-check
 
-export const VIEW_W = 820;
-export const VIEW_H = 390;
-export const NODE_W = 196;
-export const NODE_H = 92;
-export const BADGE_W = 374; // room for the title and the word "updated"
-export const ROW_H = 30;
-export const BADGE_HEAD = 32;
-export const CH = 12.6; // width of one character of 21-unit monospace text
-export const BUS_Y = 166;
+export const VIEW_W = 771;
+export const VIEW_H = 375;
+export const NODE_W = 184; // a host's area: its icon, name and addresses
+export const NODE_H = 128;
+export const BADGE_W = 308; // room for the title and the word "updated"
+export const ROW_H = 20;
+export const BADGE_HEAD = 22;
+export const CH = 11.4; // width of one character of 19-unit monospace text
+export const BUS_Y = 105;
+const LINK_GAP = 90; // from the middle of a host to where its cable ends
 
-/** Plate centres for the level's hosts. Victim left, gateway right, attacker below. */
+/** Centres of the level's hosts. Victim left, gateway right, attacker below. */
 const PLACES = {
-  victim: { x: 118, y: 166, badge: "above-left" },
-  gateway: { x: 702, y: 166, badge: "above-right" },
-  attacker: { x: 318, y: 300, badge: "right" },
+  victim: { x: 158, y: 130, badge: "above-left" },
+  gateway: { x: 619, y: 130, badge: "above-right" },
+  attacker: { x: 386, y: 297, badge: "right" },
 };
 
 export const ICON = { victim: "icon-laptop", gateway: "icon-router", attacker: "icon-hood" };
@@ -29,7 +30,7 @@ export const ICON = { victim: "icon-laptop", gateway: "icon-router", attacker: "
  */
 
 /**
- * Plate centres, the junction, and where each host's cable meets its plate.
+ * Host centres, the junction, and where each host's cable ends beside it.
  * @param {import("../types").Host[]} hosts
  * @returns {Geometry}
  */
@@ -45,9 +46,9 @@ export function geometry(hosts) {
   /** @type {Record<string, Point>} */
   const port = {};
   for (const [name, p] of Object.entries(pos)) {
-    if (name === "attacker") port[name] = { x: p.x, y: p.y - NODE_H / 2 };
-    else if (p.x < junction.x) port[name] = { x: p.x + NODE_W / 2, y: BUS_Y };
-    else port[name] = { x: p.x - NODE_W / 2, y: BUS_Y };
+    if (name === "attacker") port[name] = { x: p.x, y: p.y - LINK_GAP };
+    else if (p.x < junction.x) port[name] = { x: p.x + LINK_GAP, y: BUS_Y };
+    else port[name] = { x: p.x - LINK_GAP, y: BUS_Y };
   }
   return { pos, junction, port };
 }

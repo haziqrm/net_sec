@@ -4,6 +4,8 @@
 // MACs on the map are always short ("..:09"). Full MACs appear only in the terminal
 // and, once discovered, in the host details tooltip.
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
+import { MARK_PATHS } from "../components/Mark.jsx";
+import { IconRects, iconBox } from "../components/PixelIcons.jsx";
 import { knows, linkStates, shortMacs } from "../format.js";
 import { animatePackets } from "./packets.js";
 import {
@@ -11,44 +13,33 @@ import {
 } from "./geometry.js";
 
 function Icons() {
-  const sym = (id, paths) => (
-    <symbol id={id} viewBox="0 0 24 24" key={id}>
-      {paths.map((d) => <path key={d} d={d} />)}
-    </symbol>
+  const sym = (id, name) => (
+    <symbol id={id} viewBox={iconBox(name)} shapeRendering="crispEdges" key={id}><IconRects name={name} /></symbol>
+  );
+  const mark = (id, name) => (
+    <symbol id={id} viewBox="0 0 12 12" shapeRendering="crispEdges" key={id}><path d={MARK_PATHS[name]} /></symbol>
   );
   return (
     <defs>
-      {sym("icon-laptop", ["M4 5h16v10H4z", "M2 18h20l-2 2H4z", "M7 8h6"])}
-      {sym("icon-router", [
-        "M3 13h18v6H3z", "M7 16h.01M11 16h.01", "M8 13l-2-6M16 13l2-6", "M9 5a5 5 0 0 1 6 0M7 3a8 8 0 0 1 10 0",
-      ])}
-      {sym("icon-hood", [
-        "M12 2C7 2 4 6 4 11v9h16v-9c0-5-3-9-8-9z", "M8 12c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5v3H8z", "M10 12.5h.01M14 12.5h.01",
-      ])}
-      {sym("icon-lock", ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3", "M12 15v2"])}
-      {sym("icon-eye", ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z"])}
+      {sym(ICON.victim, "victim")}
+      {sym(ICON.gateway, "gateway")}
+      {sym(ICON.attacker, "attacker")}
+      {mark("icon-lock", "lock")}
+      {mark("icon-eye", "eye")}
     </defs>
   );
 }
 
-const Use = ({ id, x, y, size, className }) => (
-  <use href={`#${id}`} x={x} y={y} width={size} height={size} className={className} />
+const Use = ({ id, x, y, w, h = w, className }) => (
+  <use href={`#${id}`} x={x} y={y} width={w} height={h} className={className} />
 );
 
-// Three strokes give a cable some depth: a dark casing, the coloured core, a thin shine.
 function Cable({ id, a, b, state }) {
-  const d = `M${a.x},${a.y} L${b.x},${b.y}`;
-  return (
-    <g id={id} className={`cable cable-${state}`}>
-      <path d={d} className="cable-casing" />
-      <path d={d} className="cable-core" />
-      <path d={d} className="cable-shine" />
-    </g>
-  );
+  return <path id={id} d={`M${a.x},${a.y} L${b.x},${b.y}`} className={`cable cable-${state}`} />;
 }
 
-// A cable's state as a plain label: coloured text cut out of the cable by a halo in
-// the map's own background colour, not a filled box.
+// A cable's state as a plain label: text cut out of the cable by a halo in the map's own
+// background colour, not a filled box.
 function Tag({ x, y, text, cls }) {
   return (
     <g className={`tag ${cls}`}>
@@ -65,24 +56,23 @@ function Cables({ snap, geo }) {
       {port.victim && <Cable id="link-victim-junction" a={port.victim} b={junction} state={victimSide} />}
       {port.gateway && <Cable id="link-junction-gateway" a={junction} b={port.gateway} state={toGateway} />}
       {port.attacker && <Cable id="link-junction-attacker" a={junction} b={port.attacker} state={toAttacker} />}
-      <circle cx={junction.x} cy={junction.y} r={8} className={`junction cable-${victimSide}`} />
     </g>
   );
 }
 
-// Tags cross the attacker's drop cable, kept clear of the victim's plate.
+// Tags cross the attacker's drop cable, in the gap between the victim's and the
+// gateway's names.
 function Tags({ snap, geo }) {
   const { toGateway, toAttacker } = linkStates(snap);
   const { port, junction } = geo;
-  const midDrop = (junction.y + (port.attacker ? port.attacker.y : junction.y)) / 2;
-  const tagX = (text) => Math.max(junction.x, (port.victim ? port.victim.x : 0) + (text.length * CH + 20) / 2 + 10);
+  const midDrop = (junction.y + (port.attacker ? port.attacker.y : junction.y)) / 2 - 8;
   const drop = toAttacker === "intercepted" ? ["intercepted (not forwarded)", "tag-intercepted"]
     : toAttacker === "poisoned" ? ["poisoned", "tag-poisoned"] : null;
   return (
     <g id="layer-tags">
-      {drop && <Tag x={tagX(drop[0])} y={midDrop} text={drop[0]} cls={drop[1]} />}
+      {drop && <Tag x={junction.x} y={midDrop} text={drop[0]} cls={drop[1]} />}
       {toGateway === "bypassed" && port.gateway && (
-        <Tag x={(junction.x + port.gateway.x) / 2} y={BUS_Y - 36} text="bypassed" cls="tag-bypassed" />
+        <Tag x={(junction.x + port.gateway.x) / 2} y={BUS_Y - 20} text="bypassed" cls="tag-bypassed" />
       )}
     </g>
   );
@@ -93,7 +83,7 @@ function HostNode({ host, p, reveal, described, lit }) {
   const known = knows(reveal, host.name);
   const x = p.x - NODE_W / 2;
   const y = p.y - NODE_H / 2;
-  const tx = x + 74;
+  const [iw, ih] = isYou ? [90, 67.5] : [75, 56.25];
   // Focusable so the details tooltip works from the keyboard. The name holds no addresses.
   return (
     <g
@@ -104,16 +94,14 @@ function HostNode({ host, p, reveal, described, lit }) {
       aria-label={isYou ? "your host (you)" : `${host.role} host`}
       aria-describedby={described ? "map-tip" : undefined}
     >
-      <ellipse cx={p.x} cy={y + NODE_H + 12} rx={NODE_W * 0.46} ry={8} className="node-shadow" />
-      <rect x={x} y={y + 6} width={NODE_W} height={NODE_H} rx={12} className="node-base" />
-      <rect x={x} y={y} width={NODE_W} height={NODE_H} rx={12} className="node-plate" />
-      <path d={`M${x + 12},${y + 2.5} H${x + NODE_W - 12}`} className="node-bevel" />
-      <Use id={ICON[host.name] || "icon-laptop"} x={x + 12} y={y + 20} size={50} className="node-icon" />
-      <text x={tx} y={y + 30} className="node-role">{isYou ? "YOU" : host.role}</text>
-      <text x={tx} y={y + 57} className="node-addr">{known ? host.ip : "IP ?"}</text>
-      <text x={tx} y={y + 82} className="node-addr">{known ? shortMacs(host.mac) : "MAC ?"}</text>
+      <rect x={x} y={y} width={NODE_W} height={NODE_H} className="node-plate" />
+      <Use id={ICON[host.name] || ICON.victim} x={p.x - iw / 2} y={p.y + 3 - ih} w={iw} h={ih} className="node-icon" />
+      <text x={p.x} y={p.y + 35} textAnchor="middle" className="node-role">{isYou ? "YOU" : host.role}</text>
+      <text x={p.x} y={p.y + 57} textAnchor="middle" className="node-addr">
+        {known ? host.ip : "IP ?"}|{known ? shortMacs(host.mac) : "MAC ?"}
+      </text>
       {/* The worked example's highlight: a drawn outline, not only a colour. */}
-      {lit && <rect x={x - 10} y={y - 10} width={NODE_W + 20} height={NODE_H + 26} rx={12} className="spot-ring" />}
+      {lit && <rect x={x - 6} y={y - 1} width={NODE_W + 12} height={NODE_H + 5} className="spot-ring" />}
     </g>
   );
 }
@@ -122,30 +110,29 @@ function HostNode({ host, p, reveal, described, lit }) {
 function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
   const hidden = !knows(reveal, host.name);
   const rows = hidden || !host.arp.length ? [null] : host.arp;
-  const h = BADGE_HEAD + rows.length * ROW_H + 8;
+  const h = BADGE_HEAD + rows.length * ROW_H + 4;
   let x;
   let y;
-  if (p.badge === "above-left") { x = p.x - NODE_W / 2; y = p.y - NODE_H / 2 - 12 - h; }
-  else if (p.badge === "above-right") { x = p.x + NODE_W / 2 - BADGE_W; y = p.y - NODE_H / 2 - 12 - h; }
+  if (p.badge === "above-left" || p.badge === "above-right") { x = p.x - BADGE_W / 2; y = p.y - NODE_H / 2 - 6 - h; }
   else { x = p.x + NODE_W / 2 + 20; y = p.y - NODE_H / 2 - 6; }
 
   const changed = !hidden && host.arp.some((r) => r.changed);
   return (
     <g id={`badge-${host.name}`} className={"badge" + (changed ? " badge-changed" : "") + (lit ? " lit" : "")}>
-      {lit && <rect x={x - 8} y={y - 8} width={BADGE_W + 16} height={h + 16} rx={12} className="spot-ring" />}
-      <rect x={x} y={y} width={BADGE_W} height={h} rx={6} className="badge-box" />
-      <text x={x + 12} y={y + 24} className="badge-title">
+      {lit && <rect x={x - 3} y={y - 5} width={BADGE_W + 6} height={h + 6} className="spot-ring" />}
+      <rect x={x} y={y} width={BADGE_W} height={h} className="badge-box" />
+      <text x={x + 6} y={y + 17} className="badge-title">
         {host.name === "attacker" ? "your ARP table" : `${host.name}'s ARP table`}
       </text>
-      {/* Changed by the last command: a word in the warning colour, not a filled chip. */}
+      {/* Changed by the last command: a green word, not a filled chip. */}
       {changed && (
-        <text x={x + BADGE_W - 12} y={y + 24} textAnchor="end" className="chip-text">updated</text>
+        <text x={x + BADGE_W - 6} y={y + 17} textAnchor="end" className="chip-text">updated</text>
       )}
       {rows.map((row, i) => {
         const ry = y + BADGE_HEAD + i * ROW_H;
         if (row === null) {
           return (
-            <text key="empty" x={x + 12} y={ry + 22} className="badge-empty">
+            <text key="empty" x={x + 6} y={ry + 15} className="badge-empty">
               {hidden ? "scan to discover" : "(empty)"}
             </text>
           );
@@ -155,13 +142,13 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
         return (
           <g key={row.ip}>
             {row.changed && (
-              <rect x={x + 4} y={ry + 1} width={BADGE_W - 8} height={ROW_H - 2} rx={6} className="row-changed" />
+              <rect x={x} y={ry - 1} width={BADGE_W} height={ROW_H + 1} className="row-changed" />
             )}
-            <text x={x + 14} y={ry + 22} className="badge-row">
+            <text x={x + 6} y={ry + 15} className="badge-row">
               <tspan>{`${row.ip} → ${shortMacs(row.mac)} `}</tspan>
               <tspan className={wrong ? "owner-bad" : "owner"}>{wrong ? `${owner}!` : owner}</tspan>
             </text>
-            {row.locked && <Use id="icon-lock" x={x + BADGE_W - 36} y={ry + 3} size={24} className="lock-icon" />}
+            {row.locked && <Use id="icon-lock" x={x + BADGE_W - 22} y={ry} w={18} className="lock-icon" />}
           </g>
         );
       })}
@@ -173,14 +160,14 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
 function CapturedCounter({ p, count, lit }) {
   const text = `captured: ${count}`;
   const x = p.x + NODE_W / 2 + 20;
-  const y = p.y - 18;
-  const w = 42 + text.length * CH + 12;
+  const y = p.y - 60;
+  const w = 32 + text.length * CH + 8;
   return (
     <g id="captured-counter" className={"counter" + (count > 0 ? " counter-hit" : "") + (lit ? " lit" : "")}>
-      {lit && <rect x={x - 8} y={y - 8} width={w + 16} height={52} rx={12} className="spot-ring" />}
-      <rect x={x} y={y} width={w} height={36} rx={6} className="badge-box" />
-      <Use id="icon-eye" x={x + 12} y={y + 7} size={22} className="eye-icon" />
-      <text x={x + 42} y={y + 25} className="badge-extra">{text}</text>
+      {lit && <rect x={x - 8} y={y - 8} width={w + 16} height={44} className="spot-ring" />}
+      <rect x={x} y={y} width={w} height={28} className="badge-box" />
+      <Use id="icon-eye" x={x + 4} y={y + 4} w={20} className="eye-icon" />
+      <text x={x + 32} y={y + 20} className="badge-extra">{text}</text>
     </g>
   );
 }

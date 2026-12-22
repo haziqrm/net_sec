@@ -52,6 +52,9 @@ function ArpChange({ change }) {
   );
 }
 
+/** A middle dot, drawn as a small square: the pixel font has no such character. */
+const Dot = () => <span className="dot">·</span>;
+
 /** Text with `backticked` parts as <code>. Rendered as text, never as HTML. */
 function WithCode({ text }) {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
@@ -65,7 +68,7 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
   const cls = !message ? "" : kind === "feedback" ? ` coach-${message.level}` : ` coach-${kind}`;
   const label = !message ? ""
     : isHint ? `Hint ${message.hint} of ${message.total}`
-    : kind === "caption" ? (message.step ? `Worked example · step ${message.step} of ${message.total}` : "Worked example")
+    : kind === "caption" ? (message.step ? <>Worked example <Dot /> step {message.step} of {message.total}</> : "Worked example")
     : "Last command";
 
   const next = () => {
@@ -111,7 +114,7 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
           </div>
           {kind !== "caption" && (
             <button type="button" className="coach-close" aria-label="Dismiss" ref={closeRef} onClick={onDismiss}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              <Mark name="cross" />
             </button>
           )}
         </>

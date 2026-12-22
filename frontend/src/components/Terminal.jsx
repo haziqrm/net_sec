@@ -3,6 +3,7 @@
 // Text from the server is rendered as text, never as HTML.
 import { useEffect, useLayoutEffect, useRef } from "react";
 import Coach from "./Coach.jsx";
+import { Hexagon } from "./PixelIcons.jsx";
 
 export const PROMPT = "attacker#";
 
@@ -84,47 +85,50 @@ export default function Terminal({
   };
 
   return (
-    <section className="panel plate terminal-panel" aria-label="Terminal">
-      <div className="panel-head">
-        <h2>Terminal</h2>
-      </div>
-      <div id="term" className="terminal" aria-live="polite" ref={termRef} onClick={focusInput} onScroll={onScroll}>
-        <div id="term-out" ref={outRef}>
-          {lines.map((l) =>
-            l.echo ? (
-              // A line still being typed (worked example) is kept from screen readers
-              // until it is complete, so it is read once, not a letter at a time.
-              <div key={l.id} className={l.cls + (l.typing ? " typing" : "")} aria-hidden={l.typing || undefined}>
-                <span className="prompt">{l.prompt}</span>
-                {l.text}
-              </div>
-            ) : (
-              <div key={l.id} className={l.cls || undefined}>{l.text}</div>
-            ),
-          )}
+    <section className="terminal-panel" aria-label="Terminal">
+      <div className="terminal-box">
+        <div className="panel-head">
+          <Hexagon />
+          <h2>Terminal</h2>
         </div>
-        <form id="term-form" className="term-line" autoComplete="off" onSubmit={submit}>
-          <label htmlFor="term-input" className="prompt">{PROMPT}</label>
-          <input
-            id="term-input"
-            ref={inputRef}
-            type="text"
-            maxLength={200}
-            spellCheck={false}
-            autoCapitalize="off"
-            onKeyDown={keyDown}
-            disabled={!!readOnly}
-            placeholder={readOnly ? `${readOnly === "example" ? "Worked example" : "Replay"}: use the buttons under the map` : undefined}
-          />
-        </form>
+        <div id="term" className="terminal" aria-live="polite" ref={termRef} onClick={focusInput} onScroll={onScroll}>
+          <div id="term-out" ref={outRef}>
+            {lines.map((l) =>
+              l.echo ? (
+                // A line still being typed (worked example) is kept from screen readers
+                // until it is complete, so it is read once, not a letter at a time.
+                <div key={l.id} className={l.cls + (l.typing ? " typing" : "")} aria-hidden={l.typing || undefined}>
+                  <span className="prompt">{l.prompt}</span>
+                  {l.text}
+                </div>
+              ) : (
+                <div key={l.id} className={l.cls || undefined}>{l.text}</div>
+              ),
+            )}
+          </div>
+          <form id="term-form" className="term-line" autoComplete="off" onSubmit={submit}>
+            <label htmlFor="term-input" className="prompt">{PROMPT}</label>
+            <input
+              id="term-input"
+              ref={inputRef}
+              type="text"
+              maxLength={200}
+              spellCheck={false}
+              autoCapitalize="off"
+              onKeyDown={keyDown}
+              disabled={!!readOnly}
+              placeholder={readOnly ? `${readOnly === "example" ? "Worked example" : "Replay"}: use the buttons under the map` : undefined}
+            />
+          </form>
+        </div>
+        <Coach message={coach} onDismiss={onDismissCoach} onNextHint={onNextHint} onExample={onExample} />
       </div>
-      <Coach message={coach} onDismiss={onDismissCoach} onNextHint={onNextHint} onExample={onExample} />
       <div className="controls">
-        <button id="hint-btn" type="button" className="key" disabled={hintDisabled} onClick={onHint}>Hint</button>
+        <button id="hint-btn" type="button" className="key primary" disabled={hintDisabled} onClick={onHint}>Hint</button>
         <button id="example-btn" type="button" className="key" disabled={exampleDisabled} onClick={onExample}>
           Worked Example
         </button>
-        <button id="reset-btn" type="button" className="key" onClick={onReset}>Reset</button>
+        <button id="reset-btn" type="button" className="key danger" onClick={onReset}>Reset</button>
       </div>
     </section>
   );

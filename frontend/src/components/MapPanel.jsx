@@ -1,7 +1,8 @@
-// Map panel: header, walkthrough banner, the map (with the briefing drawer over its
-// left side), the walkthrough stepper, then the status line and a legend of the cable
-// states currently shown.
+// Map panel: title bar, a legend of the cable states currently shown and the defence
+// switch, the walkthrough banner, the map (with the briefing drawer over its left side),
+// the walkthrough stepper, then the status line.
 import { presentStates, statusOf } from "../format.js";
+import { Hexagon } from "./PixelIcons.jsx";
 
 const TITLE = { defended: "Replay: defended network.", example: "Worked example." };
 
@@ -60,15 +61,16 @@ export default function MapPanel({
   return (
     <section className={"panel plate map-panel" + (walk ? " replaying" : "")} aria-label="Network map">
       <div className="panel-head">
-        {/* In the worked example the head carries the large step line; the panel's own
-            heading stays for screen readers. */}
-        <h2 className={example ? "sr-only" : undefined}>Network</h2>
-        {example && (
-          <div className="walk-head">
-            <span id="walk-pos" className="walk-pos" aria-live="polite">{where(walk)}</span>
-            <h3 id="walk-title" className="walk-title">{walk.title}</h3>
-          </div>
-        )}
+        <Hexagon />
+        <h2>Network map</h2>
+      </div>
+      <div className="map-tools">
+        {/* Only the cable states on the map right now. */}
+        <div className="legend" aria-label="Cable states on the map">
+          {(snap ? presentStates(snap) : []).map((name) => (
+            <span key={name} data-state={name}><i className={`sw sw-${name}`} />{name}</span>
+          ))}
+        </div>
         {/* Restarts the level with the defence on or off (after a confirm). */}
         <button
           id="defence-switch"
@@ -85,6 +87,12 @@ export default function MapPanel({
         </button>
       </div>
       <div id="replay-banner" className={"replay-banner" + (example ? " walk-banner" : "")} hidden={!walk}>
+        {example && (
+          <div className="walk-head">
+            <span id="walk-pos" className="walk-pos" aria-live="polite">{where(walk)}</span>
+            <h3 id="walk-title" className="walk-title">{walk.title}</h3>
+          </div>
+        )}
         {example && <p id="replay-text" className="walk-caption">{walk.text}</p>}
         {walk && walk.mode !== "example" && (
           <div>
@@ -99,12 +107,6 @@ export default function MapPanel({
       {walk && <Stepper walk={walk} onBack={onBack} onNext={onNext} onAuto={onAuto} onExit={onExit} onTry={onTry} onSpeed={onSpeed} />}
       <div className="map-foot">
         <p id="status-line" className={("status-line " + status.cls).trim()} aria-live="polite">{status.text}</p>
-        {/* Only the cable states on the map right now. */}
-        <div className="legend" aria-label="Cable states on the map">
-          {(snap ? presentStates(snap) : []).map((name) => (
-            <span key={name} data-state={name}><i className={`sw sw-${name}`} />{name}</span>
-          ))}
-        </div>
       </div>
     </section>
   );

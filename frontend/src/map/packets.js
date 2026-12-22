@@ -1,11 +1,12 @@
-// Packet animation. Imperative on purpose: dots are added to the packets layer,
+// Packet animation. Imperative on purpose: squares are added to the packets layer,
 // moved with requestAnimationFrame, and removed, without any React state updates per
 // frame. React never renders children into that layer, so it leaves these alone.
 //
-// A packet is a dot with a soft glow (a blurred halo) and a short trail of fading
-// ghost dots behind it; when it lands, a ring spreads out from where it arrived.
-// With reduced motion nothing travels: the glowing dot is shown at its destination
-// for a moment, with no trail and no ring, and then the outcome mark appears.
+// A packet is a square with two smaller, fainter squares behind it: white for normal
+// traffic, green when it is part of the attack. When it lands, a square outline spreads
+// out from where it arrived. A rejected packet leaves a red cross in a box on the cable
+// where it was stopped. With reduced motion nothing travels: the square is shown at its
+// destination for a moment, with no trail and no outline, and then the mark appears.
 // @ts-check
 import { reducedMotion } from "../prefs.js";
 import { shortMacs } from "../format.js";
@@ -17,12 +18,14 @@ const TRAVEL_MS = 1000;
 const MARK_MS = 700;
 const STILL_MS = 450; // reduced motion: how long the dot is shown at its destination
 const RING_MS = 420;
-// Packets start and land this far out along the cable from a plate's edge, and the
-// arrival ring never grows past it, so neither covers a host's name or addresses.
-const LAND = 30;
-const RING_GROWTH = LAND - 12; // ring radius goes from 11 to 29, short of the plate
-const TRAIL = 4; // ghost dots behind a moving packet
-const TRAIL_GAP = 0.09; // how far behind each ghost is, as a share of the trip
+const SIZE = 18.75; // a packet's side
+// Packets start and land this far in from the end of a host's cable, so neither they nor
+// the arrival outline cover a host's name or addresses.
+const LAND = 10;
+const RING_GROWTH = 24; // how much wider the arrival outline gets
+const TRAIL = [{ size: 15, opacity: 0.6 }, { size: 9.4, opacity: 0.35 }]; // nearest first
+const TRAIL_GAP = 0.09; // how far behind each trailing square is, as a share of the trip
+const BLOCKED = 25.3; // side of the blocked-reply marker
 // The outcome under the host: a drawn tick or cross (not a text glyph) and a word.
 const OUTCOME_MARK = {
   accepted: { text: "accepted", cls: "mark-ok", glyph: "tick" },
@@ -31,7 +34,7 @@ const OUTCOME_MARK = {
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured (not forwarded)", cls: "mark-captured" },
 };
-const GLYPH = 20; // size of the drawn tick or cross, in map units
+const GLYPH = 18; // size of the drawn tick or cross, in map units
 const GLYPH_GAP = 6;
 
 /** @param {string} tag @param {Record<string, string|number>} [attrs] @param {string} [text] */
@@ -92,7 +95,7 @@ function along(points, k) {
   return points[points.length - 1];
 }
 
-/** A point LAND units out from where ``name``'s cable meets its plate, towards the junction. */
+/** A point LAND units in from the end of ``name``'s cable, towards the junction. */
 function landing(geo, name) {
   const p = geo.port[name];
   const dx = geo.junction.x - p.x;
@@ -102,11 +105,11 @@ function landing(geo, name) {
   return { x: p.x + dx * k, y: p.y + dy * k };
 }
 
-/** Where an outcome mark goes: beside the host, clear of its plate and its ARP card. */
+/** Where an outcome mark goes: beside the host, clear of its text and its ARP card. */
 function markSpot(geo, name) {
   const p = geo.pos[name];
-  if (name === "attacker") return { x: p.x - NODE_W / 2 - 14, y: p.y + 8, anchor: "end" };
-  return { x: p.x, y: p.y + NODE_H / 2 + 30, anchor: "middle" };
+  if (name === "attacker") return { x: p.x - NODE_W / 2 - 10, y: p.y - 8, anchor: "end" };
+  return { x: p.x, y: p.y + NODE_H / 2 + 26, anchor: "middle" };
 }
 
 /**
@@ -130,29 +133,33 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   const still = reducedMotion();
   const start = still ? path[path.length - 1] : path[0];
   const at = (node, p) => {
-    node.setAttribute("cx", String(p.x));
-    node.setAttribute("cy", String(p.y));
+    const half = Number(node.getAttribute("width")) / 2;
+    node.setAttribute("x", String(p.x - half));
+    node.setAttribute("y", String(p.y - half));
+  };
+  const square = (size, attrs) => {
+    const node = svg("rect", { width: size, height: size, ...attrs });
+    at(node, start);
+    return node;
   };
 
-  const g = svg("g", { class: `packet packet-${anim.kind}` });
+  // The forged reply, and traffic that ends up with the attacker, are the attack.
+  const attack = anim.kind === "arp" || anim.outcome === "intercepted";
+  const g = svg("g", { class: `packet ${attack ? "packet-attack" : "packet-normal"}` });
   const ghosts = [];
   if (!still) {
-    for (let i = TRAIL; i >= 1; i--) {
-      const ghost = svg("circle", {
-        r: 11 - i * 1.6, cx: start.x, cy: start.y, class: "packet-ghost",
-        "fill-opacity": (0.55 * (1 - i / (TRAIL + 1))).toFixed(2),
-      });
-      ghosts.unshift(ghost); // ghosts[0] is the nearest one
-      g.appendChild(ghost);
+    for (const { size, opacity } of TRAIL) {
+      const ghost = square(size, { class: "packet-ghost", "fill-opacity": opacity });
+      ghosts.push(ghost); // ghosts[0] is the nearest one
+      g.prepend(ghost);
     }
   }
-  const halo = svg("circle", { r: 20, cx: start.x, cy: start.y, class: "packet-halo" });
-  const dot = svg("circle", { r: 11, cx: start.x, cy: start.y, class: "packet-dot" });
-  // The label rides above the bus on a small plate, kept in the gap between the
-  // victim's and the gateway's plates so it never covers a host's name.
-  const labelBg = svg("rect", { class: "packet-label-bg", rx: 6, height: 30 });
+  const dot = square(SIZE, { class: "packet-dot" });
+  // The label rides above the bus on a small plate, kept in the gap between the victim
+  // and the gateway so it never covers a host's name.
+  const labelBg = svg("rect", { class: "packet-label-bg", height: 26 });
   const label = svg("text", { class: "packet-label", "text-anchor": "middle" }, opts.label || shortMacs(anim.label));
-  g.append(halo, dot, labelBg, label);
+  g.append(dot, labelBg, label);
   layer.appendChild(g);
   const width = label.getComputedTextLength() + 16;
   const busEnds = Object.entries(geo.port).filter(([n]) => n !== "attacker").map(([, q]) => q.x);
@@ -160,14 +167,13 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   const hi = Math.max(...busEnds) - width / 2 - 8;
   labelBg.setAttribute("width", String(width));
   const place = (p) => {
-    at(halo, p);
     at(dot, p);
     const x = lo <= hi ? Math.min(hi, Math.max(lo, p.x)) : (lo + hi) / 2;
-    const y = Math.min(p.y, BUS_Y) - 26;
+    const y = Math.min(p.y, BUS_Y) - 24;
     label.setAttribute("x", String(x));
     label.setAttribute("y", String(y));
     labelBg.setAttribute("x", String(x - width / 2));
-    labelBg.setAttribute("y", String(y - 22));
+    labelBg.setAttribute("y", String(y - 19));
   };
   place(start);
 
@@ -184,7 +190,7 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   }
   g.remove();
 
-  if (!still) arrivalRing(layer, path[path.length - 1], anim.kind, slow);
+  if (!still) arrivalRing(layer, path[path.length - 1], attack, slow);
 
   const mark = OUTCOME_MARK[anim.outcome];
   if (mark) {
@@ -198,14 +204,27 @@ async function animatePacket(layer, geo, anim, opts = {}) {
       const total = GLYPH + GLYPH_GAP + text.getComputedTextLength();
       const left = s.anchor === "end" ? s.x - total : s.anchor === "middle" ? s.x - total / 2 : s.x;
       text.setAttribute("x", String(left + GLYPH + GLYPH_GAP));
-      const at = `translate(${left} ${s.y - GLYPH + 3}) scale(${GLYPH / 24})`;
-      m.insertBefore(svg("path", { d: MARK_PATHS[mark.glyph], transform: at, class: "mark-glyph-halo" }), text);
-      m.insertBefore(svg("path", { d: MARK_PATHS[mark.glyph], transform: at, class: "mark-glyph" }), text);
+      const glyph = (x, y, size) => svg("path", {
+        d: MARK_PATHS[mark.glyph], transform: `translate(${x} ${y}) scale(${size / 12})`, class: "mark-glyph",
+      });
+      if (anim.outcome === "rejected") {
+        // The blocked reply: a red cross in a box on the cable, where the packet stopped.
+        const end = path[path.length - 1];
+        const box = square(BLOCKED, { class: "blocked-box" });
+        at(box, end);
+        const cross = glyph(end.x - 7, end.y - 7, 14);
+        cross.classList.add("blocked-cross");
+        m.insertBefore(box, text);
+        m.insertBefore(cross, text);
+        text.setAttribute("x", String(s.x - text.getComputedTextLength() / 2));
+      } else {
+        m.insertBefore(glyph(left, s.y - GLYPH + 2, GLYPH), text);
+      }
     } else {
       // Long marks go on two lines: "captured" / "(not forwarded)".
       const text = svg("text", { x: s.x, y: s.y, "text-anchor": s.anchor });
       mark.text.split(/ (?=\()/).forEach((part, i) => {
-        text.appendChild(svg("tspan", { x: s.x, dy: i ? 26 : 0 }, part));
+        text.appendChild(svg("tspan", { x: s.x, dy: i ? 22 : 0 }, part));
       });
       m.appendChild(text);
     }
@@ -214,12 +233,16 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   }
 }
 
-/** A ring that spreads out and fades where a packet lands. Not awaited. */
-function arrivalRing(layer, p, kind, slow = 1) {
-  const ring = svg("circle", { r: 11, cx: p.x, cy: p.y, class: `packet-ring packet-ring-${kind}` });
+/** A square outline that spreads out and fades where a packet lands. Not awaited. */
+function arrivalRing(layer, p, attack, slow = 1) {
+  const ring = svg("rect", { class: `packet-ring ${attack ? "packet-ring-attack" : "packet-ring-normal"}` });
   layer.appendChild(ring);
   tween(RING_MS * slow, (t) => {
-    ring.setAttribute("r", String(11 + RING_GROWTH * t));
+    const size = SIZE + RING_GROWTH * t;
+    ring.setAttribute("width", String(size));
+    ring.setAttribute("height", String(size));
+    ring.setAttribute("x", String(p.x - size / 2));
+    ring.setAttribute("y", String(p.y - size / 2));
     ring.setAttribute("stroke-opacity", (1 - t).toFixed(2));
   }).then(() => ring.remove());
 }
