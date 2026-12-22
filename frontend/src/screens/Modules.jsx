@@ -8,7 +8,8 @@ import { useLevels } from "../hooks/useLevels.js";
 export default function Modules() {
   const { modules, error } = useLevels();
   return (
-    <ScreenFrame id="modules" title="Choose your module:" back="#/" wide>
+    <ScreenFrame id="modules" windowTitle="Module select" back="#/"
+      title={<><span className="title-display">Choose your</span>{" "}<span className="title-rest">module:</span></>}>
       {error && <p className="screen-error" role="alert">{error}</p>}
       <ul className="module-row" aria-label="Modules">
         {(modules || []).map((m) => (
