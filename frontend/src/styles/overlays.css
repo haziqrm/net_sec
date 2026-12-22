@@ -1,0 +1,42 @@
+/* What opens over a screen: the confirm dialogs, the scenario card and the interface
+   tour. All are panels with a title bar. Nothing here moves. */
+
+dialog.confirm { position: fixed; width: 5.8rem; max-width: 92vw; padding: 0; color: var(--fg); font-size: 0.2rem; line-height: 1.35; overflow: hidden; }
+dialog.confirm::backdrop { background: var(--shade); }
+/* An open dialog sits above the CRT layer, so it has the scanlines itself. */
+dialog.confirm::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, var(--crt-scanline)) 0 1px, transparent 1px 4px);
+}
+[data-crt="off"] dialog.confirm::after { display: none; }
+dialog.confirm > p { margin: 0.22rem 0.24rem; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 0.12rem; padding: 0 0.24rem 0.24rem; }
+.confirm-actions button { padding: 0.12rem 0.18rem; }
+
+/* ----- scenario card ----- */
+dialog.intro { width: 6.6rem; }
+.intro-scene { display: block; width: 3.6rem; height: auto; margin: 0.24rem auto 0.1rem; }
+.intro-scene text { fill: var(--fg); font: 14px var(--mono); text-transform: uppercase; }
+.intro-scene .intro-attacker text { fill: var(--green); }
+.intro-cable { fill: none; stroke: var(--chrome); stroke-width: 4; }
+.intro-beats { margin: 0.12rem 0.24rem; padding-left: 0.36rem; }
+.intro-beats li + li { margin-top: 0.07rem; }
+dialog.intro > p.intro-safe { margin: 0.12rem 0.24rem 0.2rem; color: var(--chrome); }
+dialog.intro > p.intro-ask { margin: 0 0.24rem 0.2rem; color: var(--green); }
+
+/* ----- interface tour ----- */
+.tour { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.tour-dim { position: absolute; inset: 0; display: block; }
+.tour-shade { fill: var(--shade); pointer-events: auto; }
+.tour-block { fill: transparent; pointer-events: auto; }
+.tour-spot { fill: none; stroke: var(--green); stroke-width: 3; }
+.tour-card { position: fixed; width: 4.8rem; pointer-events: auto; font-size: 0.2rem; line-height: 1.35; }
+.tour-count { margin: 0.12rem 0.2rem 0; color: var(--chrome); }
+.tour-card p#tour-body { margin: 0.06rem 0.2rem 0.18rem; }
+.tour-card .tour-link { margin: 0 0.2rem 0.16rem; }
+.tour-actions { display: flex; align-items: center; gap: 0.1rem; padding: 0 0.2rem 0.2rem; }
+.tour-actions button { padding: 0.09rem 0.1rem; font-size: 0.18rem; white-space: nowrap; }
+.tour-gap { flex: 1; }

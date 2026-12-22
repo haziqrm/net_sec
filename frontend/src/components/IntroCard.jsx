@@ -5,11 +5,12 @@
 // Start. A native <dialog>: modal, keeps focus inside, and Esc starts the level.
 import { useEffect, useRef } from "react";
 import { ICON } from "../map/geometry.js";
+import { Hexagon } from "./PixelIcons.jsx";
 
 const SAFE = "Nothing here touches a real network.";
 
-// Where each host sits in the little drawing (viewBox 0 0 300 120).
-const SPOT = { victim: [40, 18], gateway: [220, 18], attacker: [130, 70] };
+// Where each host sits in the little drawing (viewBox 0 0 300 146).
+const SPOT = { victim: [30, 6], gateway: [214, 6], attacker: [122, 78] };
 const NAME = { victim: "victim", gateway: "gateway", attacker: "you" };
 
 function Scene({ hosts }) {
@@ -17,15 +18,15 @@ function Scene({ hosts }) {
   if (!shown.length) return null;
   const at = (h) => SPOT[h];
   return (
-    <svg className="intro-scene" viewBox="0 0 300 120" aria-hidden="true" focusable="false">
+    <svg className="intro-scene" viewBox="0 0 300 146" aria-hidden="true" focusable="false">
       {shown.includes("victim") && shown.includes("gateway") && (
-        <path className="intro-cable" d={`M${at("victim")[0] + 40},38 H${at("gateway")[0]}`} />
+        <path className="intro-cable" d={`M${at("victim")[0] + 66},30 H${at("gateway")[0] - 10}`} />
       )}
-      {shown.includes("attacker") && <path className="intro-cable" d="M150,38 V70" />}
+      {shown.includes("attacker") && <path className="intro-cable" d="M150,30 V68" />}
       {shown.map((h) => (
         <g key={h} className={`intro-host intro-${h}`}>
-          <use href={`#${ICON[h] || "icon-laptop"}`} x={at(h)[0]} y={at(h)[1]} width="40" height="40" className="node-icon" />
-          <text x={at(h)[0] + 20} y={at(h)[1] + 50} textAnchor="middle">{NAME[h]}</text>
+          <use href={`#${ICON[h] || "icon-laptop"}`} x={at(h)[0]} y={at(h)[1]} width="56" height="42" className="node-icon" />
+          <text x={at(h)[0] + 28} y={at(h)[1] + 62} textAnchor="middle">{NAME[h]}</text>
         </g>
       ))}
     </svg>
@@ -52,7 +53,7 @@ export default function IntroCard({ open, level, offerTour, onTour, onSkip }) {
   return (
     <dialog id="intro-dialog" className="plate confirm intro" ref={ref} aria-labelledby="intro-title"
       onCancel={(e) => { e.preventDefault(); onSkip(); }}>
-      <h2 id="intro-title">{level ? level.title : ""}</h2>
+      <div className="panel-head"><Hexagon /><h2 id="intro-title">{level ? level.title : ""}</h2></div>
       {intro && <Scene hosts={intro.scene} />}
       <ol id="intro-beats" className="intro-beats">
         {(intro ? intro.beats : []).map((b, i) => <li key={i}>{b}</li>)}

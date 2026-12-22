@@ -6,6 +6,7 @@
 // it except on interactive steps, so the tour cannot change the game on its own.
 // Keys: Esc skips the tour, Enter or Right goes on, Left goes back, Tab stays inside.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Hexagon } from "../components/PixelIcons.jsx";
 import { placeCard } from "./place.js";
 
 const PAD = 8; // room between the target and the spotlight's edge
@@ -160,7 +161,7 @@ export default function Tour({ steps, lastCommand, tipHost, onEnd, onEvent = () 
         <path className="tour-shade" d={`M0,0H${vw}V${vh}H0z ${hole}`} fillRule="evenodd" />
         {rect && !step.wait && <path className="tour-block" d={hole} />}
         {rect && (
-          <rect id="tour-spot" className="tour-spot" x={rect.left} y={rect.top} width={rect.width} height={rect.height} rx="12" />
+          <rect id="tour-spot" className="tour-spot" x={rect.left} y={rect.top} width={rect.width} height={rect.height} />
         )}
       </svg>
       <div
@@ -175,8 +176,8 @@ export default function Tour({ steps, lastCommand, tipHost, onEnd, onEvent = () 
         style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}
         data-side={pos ? pos.side : ""}
       >
+        <div className="panel-head"><Hexagon /><h2 id="tour-title">{step.title}</h2></div>
         <p id="tour-count" className="tour-count">{index + 1} / {steps.length}</p>
-        <h2 id="tour-title">{step.title}</h2>
         <p id="tour-body" aria-live="polite">{body}</p>
         {waiting && (
           <button id="tour-skip-step" type="button" className="tour-link" onClick={() => leave(index + 1)}>

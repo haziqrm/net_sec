@@ -2,6 +2,7 @@
 // the worked example, or restarting with the defence switched on or off.
 // A native <dialog>: modal, keeps focus inside, and Esc cancels it.
 import { useEffect, useRef } from "react";
+import { Hexagon } from "./PixelIcons.jsx";
 
 /**
  * @param {{id: string, open: boolean, title: string, text: string, confirmLabel: string,
@@ -19,7 +20,7 @@ export default function ConfirmDialog({ id, open, title, text, confirmLabel, onC
 
   return (
     <dialog id={`${id}-dialog`} className="plate confirm" ref={ref} onClose={onClose} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{title}</h2>
+      <div className="panel-head"><Hexagon /><h2 id={`${id}-title`}>{title}</h2></div>
       <p>{text}</p>
       <div className="confirm-actions">
         <button id={`${id}-cancel`} type="button" onClick={onClose}>Cancel</button>
