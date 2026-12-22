@@ -1,0 +1,77 @@
+/* The page, and the parts every screen is built from: panels, title bars, buttons,
+   icons and marks. Colours and the size unit come from tokens.css. Square corners
+   everywhere; only the screen's own corners are round (crt.css). */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 0.18rem/1.3 var(--mono);
+  font-synthesis: none; /* the pixel fonts have one weight; a made-up bold is a blur */
+}
+
+/* The screen: the 1440x1024 design, as large as the window allows. */
+#root { position: relative; width: 14.4rem; height: 10.24rem; }
+
+h1, h2, h3, strong { font-weight: 400; }
+p { margin: 0; }
+code { font-family: var(--mono); }
+[hidden] { display: none !important; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+::selection { background: var(--green); color: var(--bg); }
+* { scrollbar-color: var(--chrome) transparent; scrollbar-width: thin; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ----- panels and their title bars ----- */
+.panel, .terminal-box, dialog.confirm, .drawer, .tour-card {
+  background: var(--bg);
+  border: var(--line) solid var(--chrome);
+}
+.panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.08rem;
+  height: 0.33rem; /* 36 with the panel's own border, which is the same colour */
+  padding: 0 0.05rem;
+  background: var(--chrome);
+  color: var(--bg);
+}
+.panel-head h2 { margin: 0; font-size: 0.197rem; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+.hexagon { flex: none; width: 0.234rem; height: 0.27rem; fill: #000000; }
+
+/* ----- buttons ----- */
+button {
+  padding: 0.08rem 0.14rem;
+  border: var(--line) solid var(--fg);
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.1;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--bg-nested); }
+button:disabled { opacity: 0.45; cursor: default; }
+.primary { border-color: var(--green); color: var(--green); }
+.danger { border-color: var(--red); color: var(--red); }
+
+/* a button that reads as a link */
+.tour-link { padding: 0; border: 0; text-decoration: underline; text-underline-offset: 0.04rem; }
+.tour-link:hover:not(:disabled) { background: none; color: var(--green); }
+
+/* ----- icons and marks: squares in the current text colour ----- */
+.pixel-icon { display: block; }
+.mark { flex: none; width: 0.16rem; height: 0.16rem; fill: currentColor; }
+
+/* the middle dot, drawn: the pixel font does not have one */
+.dot { display: inline-block; width: 0.04rem; height: 0.04rem; margin: 0 0.06rem; vertical-align: middle; background: currentColor; font-size: 0; }

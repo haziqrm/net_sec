@@ -1,0 +1,48 @@
+/* Design tokens: fonts, colours, glows and the CRT settings. Every colour on the page
+   comes from here. One dark theme. tools/contrast.py checks the text/background pairs.
+
+   Sizes everywhere are in rem, and 1rem is 100 pixels of the 1440x1024 design: the root
+   size below fits the whole design inside the window and keeps its shape, so 0.225rem is
+   the design's 22.5px at any window size. */
+
+@font-face {
+  font-family: "VCR OSD Mono";
+  src: url("/assets/fonts/VCR_OSD_MONO_1.001.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Daydream";
+  src: url("/assets/fonts/Daydream_DEMO.otf") format("opentype");
+  font-display: block;
+}
+
+:root {
+  --mono: "VCR OSD Mono", monospace;
+  --display: "Daydream", monospace; /* display headings only: it has letters, no symbols */
+
+  --bg: #121212;         /* page and window background */
+  --bg-deep: #0A0A0A;    /* terminal, log, input backgrounds */
+  --bg-nested: #1C1C1C;  /* nested panels */
+  --chrome: #D9D9D9;     /* panel borders, title bars, secondary text, cables */
+  --fg: #FFFFFF;         /* normal text, normal traffic */
+  --green: #40FF00;      /* attacker, goal, attack traffic, primary action, toggle on */
+  --red: #FF3B30;        /* the blocked-reply marker and Reset; nowhere else */
+  --bezel: #050505;      /* outside the rounded screen corners */
+  --shade: rgba(0, 0, 0, 0.7); /* the page behind a dialog or around the tour's spotlight */
+
+  --glow-white: 0 0 0.14rem rgba(255, 255, 255, 0.45);
+  --glow-green: 0 0 0.13rem rgba(64, 255, 0, 0.7);
+  --glow-logo-white: 0 0 0.35rem rgba(255, 255, 255, 0.35);
+  --glow-logo-green: 0 0 0.31rem rgba(64, 255, 0, 0.7);
+
+  --line: 0.03rem;       /* panel and button borders */
+  --line-nested: 0.02rem;
+
+  /* CRT overlay (crt.css). Lower --crt-vignette for a weaker vignette, 0 for none. */
+  --crt-vignette: 0.14;
+  --crt-scanline: 0.12;
+  --crt-radius: 0.72rem;
+
+  color-scheme: dark;
+  font-size: min(calc(100vw / 14.4), calc(100vh / 10.24));
+}

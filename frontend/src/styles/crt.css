@@ -1,0 +1,29 @@
+/* The CRT look: one fixed layer above the app that never takes a click. Nothing in it
+   moves. ?crt=off in the address takes it away (see crt.js). */
+
+.crt {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, var(--crt-scanline)) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse farthest-corner at center, transparent 60%, rgba(0, 0, 0, var(--crt-vignette)) 100%),
+    repeating-linear-gradient(to bottom, rgba(217, 217, 217, 0.02) 0 1.07rem, transparent 1.07rem 2.14rem);
+}
+/* rounded screen corners: a hole with a dark surround and a faint edge line */
+.crt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgba(217, 217, 217, 0.12);
+  border-radius: var(--crt-radius);
+  box-shadow: 0 0 0 100vmax var(--bezel);
+}
+[data-crt="off"] .crt { display: none; }
+
+/* Optional barrel curvature: the filter is built in crt.js. It goes on body, which fills
+   the window, so fixed layers inside it keep their place. */
+[data-crt-curve="on"]:not([data-crt="off"]) body { filter: url("#crt-curve"); }
+.crt-filter { position: absolute; width: 0; height: 0; }

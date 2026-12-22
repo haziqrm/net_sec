@@ -1,12 +1,11 @@
 """WCAG contrast check for the page's theme tokens.
 
-Reads frontend/src/styles/theme.css, resolves the DARK (``:root``) and
-LIGHT (``[data-theme="light"]``) token sets, and computes the contrast ratio
-for every text/background pair the page uses.
+Reads the colours in frontend/src/styles/tokens.css (``:root``; there is one dark theme)
+and computes the contrast ratio for every text/background pair the page uses.
 
 Run ``python tools/contrast.py`` for a report; it exits with status 1 if any
 pair is below its minimum (4.5:1 for normal text, 3:1 for large text and
-non-text marks such as cable colours on the map).
+non-text marks such as cables on the map).
 """
 
 from __future__ import annotations
@@ -16,50 +15,30 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-THEME_CSS = Path(__file__).resolve().parents[1] / "frontend" / "src" / "styles" / "theme.css"
+THEME_CSS = Path(__file__).resolve().parents[1] / "frontend" / "src" / "styles" / "tokens.css"
 
 NORMAL = 4.5
 LARGE = 3.0
 
 # (text token, background token, minimum, where it is used)
 PAIRS: List[Tuple[str, str, float, str]] = [
-    ("ink", "bg", NORMAL, "page text"),
-    ("ink", "panel", NORMAL, "panel text"),
-    ("ink", "panel-raised", NORMAL, "log entries, labels"),
-    ("ink-dim", "panel", NORMAL, "secondary text"),
-    ("ink-dim", "panel-raised", NORMAL, "secondary text in log"),
-    ("ink-dim", "bg", NORMAL, "secondary text on page"),
-    ("ink", "highlight", NORMAL, "changed ARP row"),
-    ("accent", "highlight", NORMAL, "owner name in a changed ARP row"),
-    ("danger", "highlight", NORMAL, "wrong owner in a changed ARP row"),
-    ("lock", "highlight", LARGE, "lock icon in a changed ARP row (non-text)"),
-    ("ink-dim", "panel-deep", LARGE, "bypassed cable on its casing (non-text)"),
-    ("accent", "panel", NORMAL, "success text"),
-    ("accent", "panel-raised", NORMAL, "success text in log"),
-    ("poison", "panel", NORMAL, "warning text, teaching label, poisoned cable label"),
-    ("poison", "panel-raised", NORMAL, "warning text in log, 'updated' on the ARP card"),
-    ("danger", "panel", NORMAL, "error text, intercepted cable label"),
-    ("danger", "panel-raised", NORMAL, "error text in log"),
-    ("traffic", "panel", NORMAL, "victim's plate, traffic packets"),
-    ("traffic", "panel-raised", NORMAL, "info text in log"),
-    ("lock", "panel-raised", NORMAL, "locked marker"),
-    ("lock", "key", NORMAL, "Defence switch: On"),
-    ("panel-deep", "lock", LARGE, "Defence switch: knob on the filled track (non-text)"),
-    ("lock", "panel", LARGE, "Defence switch: filled track on the panel (non-text)"),
-    ("panel", "ink", NORMAL, "primary button (ink fill), selected speed"),
-    ("key-ink", "key", NORMAL, "button text"),
-    ("term-ink", "term-bg", NORMAL, "terminal output"),
-    ("term-dim", "term-bg", NORMAL, "terminal dim lines"),
-    ("term-prompt", "term-bg", NORMAL, "terminal prompt"),
-    ("term-sim", "term-bg", NORMAL, "[sim] lines"),
-    ("term-teach", "term-bg", NORMAL, "[teaching view] lines"),
-    ("term-replay", "term-bg", NORMAL, "replay lines"),
-    ("idle", "panel", LARGE, "unused cable (non-text)"),
-    ("key-edge", "bg", LARGE, "keycap's lower side on the page (non-text)"),
-    ("key-edge", "panel", LARGE, "keycap's lower side on a panel (non-text)"),
-    ("focus", "bg", LARGE, "focus ring (non-text)"),
-    ("focus", "panel", LARGE, "focus ring on panels (non-text)"),
-    ("focus", "panel-raised", LARGE, "focus ring on a map host (non-text)"),
+    ("fg", "bg", NORMAL, "page, panel and map text"),
+    ("fg", "bg-deep", NORMAL, "terminal output, coach text"),
+    ("fg", "bg-nested", NORMAL, "host details, packet labels, tooltips, hovered buttons"),
+    ("chrome", "bg", NORMAL, "secondary text, addresses, log times"),
+    ("chrome", "bg-deep", NORMAL, "terminal dim, [sim] and replay lines"),
+    ("chrome", "bg-nested", NORMAL, "changed ARP row, labels in host details"),
+    ("green", "bg", NORMAL, "goal, success text, primary buttons, cable labels"),
+    ("green", "bg-deep", NORMAL, "terminal prompt, [teaching view] lines, code in the coach"),
+    ("green", "bg-nested", NORMAL, "wrong owner in a changed ARP row, hovered primary button"),
+    ("red", "bg", NORMAL, "Reset"),
+    ("red", "bg-nested", NORMAL, "Reset, hovered"),
+    ("bg", "chrome", NORMAL, "title bars"),
+    ("bg", "green", NORMAL, "selected speed, completed tick, switch knob"),
+    ("chrome", "bg", LARGE, "panel borders and cables (non-text)"),
+    ("green", "bg", LARGE, "focus ring, attack cables and packets (non-text)"),
+    ("green", "bg-deep", LARGE, "focus ring on the terminal (non-text)"),
+    ("red", "bg", LARGE, "blocked-reply marker (non-text)"),
 ]
 
 TOKEN = re.compile(r"--([\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;")
@@ -72,10 +51,8 @@ def _block(css: str, selector: str) -> str:
 
 
 def themes(css: str) -> Dict[str, Dict[str, str]]:
-    """Token -> hex colour for each theme. LIGHT inherits anything it does not override."""
-    dark = dict(TOKEN.findall(_block(css, ":root")))
-    light = {**dark, **dict(TOKEN.findall(_block(css, '[data-theme="light"]')))}
-    return {"dark": dark, "light": light}
+    """Token -> hex colour for each theme. The page has one."""
+    return {"dark": dict(TOKEN.findall(_block(css, ":root")))}
 
 
 def _channel(c: float) -> float:
