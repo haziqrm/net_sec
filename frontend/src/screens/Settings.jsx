@@ -1,4 +1,4 @@
-// Settings (#/settings): theme, motion and the worked example's starting speed (kept in
+// Settings (#/settings): motion and the worked example's starting speed (kept in
 // this browser), replaying the introduction and resetting this session's progress, and
 // a note that everything here is a simulation.
 import { useState } from "react";
@@ -12,11 +12,11 @@ import { requestTour } from "../tour/firstRun.js";
 
 /**
  * One setting as a row of radio buttons.
- * @param {{id: string, label: string, value: string, options: [string, string][], onChange: (v: string) => void, note?: string}} props
+ * @param {{id: string, label: string, value: string, options: [string, string][], onChange: (v: string) => void, note?: string, hidden?: boolean}} props
  */
-function Choice({ id, label, value, options, onChange, note }) {
+function Choice({ id, label, value, options, onChange, note, hidden }) {
   return (
-    <fieldset className="setting" aria-describedby={note ? `${id}-note` : undefined}>
+    <fieldset className="setting" hidden={hidden} aria-describedby={note ? `${id}-note` : undefined}>
       <legend className="setting-label">{label}</legend>
       <div className="setting-options">
         {options.map(([v, text]) => (
@@ -42,9 +42,10 @@ export default function Settings() {
     : "Your choice here is used instead of your system's setting.";
 
   return (
-    <ScreenFrame id="settings" title="Settings" back="#/">
+    <ScreenFrame id="settings" windowTitle="Settings" title="Settings" back="#/">
       <div className="settings">
-        <Choice id="set-theme" label="Theme" value={theme}
+        {/* There is one dark theme for now: the choice still works but is not offered. */}
+        <Choice id="set-theme" label="Theme" value={theme} hidden
           options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]}
           onChange={(v) => { setTheme(/** @type {any} */ (v)); setThemeState(v); }} />
         <Choice id="set-motion" label="Motion" value={motion} note={motionNote}
