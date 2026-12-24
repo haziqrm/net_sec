@@ -305,7 +305,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   /** Hosts in the order arp-scan printed them (gateway first, then the victim). */
   const scanOrder = (frame) => {
     const byIp = Object.fromEntries(frame.snapshot.hosts.map((h) => [h.ip, h.name]));
-    return frame.output.map((l) => byIp[l.trim().split(/\s+/)[0]]).filter((n) => n && n !== "attacker");
+    return frame.output.map((l) => byIp[l.trim().split(/\s+/)[0]]).filter((n) => n && n !== frame.snapshot.player);
   };
 
   // Fetch the frames and show the start. The defended replay then plays itself; the
@@ -711,7 +711,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}
       />
-      <IntroCard open={intro === "card" && !!level} level={level} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
+      <IntroCard open={intro === "card" && !!level} level={level} snap={gameSnap} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
       {intro === "tour" && tourSteps.length > 0 && (
         <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent}
           doneLabel={tourKind.current && tourKind.current.readOnly ? "Done" : "Start level"} />

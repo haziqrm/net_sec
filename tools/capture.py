@@ -437,8 +437,8 @@ def run_layout(page, out):
         h0 = page.eval(term_h)
         check(page.eval("document.getElementById('coach').hidden"), "start: coach slot hidden")
         check(page.eval("document.getElementById('coach').getBoundingClientRect().height === 0"), "start: coach slot takes no space")
-        check(page.eval("document.querySelectorAll('#layer-badges .badge').length === 1 && !!document.getElementById('badge-victim')"),
-              "only the victim's ARP card is on the map")
+        check(page.eval("[...document.querySelectorAll('#layer-badges .badge')].map(e => e.id).join()") == "badge-victim,badge-gateway",
+              "the victim's and the gateway's ARP cards are on the map, not your own")
         check(page.eval("!!document.getElementById('captured-counter')"), "captured counter beside YOU")
         check(page.eval("!document.querySelector('.teaching')"), "no teaching-view tag")
         check(page.eval("document.getElementById('defence-switch')?.getAttribute('aria-checked') === 'false'"),

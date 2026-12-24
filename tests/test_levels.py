@@ -1,11 +1,14 @@
 """Tests for the module and level list behind the menus."""
 
 import json
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from playground.levels.registry import MODULES, PLACEHOLDER, levels_json, playable
+from playground.levels.arp_level1 import ARP_LEVEL_1
+from playground.levels.level import TIERS
+from playground.levels.registry import MODULES, LevelEntry, PLACEHOLDER, levels_json, playable
 from playground.server.app import create_app
 from playground.server.view import goal_json
 
@@ -31,6 +34,14 @@ def test_a_level_is_available_exactly_when_it_can_be_played(client):
     for m in modules:
         some = any(lv["status"] == "available" for lv in m["levels"])
         assert m["status"] == ("available" if some else "coming_soon")
+
+
+def test_every_level_has_a_known_tier(client):
+    levels = [lv for m in client.get("/api/levels").json()["modules"] for lv in m["levels"]]
+    assert all(lv["tier"] in TIERS for lv in levels)
+    assert ARP_LEVEL_1.tier == "course"
+    beyond = replace(ARP_LEVEL_1, tier="beyond")
+    assert LevelEntry("arp-9", 9, "Later", "Later", beyond).tier == "beyond"
 
 
 def test_every_playable_level_matches_its_entry_and_can_be_won():

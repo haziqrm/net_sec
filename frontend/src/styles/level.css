@@ -107,9 +107,9 @@
 
 .node-plate { fill: transparent; stroke: none; }
 .node-icon { color: var(--fg); }
-.node-attacker .node-icon, .intro-attacker .node-icon { color: var(--green); }
+.node-you .node-icon, .intro-you .node-icon { color: var(--green); }
 .node-role { fill: var(--fg); font-size: 22.5px; text-transform: uppercase; }
-.node-attacker .node-role { fill: var(--green); }
+.node-you .node-role { fill: var(--green); }
 .node-addr { fill: var(--chrome); font-size: 21.5px; }
 #map .node { cursor: help; outline: none; }
 #map .node:focus-visible .node-plate { stroke: var(--green); stroke-width: 4; }

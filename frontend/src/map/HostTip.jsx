@@ -42,8 +42,8 @@ function ArpList({ host, ownerKnown, ownerOfIp }) {
 function TipContent({ snap, reveal, name }) {
   const host = snap.hosts.find((h) => h.name === name);
   if (!host) return null;
-  const isYou = name === "attacker";
-  const known = knows(reveal, name);
+  const isYou = name === snap.player;
+  const known = knows(reveal, name, snap.player);
   const title = <div className="tip-title">{isYou ? "YOU" : host.role}</div>;
   if (!known) {
     return (
@@ -66,7 +66,7 @@ function TipContent({ snap, reveal, name }) {
       {isYou ? (
         <>
           <div className="tip-head">your ARP table</div>
-          <ArpList host={host} ownerKnown={(o) => knows(reveal, o)} ownerOfIp={ownerOfIp} />
+          <ArpList host={host} ownerKnown={(o) => knows(reveal, o, snap.player)} ownerOfIp={ownerOfIp} />
           <Field label="captured" value={`${count} packet${count === 1 ? "" : "s"}`} />
         </>
       ) : (

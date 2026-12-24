@@ -20,7 +20,7 @@ dialog.confirm > p { margin: 0.22rem 0.24rem; }
 dialog.intro { width: 6.6rem; }
 .intro-scene { display: block; width: 3.6rem; height: auto; margin: 0.24rem auto 0.1rem; }
 .intro-scene text { fill: var(--fg); font: 14px var(--mono); text-transform: uppercase; }
-.intro-scene .intro-attacker text { fill: var(--green); }
+.intro-scene .intro-you text { fill: var(--green); }
 .intro-cable { fill: none; stroke: var(--chrome); stroke-width: 4; }
 .intro-beats { margin: 0.12rem 0.24rem; padding-left: 0.36rem; }
 .intro-beats li + li { margin-top: 0.07rem; }

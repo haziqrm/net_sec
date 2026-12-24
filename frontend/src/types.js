@@ -26,17 +26,35 @@
  * @property {string} role           label, e.g. "attacker (you)"
  * @property {string} ip
  * @property {string} mac
- * @property {number} x              level layout position (the map uses its own places)
- * @property {number} y
  * @property {ArpRow[]} arp
  */
 
 /**
  * @typedef {Object} Link
- * @property {string} a
- * @property {string} b
+ * @property {string} id            a cable in the topology
  * @property {"normal"|"bypassed"|"idle"|"poisoned"|"intercepted"} state
  * @property {?string} label
+ */
+
+/**
+ * @typedef {Object} TopologyHost
+ * @property {string} id
+ * @property {string} name
+ * @property {string} role
+ * @property {string} ip
+ * @property {string} mac
+ * @property {"laptop"|"router"|"hood"} icon
+ * @property {number} x              the host's middle, in map units
+ * @property {number} y
+ * @property {boolean} show_table    its ARP table is shown on the map
+ */
+
+/**
+ * What the map is drawn from. A cable ends at a host or a junction.
+ * @typedef {Object} Topology
+ * @property {TopologyHost[]} hosts
+ * @property {{id: string, x: number, y: number}[]} junctions
+ * @property {{id: string, a: string, b: string}[]} links
  */
 
 /**
@@ -55,10 +73,13 @@
 /**
  * @typedef {Object} Snapshot
  * @property {Level} level
+ * @property {Topology} topology
+ * @property {string} player         your own host's name
  * @property {Host[]} hosts
  * @property {Link[]} links
  * @property {number} captured_count
  * @property {Goal} goal
+ * @property {{state: string, text: string}} status   the line under the map
  * @property {boolean} teaching_view
  * @property {boolean} defence
  * @property {number} clock
@@ -86,6 +107,7 @@
  * @property {"arp"|"traffic"} kind
  * @property {string} outcome        "accepted" | "rejected" | "delivered" | "intercepted" | ...
  * @property {string} label
+ * @property {string[]} path         every host and junction it passes, ends included
  */
 
 /**

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
-from playground.levels.level import Level
+from playground.levels.level import COURSE, Level
 
 AVAILABLE = "available"
 COMING_SOON = "coming_soon"
@@ -21,13 +21,21 @@ PLACEHOLDER = "[placeholder: from the level design doc]"
 
 @dataclass(frozen=True)
 class LevelEntry:
-    """One level on the level-select screen. ``level`` is set only when it can be played."""
+    """One level on the level-select screen. ``level`` is set only when it can be played.
+
+    ``planned_tier`` places a level that is not built yet; a built one has its own.
+    """
 
     id: str
     number: int
     title: str
     blurb: str
     level: Optional[Level] = None
+    planned_tier: str = COURSE
+
+    @property
+    def tier(self) -> str:
+        return self.level.tier if self.level is not None else self.planned_tier
 
     @property
     def status(self) -> str:
@@ -80,6 +88,6 @@ def levels_json() -> Dict[str, Any]:
     return {"modules": [
         {"id": m.id, "title": m.title, "blurb": _text(m.blurb), "order": m.order, "status": m.status,
          "levels": [{"id": e.id, "number": e.number, "title": _text(e.title), "blurb": _text(e.blurb),
-                     "status": e.status} for e in m.levels]}
+                     "status": e.status, "tier": e.tier} for e in m.levels]}
         for m in sorted(MODULES, key=lambda m: m.order)
     ]}

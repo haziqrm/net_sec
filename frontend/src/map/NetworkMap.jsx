@@ -6,11 +6,15 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import { MARK_PATHS } from "../components/Mark.jsx";
 import { IconRects, iconBox } from "../components/PixelIcons.jsx";
-import { knows, linkStates, shortMacs } from "../format.js";
+import { knows, shortMacs } from "../format.js";
 import { animatePackets } from "./packets.js";
 import {
-  BADGE_HEAD, BADGE_W, BUS_Y, CH, ICON, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry,
+  BADGE_HEAD, BADGE_W, CH, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry, low,
 } from "./geometry.js";
+
+/** The drawings a host can have, by the topology's icon name. */
+const HOST_ICONS = ["laptop", "router", "hood"];
+export const hostIcon = (icon) => `icon-${HOST_ICONS.includes(icon) ? icon : "laptop"}`;
 
 function Icons() {
   const sym = (id, name) => (
@@ -21,9 +25,7 @@ function Icons() {
   );
   return (
     <defs>
-      {sym(ICON.victim, "victim")}
-      {sym(ICON.gateway, "gateway")}
-      {sym(ICON.attacker, "attacker")}
+      {HOST_ICONS.map((name) => sym(`icon-${name}`, name))}
       {mark("icon-lock", "lock")}
       {mark("icon-eye", "eye")}
     </defs>
@@ -59,39 +61,36 @@ function Tag({ x, y, text, cls }) {
 }
 
 function Cables({ snap, geo }) {
-  const { toGateway, toAttacker, victimSide } = linkStates(snap);
-  const { port, junction } = geo;
-  const toJunction = port.victim ? junction.x - port.victim.x : 0;
+  const state = Object.fromEntries(snap.links.map((l) => [l.id, l.state]));
   return (
     <g id="layer-links">
-      {port.victim && <Cable id="link-victim-junction" a={port.victim} b={junction} state={victimSide} />}
-      {port.gateway && <Cable id="link-junction-gateway" a={junction} b={port.gateway} state={toGateway} from={toJunction} />}
-      {port.attacker && <Cable id="link-junction-attacker" a={junction} b={port.attacker} state={toAttacker} from={toJunction} />}
+      {geo.cables.map((c) => <Cable key={c.id} id={`link-${c.id}`} a={c.a} b={c.b} from={c.from} state={state[c.id] || "idle"} />)}
     </g>
   );
 }
 
-// Tags cross the attacker's drop cable, in the gap between the victim's and the
-// gateway's names.
+const TAG_SLACK = 16; // how far a label may reach past the ends of the side cables
+
+// The labels the server gives the cables: above a level cable, across an upright one.
 function Tags({ snap, geo }) {
-  const { toGateway, toAttacker } = linkStates(snap);
-  const { port, junction } = geo;
-  const midDrop = (junction.y + (port.attacker ? port.attacker.y : junction.y)) / 2 - 8;
-  const drop = toAttacker === "intercepted" ? ["intercepted (not forwarded)", "tag-intercepted"]
-    : toAttacker === "poisoned" ? ["poisoned", "tag-poisoned"] : null;
+  const byId = Object.fromEntries(geo.cables.map((c) => [c.id, c]));
   return (
     <g id="layer-tags">
-      {drop && <Tag x={junction.x} y={midDrop} text={drop[0]} cls={drop[1]} />}
-      {toGateway === "bypassed" && port.gateway && (
-        <Tag x={(junction.x + port.gateway.x) / 2} y={BUS_Y - 20} text="bypassed" cls="tag-bypassed" />
-      )}
+      {snap.links.filter((l) => l.label && byId[l.id]).map((l) => {
+        const { a, b } = byId[l.id];
+        const upright = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+        // Across an upright cable the label is level with the hosts' names: keep it between them.
+        const half = (l.label.length * CH) / 2 - TAG_SLACK;
+        const mid = (a.x + b.x) / 2;
+        const x = upright ? Math.max(geo.span[0] + half, Math.min(geo.span[1] - half, mid)) : mid;
+        return <Tag key={l.id} x={x} y={(a.y + b.y) / 2 - (upright ? 8 : 20)} text={l.label} cls={`tag-${l.state}`} />;
+      })}
     </g>
   );
 }
 
-function HostNode({ host, p, reveal, described, lit }) {
-  const isYou = host.name === "attacker";
-  const known = knows(reveal, host.name);
+function HostNode({ host, isYou, p, reveal, described, lit }) {
+  const known = knows(reveal, host.name, isYou ? host.name : null);
   const x = p.x - NODE_W / 2;
   const y = p.y - NODE_H / 2;
   const [iw, ih] = isYou ? [90, 67.5] : [75, 56.25];
@@ -99,14 +98,14 @@ function HostNode({ host, p, reveal, described, lit }) {
   return (
     <g
       id={`node-${host.name}`}
-      className={`node node-${host.name}` + (lit ? " lit" : "")}
+      className={`node node-${host.name}` + (isYou ? " node-you" : "") + (lit ? " lit" : "")}
       tabIndex={0}
       data-host={host.name}
       aria-label={isYou ? "your host (you)" : `${host.role} host`}
       aria-describedby={described ? "map-tip" : undefined}
     >
       <rect x={x} y={y} width={NODE_W} height={NODE_H} className="node-plate" />
-      <Use id={ICON[host.name] || ICON.victim} x={p.x - iw / 2} y={p.y + 3 - ih} w={iw} h={ih} className="node-icon" />
+      <Use id={hostIcon(host.icon)} x={p.x - iw / 2} y={p.y + 3 - ih} w={iw} h={ih} className="node-icon" />
       <text x={p.x} y={p.y + 35} textAnchor="middle" className="node-role">{isYou ? "YOU" : host.role}</text>
       <text x={p.x} y={p.y + 57} textAnchor="middle" className="node-addr">
         {known ? host.ip : "IP ?"}|{known ? shortMacs(host.mac) : "MAC ?"}
@@ -118,13 +117,13 @@ function HostNode({ host, p, reveal, described, lit }) {
 }
 
 // ARP card (teaching view). Before arp-scan it says "scan to discover" and holds no rows.
-function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
-  const hidden = !knows(reveal, host.name);
+function ArpCard({ host, isYou, p, reveal, ownerOfIp, lit }) {
+  const hidden = !knows(reveal, host.name, isYou ? host.name : null);
   const rows = hidden || !host.arp.length ? [null] : host.arp;
   const h = BADGE_HEAD + rows.length * ROW_H + 4;
   let x;
   let y;
-  if (p.badge === "above-left" || p.badge === "above-right") { x = p.x - BADGE_W / 2; y = p.y - NODE_H / 2 - 6 - h; }
+  if (!low(p)) { x = Math.min(p.x - BADGE_W / 2, VIEW_W - BADGE_W); y = p.y - NODE_H / 2 - 6 - h; }
   else { x = p.x + NODE_W / 2 + 20; y = p.y - NODE_H / 2 - 6; }
 
   const changed = !hidden && host.arp.some((r) => r.changed);
@@ -133,7 +132,7 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
       {lit && <rect x={x - 3} y={y - 5} width={BADGE_W + 6} height={h + 6} className="spot-ring" />}
       <rect x={x} y={y} width={BADGE_W} height={h} className="badge-box" />
       <text x={x + 6} y={y + 17} className="badge-title">
-        {host.name === "attacker" ? "your ARP table" : `${host.name}'s ARP table`}
+        {isYou ? "your ARP table" : `${host.name}'s ARP table`}
       </text>
       {/* Changed by the last command: a green word, not a filled chip. */}
       {changed && (
@@ -159,6 +158,7 @@ function ArpCard({ host, p, reveal, ownerOfIp, lit }) {
               <tspan>{`${row.ip} → ${shortMacs(row.mac)} `}</tspan>
               <tspan className={wrong ? "owner-bad" : "owner"}>{wrong ? `${owner}!` : owner}</tspan>
             </text>
+            {/* The entry's type: a lock for a static one, nothing for a dynamic one. */}
             {row.locked && <Use id="icon-lock" x={x + BADGE_W - 22} y={ry} w={18} className="lock-icon" />}
           </g>
         );
@@ -190,7 +190,7 @@ function CapturedCounter({ p, count, lit }) {
  */
 const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot }, ref) {
   const packets = useRef(null);
-  const geo = useMemo(() => (snap ? geometry(snap.hosts) : null), [snap]);
+  const geo = useMemo(() => (snap ? geometry(snap.topology) : null), [snap]);
   const geoRef = useRef(geo);
   geoRef.current = geo;
 
@@ -201,6 +201,8 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
 
   const ownerOfIp = {};
   if (snap) for (const h of snap.hosts) ownerOfIp[h.ip] = h.name;
+  const arpOf = Object.fromEntries((snap ? snap.hosts : []).map((h) => [h.name, h.arp]));
+  const you = snap && geo.pos[snap.player];
 
   return (
     <svg
@@ -213,20 +215,18 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
       <Icons />
       {snap && <Cables snap={snap} geo={geo} />}
       <g id="layer-nodes">
-        {snap && snap.hosts.map((h) => (
-          <HostNode key={h.name} host={h} p={geo.pos[h.name]} reveal={reveal} described={tipHost === h.name}
+        {snap && snap.topology.hosts.map((h) => (
+          <HostNode key={h.id} host={h} isYou={h.id === snap.player} p={geo.pos[h.name]} reveal={reveal} described={tipHost === h.name}
             lit={!!spot && spot.includes(h.name)} />
         ))}
       </g>
-      {/* Only the victim's ARP card stays on the map; the gateway's and your own table
-          are in the host details tooltip. */}
+      {/* The tables the level shows; the others are in the host details tooltip. */}
       <g id="layer-badges">
-        {snap && snap.hosts.filter((h) => h.name === "victim").map((h) => (
-          <ArpCard key={h.name} host={h} p={geo.pos[h.name]} reveal={reveal} ownerOfIp={ownerOfIp}
-            lit={!!spot && spot.includes(`arp:${h.name}`)} />
+        {snap && snap.topology.hosts.filter((h) => h.show_table).map((h) => (
+          <ArpCard key={h.id} host={{ ...h, arp: arpOf[h.name] || [] }} isYou={h.id === snap.player} p={geo.pos[h.id]}
+            reveal={reveal} ownerOfIp={ownerOfIp} lit={!!spot && spot.includes(`arp:${h.name}`)} />
         ))}
-        {snap && geo.pos.attacker && <CapturedCounter p={geo.pos.attacker} count={snap.captured_count}
-          lit={!!spot && spot.includes("counter")} />}
+        {you && <CapturedCounter p={you} count={snap.captured_count} lit={!!spot && spot.includes("counter")} />}
       </g>
       {snap && <Tags snap={snap} geo={geo} />}
       <g id="layer-packets" ref={packets} />

@@ -74,6 +74,8 @@ ARP_LEVEL_1 = Level(
         ("junction-attacker", "junction", "attacker"),
     ),
     traffic={"victim": "login"},
+    icons={"victim": "laptop", "gateway": "router", "attacker": "hood"},
+    show_tables=frozenset({"victim", "gateway"}),
     solution=(
         "ip addr",
         "arp-scan -l",

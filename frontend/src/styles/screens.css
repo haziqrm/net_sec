@@ -94,6 +94,15 @@ a.tile:hover { border-color: var(--green); color: var(--green); }
   padding: 0.27rem;
   border: var(--line) solid var(--chrome);
 }
+/* more than three levels: smaller cards, three to a row, under a heading per tier */
+.tier-title { margin: 0.3rem 0 0; color: var(--chrome); font-size: 0.24rem; text-align: center; text-transform: uppercase; }
+.tier-title + .level-grid { margin-top: 0.14rem; }
+.level-grid.is-many { gap: 0.3rem; width: 13.2rem; }
+.is-many .level-card { width: 4.2rem; height: 1.9rem; }
+.is-many .level-name { font-size: 0.21rem; }
+.is-many .level-blurb { font-size: 0.18rem; }
+.is-many .play-button { width: 0.5rem; height: 0.5rem; }
+.is-many .play-button .pixel-icon { width: 0.25rem; height: 0.25rem; }
 .level-card.is-done { border-color: var(--green); }
 .level-name { font-size: 0.28rem; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
 .level-blurb { color: var(--chrome); font-size: 0.22rem; line-height: 1.25; }

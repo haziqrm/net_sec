@@ -37,7 +37,7 @@ def test_infer_arpspoof_accepted():
     _, r = play(SPOOF)
     assert r["animations"] == [{
         "from": "attacker", "to": "victim", "kind": "arp", "outcome": "accepted",
-        "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}",
+        "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}", "path": ["attacker", "junction", "victim"],
     }]
     assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
         ("sent", "attacker", "victim"), ("accepted", "attacker", "victim"),
@@ -48,7 +48,7 @@ def test_infer_arpspoof_rejected():
     _, r = play(SPOOF, defence=True)
     assert r["animations"] == [{
         "from": "attacker", "to": "victim", "kind": "arp", "outcome": "rejected",
-        "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}",
+        "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}", "path": ["attacker", "junction", "victim"],
     }]
     assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
         ("sent", "attacker", "victim"), ("rejected", "attacker", "victim"),
@@ -60,7 +60,7 @@ def test_infer_wait_normal():
     _, r = play("wait")
     assert r["animations"] == [{
         "from": "victim", "to": "gateway", "kind": "traffic", "outcome": "delivered",
-        "label": LOGIN_PAYLOAD,
+        "label": LOGIN_PAYLOAD, "path": ["victim", "junction", "gateway"],
     }]
     assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
         ("delivered", "victim", "gateway"),
@@ -71,7 +71,7 @@ def test_infer_wait_intercepted():
     _, r = play(SPOOF, "wait")
     assert r["animations"] == [{
         "from": "victim", "to": "attacker", "kind": "traffic", "outcome": "intercepted",
-        "label": LOGIN_PAYLOAD,
+        "label": LOGIN_PAYLOAD, "path": ["victim", "junction", "attacker"],
     }]
     assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
         ("intercepted", "victim", "attacker"),
@@ -100,6 +100,20 @@ def test_start_snapshot():
         "steps": [{"text": s.text, "met": False} for s in LEVEL.goal_steps],
     }
     assert snap["teaching_view"] is True and snap["captured_count"] == 0
+
+
+def test_topology_describes_the_map():
+    snap = snapshot(LEVEL.new_session(), LEVEL)
+    topo = snap["topology"]
+    assert [h["id"] for h in topo["hosts"]] == ["victim", "gateway", "attacker"]
+    assert set(topo["hosts"][0]) == {"id", "name", "role", "ip", "mac", "icon", "x", "y", "show_table"}
+    assert {h["id"]: (h["x"], h["y"]) for h in topo["hosts"]} == dict(LEVEL.layout)
+    assert {h["id"] for h in topo["hosts"] if h["show_table"]} == {"victim", "gateway"}
+    # Every cable ends at a host or a junction, and has a state.
+    points = {h["id"] for h in topo["hosts"]} | {j["id"] for j in topo["junctions"]}
+    assert all({l["a"], l["b"]} <= points for l in topo["links"])
+    assert [l["id"] for l in topo["links"]] == [l["id"] for l in snap["links"]]
+    assert snap["player"] == "attacker"
 
 
 def test_spoof_marks_changed_row_and_poisoned_link():

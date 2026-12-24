@@ -171,6 +171,23 @@ def status_json(net: Network, level: Level, goal_met: bool, defence: bool) -> Js
     return {"state": "normal", "text": "Normal"}
 
 
+def topology(net: Network, level: Level) -> Json:
+    """What the map is drawn from: hosts, the points where cables meet, and cables."""
+    hosts = []
+    for name, (x, y) in level.layout.items():
+        h = net.host(name)
+        hosts.append({
+            "id": name, "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac,
+            "icon": level.icons.get(name, "laptop"), "x": x, "y": y,
+            "show_table": name in level.show_tables,
+        })
+    return {
+        "hosts": hosts,
+        "junctions": [{"id": name, "x": x, "y": y} for name, (x, y) in level.junctions.items()],
+        "links": [{"id": link_id, "a": a, "b": b} for link_id, a, b in level.links],
+    }
+
+
 def snapshot(
     session: Session, level: Level, prev: Optional[Network] = None, defence: bool = False
 ) -> Json:
@@ -178,7 +195,7 @@ def snapshot(
     net = session.network
     goal = goal_json(net, level)
     hosts = []
-    for name, (x, y) in level.layout.items():
+    for name in level.layout:
         h = net.host(name)
         before = prev.host(name) if prev is not None else None
         rows = []
@@ -194,7 +211,7 @@ def snapshot(
             })
         hosts.append({
             "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac,
-            "x": x, "y": y, "arp": rows,
+            "arp": rows,
         })
     return {
         "level": {
@@ -205,6 +222,8 @@ def snapshot(
             "tour_notes": dict(level.tour_notes),
             "defence_locks": locked_by_defence(net, level),
         },
+        "topology": topology(net, level),
+        "player": level.attacker,
         "hosts": hosts,
         "links": link_states(net, level),
         "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
@@ -243,8 +262,11 @@ def event_json(event: Event) -> Json:
     }
 
 
-def animations_for(events: Tuple[Event, ...]) -> List[Json]:
-    """The packets to move on the map: one per ARP verdict or arrival, from the events."""
+def animations_for(events: Tuple[Event, ...], level: Level) -> List[Json]:
+    """The packets to move on the map: one per ARP verdict or arrival, from the events.
+
+    ``path`` is every point the packet passes, hosts and junctions, ends included.
+    """
     out = []
     for e in events:
         if e.src is None or e.dst is None:
@@ -255,7 +277,8 @@ def animations_for(events: Tuple[Event, ...]) -> List[Json]:
             kind, label = "traffic", e.payload
         else:
             continue
-        out.append({"from": e.src, "to": e.dst, "kind": kind, "outcome": e.kind, "label": label})
+        out.append({"from": e.src, "to": e.dst, "kind": kind, "outcome": e.kind, "label": label,
+                    "path": route(level, e.src, e.dst)})
     return out
 
 
@@ -499,7 +522,7 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         "events": [event_json(e) for e in events],
         "feedback": feedback,
         "changes": changes,
-        "animations": animations_for(events),
+        "animations": animations_for(events, level),
         "snapshot": snap,
     }
 

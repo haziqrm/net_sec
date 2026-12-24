@@ -11,7 +11,7 @@
 import { reducedMotion } from "../prefs.js";
 import { shortMacs } from "../format.js";
 import { MARK_PATHS } from "../components/Mark.jsx";
-import { BUS_Y, NODE_H, NODE_W } from "./geometry.js";
+import { NODE_H, NODE_W, low } from "./geometry.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TRAVEL_MS = 1000;
@@ -95,20 +95,24 @@ function along(points, k) {
   return points[points.length - 1];
 }
 
-/** A point LAND units in from the end of ``name``'s cable, towards the junction. */
-function landing(geo, name) {
-  const p = geo.port[name];
-  const dx = geo.junction.x - p.x;
-  const dy = geo.junction.y - p.y;
-  const len = Math.hypot(dx, dy) || 1;
+/** ``p`` moved LAND units towards ``q``: in from the end of a cable. */
+function inwards(p, q) {
+  const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
   const k = Math.min(LAND, len / 2) / len;
-  return { x: p.x + dx * k, y: p.y + dy * k };
+  return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
+}
+
+/** The points a packet passes, starting and landing a little in from the hosts. */
+function trip(geo, names) {
+  const pts = geo.route(names);
+  const n = pts.length;
+  return [inwards(pts[0], pts[1]), ...pts.slice(1, n - 1), inwards(pts[n - 1], pts[n - 2])];
 }
 
 /** Where an outcome mark goes: beside the host, clear of its text and its ARP card. */
 function markSpot(geo, name) {
   const p = geo.pos[name];
-  if (name === "attacker") return { x: p.x - NODE_W / 2 - 10, y: p.y - 8, anchor: "end" };
+  if (low(p)) return { x: p.x - NODE_W / 2 - 10, y: p.y - 8, anchor: "end" };
   return { x: p.x, y: p.y + NODE_H / 2 + 26, anchor: "middle" };
 }
 
@@ -127,8 +131,8 @@ function markSpot(geo, name) {
  */
 async function animatePacket(layer, geo, anim, opts = {}) {
   const slow = 1 / (opts.speed || 1);
-  if (!layer || !geo || !geo.port[anim.from] || !geo.port[anim.to]) return;
-  const path = [landing(geo, anim.from), geo.junction, landing(geo, anim.to)];
+  if (!layer || !geo || !anim.path || anim.path.length < 2) return;
+  const path = trip(geo, anim.path);
 
   const still = reducedMotion();
   const start = still ? path[path.length - 1] : path[0];
@@ -155,21 +159,20 @@ async function animatePacket(layer, geo, anim, opts = {}) {
     }
   }
   const dot = square(SIZE, { class: "packet-dot" });
-  // The label rides above the bus on a small plate, kept in the gap between the victim
-  // and the gateway so it never covers a host's name.
+  // The label rides above the cables on a small plate, kept in the gap between the hosts
+  // at the sides so it never covers a host's name.
   const labelBg = svg("rect", { class: "packet-label-bg", height: 26 });
   const label = svg("text", { class: "packet-label", "text-anchor": "middle" }, opts.label || shortMacs(anim.label));
   g.append(dot, labelBg, label);
   layer.appendChild(g);
   const width = label.getComputedTextLength() + 16;
-  const busEnds = Object.entries(geo.port).filter(([n]) => n !== "attacker").map(([, q]) => q.x);
-  const lo = Math.min(...busEnds) + width / 2 + 8;
-  const hi = Math.max(...busEnds) - width / 2 - 8;
+  const lo = geo.span[0] + width / 2 + 8;
+  const hi = geo.span[1] - width / 2 - 8;
   labelBg.setAttribute("width", String(width));
   const place = (p) => {
     at(dot, p);
     const x = lo <= hi ? Math.min(hi, Math.max(lo, p.x)) : (lo + hi) / 2;
-    const y = Math.min(p.y, BUS_Y) - 24;
+    const y = Math.min(p.y, geo.top) - 24;
     label.setAttribute("x", String(x));
     label.setAttribute("y", String(y));
     labelBg.setAttribute("x", String(x - width / 2));

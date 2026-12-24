@@ -126,3 +126,17 @@ def test_a_level_with_no_traffic_goals_or_cables_still_draws():
     level = replace(ARP_LEVEL_1, goal_steps=(), scheduled=(), links=(), defence=())
     snap = snapshot(level.new_session(), level)
     assert snap["links"] == [] and snap["status"] == {"state": "normal", "text": "Normal"}
+
+
+def test_packets_and_cable_states_follow_the_cables_through_several_junctions():
+    level = replace(
+        ARP_LEVEL_1,
+        junctions={"switch-a": (300, 105), "switch-b": (480, 105)},
+        links=(("v-a", "victim", "switch-a"), ("a-b", "switch-a", "switch-b"),
+               ("b-g", "switch-b", "gateway"), ("b-me", "switch-b", "attacker")),
+    )
+    _, (spoof, wait) = play(level, POISON_VICTIM, "wait")
+    assert spoof["animations"][0]["path"] == ["attacker", "switch-b", "switch-a", "victim"]
+    assert wait["animations"][0]["path"] == ["victim", "switch-a", "switch-b", "attacker"]
+    assert states(wait["snapshot"]) == {
+        "v-a": "intercepted", "a-b": "intercepted", "b-g": "bypassed", "b-me": "intercepted"}

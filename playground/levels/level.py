@@ -16,6 +16,12 @@ from playground.engine.state import Network
 from playground.shell.session import Session
 
 
+# Level tiers, in the order the level-select screen shows them.
+COURSE = "course"
+BEYOND = "beyond"
+TIERS = (COURSE, BEYOND)
+
+
 @dataclass(frozen=True)
 class GoalStep:
     """One part of the goal: text for the student and a spec for ``check_goal``.
@@ -74,6 +80,9 @@ class Level:
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
     where cables meet. ``traffic`` says what each host's scheduled traffic is called
     in the feedback ("login"); without an entry it is just "traffic".
+    ``icons`` are the hosts' drawings (laptop, router or hood; laptop if not given) and
+    ``show_tables`` the hosts whose ARP table is shown on the map. ``tier`` groups the
+    level on the level-select screen: ``course`` or ``beyond``.
     ``walkthrough`` is the worked example: the full solution, one captioned line at
     a time, run on its own undefended copy of the network.
     ``intro`` is the scenario card; ``tour_notes`` replace the text of interface-tour
@@ -96,6 +105,9 @@ class Level:
     links: Tuple[Tuple[str, str, str], ...] = ()
     junctions: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
     traffic: Mapping[str, str] = field(default_factory=dict)
+    icons: Mapping[str, str] = field(default_factory=dict)
+    show_tables: FrozenSet[str] = frozenset()
+    tier: str = COURSE
     walkthrough: Tuple[WalkStep, ...] = ()
     intro: Intro = Intro(("", "", ""))
     tour_notes: Mapping[str, str] = field(default_factory=dict)

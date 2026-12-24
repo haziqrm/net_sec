@@ -4,29 +4,35 @@
 // the screen (Show me around, the interface tour) or to start; later levels only have
 // Start. A native <dialog>: modal, keeps focus inside, and Esc starts the level.
 import { useEffect, useRef } from "react";
-import { ICON } from "../map/geometry.js";
+import { hostIcon } from "../map/NetworkMap.jsx";
 import { Hexagon } from "./PixelIcons.jsx";
 
 const SAFE = "Nothing here touches a real network.";
 
-// Where each host sits in the little drawing (viewBox 0 0 300 146).
-const SPOT = { victim: [30, 6], gateway: [214, 6], attacker: [122, 78] };
-const NAME = { victim: "victim", gateway: "gateway", attacker: "you" };
+// The little drawing (viewBox 0 0 300 146): the other hosts along the top, you below.
+const TOP = [30, 214]; // where the first and last of them sit
+const YOU = [122, 78];
 
-function Scene({ hosts }) {
-  const shown = hosts.filter((h) => SPOT[h]);
-  if (!shown.length) return null;
-  const at = (h) => SPOT[h];
+function Scene({ names, snap }) {
+  const hosts = names.map((n) => snap.topology.hosts.find((h) => h.name === n)).filter(Boolean);
+  const others = hosts.filter((h) => h.id !== snap.player);
+  const you = hosts.find((h) => h.id === snap.player);
+  if (!hosts.length) return null;
+  const at = (h) => {
+    if (h === you) return YOU;
+    const i = others.indexOf(h);
+    return [others.length > 1 ? TOP[0] + (i * (TOP[1] - TOP[0])) / (others.length - 1) : YOU[0], 6];
+  };
   return (
     <svg className="intro-scene" viewBox="0 0 300 146" aria-hidden="true" focusable="false">
-      {shown.includes("victim") && shown.includes("gateway") && (
-        <path className="intro-cable" d={`M${at("victim")[0] + 66},30 H${at("gateway")[0] - 10}`} />
-      )}
-      {shown.includes("attacker") && <path className="intro-cable" d="M150,30 V68" />}
-      {shown.map((h) => (
-        <g key={h} className={`intro-host intro-${h}`}>
-          <use href={`#${ICON[h] || "icon-laptop"}`} x={at(h)[0]} y={at(h)[1]} width="56" height="42" className="node-icon" />
-          <text x={at(h)[0] + 28} y={at(h)[1] + 62} textAnchor="middle">{NAME[h]}</text>
+      {others.slice(1).map((h, i) => (
+        <path key={h.id} className="intro-cable" d={`M${at(others[i])[0] + 66},30 H${at(h)[0] - 10}`} />
+      ))}
+      {you && <path className="intro-cable" d="M150,30 V68" />}
+      {hosts.map((h) => (
+        <g key={h.id} className={"intro-host" + (h === you ? " intro-you" : "")}>
+          <use href={`#${hostIcon(h.icon)}`} x={at(h)[0]} y={at(h)[1]} width="56" height="42" className="node-icon" />
+          <text x={at(h)[0] + 28} y={at(h)[1] + 62} textAnchor="middle">{h === you ? "you" : h.role}</text>
         </g>
       ))}
     </svg>
@@ -34,9 +40,9 @@ function Scene({ hosts }) {
 }
 
 /**
- * @param {{open: boolean, level: any, offerTour: boolean, onTour: () => void, onSkip: () => void}} props
+ * @param {{open: boolean, level: any, snap: any, offerTour: boolean, onTour: () => void, onSkip: () => void}} props
  */
-export default function IntroCard({ open, level, offerTour, onTour, onSkip }) {
+export default function IntroCard({ open, level, snap, offerTour, onTour, onSkip }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -54,7 +60,7 @@ export default function IntroCard({ open, level, offerTour, onTour, onSkip }) {
     <dialog id="intro-dialog" className="plate confirm intro" ref={ref} aria-labelledby="intro-title"
       onCancel={(e) => { e.preventDefault(); onSkip(); }}>
       <div className="panel-head"><Hexagon /><h2 id="intro-title">{level ? level.title : ""}</h2></div>
-      {intro && <Scene hosts={intro.scene} />}
+      {intro && snap && <Scene names={intro.scene} snap={snap} />}
       <ol id="intro-beats" className="intro-beats">
         {(intro ? intro.beats : []).map((b, i) => <li key={i}>{b}</li>)}
       </ol>

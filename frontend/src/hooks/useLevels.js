@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
 /**
- * @typedef {{id: string, number: number, title: ?string, blurb: ?string, status: string}} LevelInfo
+ * @typedef {{id: string, number: number, title: ?string, blurb: ?string, status: string, tier: string}} LevelInfo
  * @typedef {{id: string, title: string, blurb: ?string, order: number, status: string, levels: LevelInfo[]}} ModuleInfo
  */
 
