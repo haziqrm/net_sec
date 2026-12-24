@@ -75,6 +75,7 @@ ARP_LEVEL_1 = Level(
     ),
     traffic={"victim": "login"},
     icons={"victim": "laptop", "gateway": "router", "attacker": "hood"},
+    known=frozenset({"victim", "gateway"}),
     show_tables=frozenset({"victim", "gateway"}),
     solution=(
         "ip addr",

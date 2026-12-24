@@ -6,7 +6,7 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import { MARK_PATHS } from "../components/Mark.jsx";
 import { IconRects, iconBox } from "../components/PixelIcons.jsx";
-import { knows, shortMacs } from "../format.js";
+import { shortMacs } from "../format.js";
 import { animatePackets } from "./packets.js";
 import {
   BADGE_HEAD, BADGE_W, CH, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry, low,
@@ -89,8 +89,7 @@ function Tags({ snap, geo }) {
   );
 }
 
-function HostNode({ host, isYou, p, reveal, described, lit }) {
-  const known = knows(reveal, host.name, isYou ? host.name : null);
+function HostNode({ host, isYou, p, known, described, lit }) {
   const x = p.x - NODE_W / 2;
   const y = p.y - NODE_H / 2;
   const [iw, ih] = isYou ? [90, 67.5] : [75, 56.25];
@@ -116,9 +115,9 @@ function HostNode({ host, isYou, p, reveal, described, lit }) {
   );
 }
 
-// ARP card (teaching view). Before arp-scan it says "scan to discover" and holds no rows.
-function ArpCard({ host, isYou, p, reveal, ownerOfIp, lit }) {
-  const hidden = !knows(reveal, host.name, isYou ? host.name : null);
+// ARP card (teaching view). Until the host is discovered it holds no rows.
+function ArpCard({ host, isYou, p, lit }) {
+  const hidden = !host.known;
   const rows = hidden || !host.arp.length ? [null] : host.arp;
   const h = BADGE_HEAD + rows.length * ROW_H + 4;
   let x;
@@ -143,14 +142,14 @@ function ArpCard({ host, isYou, p, reveal, ownerOfIp, lit }) {
         if (row === null) {
           return (
             <text key="empty" x={x + 6} y={ry + 15} className="badge-empty">
-              {hidden ? "scan to discover" : "(empty)"}
+              {hidden ? "not discovered yet" : "(empty)"}
             </text>
           );
         }
         const owner = row.owner || "nobody";
-        const wrong = ownerOfIp[row.ip] !== undefined && ownerOfIp[row.ip] !== row.owner;
+        const { wrong } = row;
         return (
-          <g key={row.ip}>
+          <g key={i}>
             {row.changed && (
               <rect x={x} y={ry - 1} width={BADGE_W} height={ROW_H + 1} className="row-changed" />
             )}
@@ -184,11 +183,11 @@ function CapturedCounter({ p, count, lit }) {
 }
 
 /**
- * @param {{snap: import("../types").Snapshot|null, reveal: import("../types").Reveal, tipHost: ?string}} props
- * ``reveal`` null shows every address (replays). ``spot`` lists what to outline in the
+ * @param {{snap: import("../types").Snapshot|null, tipHost: ?string, spot: ?string[]}} props
+ * ``spot`` lists what to outline in the
  * worked example: host names, "arp:victim" or "counter"; the rest of the map is dimmed.
  */
-const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot }, ref) {
+const NetworkMap = forwardRef(function NetworkMap({ snap, tipHost, spot }, ref) {
   const packets = useRef(null);
   const geo = useMemo(() => (snap ? geometry(snap.topology) : null), [snap]);
   const geoRef = useRef(geo);
@@ -199,9 +198,7 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
     animate: (animations, opts) => animatePackets(packets.current, geoRef.current, animations, opts),
   }), []);
 
-  const ownerOfIp = {};
-  if (snap) for (const h of snap.hosts) ownerOfIp[h.ip] = h.name;
-  const arpOf = Object.fromEntries((snap ? snap.hosts : []).map((h) => [h.name, h.arp]));
+  const stateOf = Object.fromEntries((snap ? snap.hosts : []).map((h) => [h.name, h]));
   const you = snap && geo.pos[snap.player];
 
   return (
@@ -216,15 +213,15 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, reveal, tipHost, spot 
       {snap && <Cables snap={snap} geo={geo} />}
       <g id="layer-nodes">
         {snap && snap.topology.hosts.map((h) => (
-          <HostNode key={h.id} host={h} isYou={h.id === snap.player} p={geo.pos[h.name]} reveal={reveal} described={tipHost === h.name}
+          <HostNode key={h.id} host={h} isYou={h.id === snap.player} p={geo.pos[h.name]} known={stateOf[h.name].known} described={tipHost === h.name}
             lit={!!spot && spot.includes(h.name)} />
         ))}
       </g>
       {/* The tables the level shows; the others are in the host details tooltip. */}
       <g id="layer-badges">
         {snap && snap.topology.hosts.filter((h) => h.show_table).map((h) => (
-          <ArpCard key={h.id} host={{ ...h, arp: arpOf[h.name] || [] }} isYou={h.id === snap.player} p={geo.pos[h.id]}
-            reveal={reveal} ownerOfIp={ownerOfIp} lit={!!spot && spot.includes(`arp:${h.name}`)} />
+          <ArpCard key={h.id} host={stateOf[h.name]} isYou={h.id === snap.player} p={geo.pos[h.id]}
+            lit={!!spot && spot.includes(`arp:${h.name}`)} />
         ))}
         {you && <CapturedCounter p={you} count={snap.captured_count} lit={!!spot && spot.includes("counter")} />}
       </g>

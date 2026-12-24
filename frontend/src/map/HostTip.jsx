@@ -1,14 +1,12 @@
 // Host details tooltip. An HTML element beside the SVG (not inside it), opened by
-// hover, keyboard focus or tap, closed by Esc. Its content is built only from what the
-// student has discovered: undiscovered values are never put into the page, not even as
-// hidden text or attributes. It re-renders from the latest snapshot whenever the map does.
+// hover, keyboard focus or tap, closed by Esc. The server only sends the addresses the
+// student has discovered, so nothing else can be in the page. It re-renders from the latest snapshot whenever the map does.
 //
 // Listeners are attached to the map container (.map-wrap), as on the original page.
 // Open/close use flushSync so the tooltip and aria-describedby are in the DOM as soon
 // as the focus or key event has been handled.
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { knows } from "../format.js";
 
 function Field({ label, value }) {
   return (
@@ -19,17 +17,16 @@ function Field({ label, value }) {
   );
 }
 
-function ArpList({ host, ownerKnown, ownerOfIp }) {
+function ArpList({ host }) {
   if (!host.arp.length) {
     return <div className="tip-arp"><div className="tip-empty">(empty)</div></div>;
   }
   return (
     <div className="tip-arp">
-      {host.arp.map((row) => {
-        const owner = row.owner && ownerKnown(row.owner) ? ` (${row.owner})` : "";
-        const wrong = ownerOfIp[row.ip] !== undefined && ownerOfIp[row.ip] !== row.owner;
+      {host.arp.map((row, i) => {
+        const owner = row.owner ? ` (${row.owner})` : "";
         return (
-          <div key={row.ip} className={"tip-row" + (wrong ? " tip-wrong" : "")}>
+          <div key={i} className={"tip-row" + (row.wrong ? " tip-wrong" : "")}>
             {`${row.ip} → ${row.mac}${owner}`}
             {row.locked && <span className="tip-lock"> locked</span>}
           </div>
@@ -39,23 +36,20 @@ function ArpList({ host, ownerKnown, ownerOfIp }) {
   );
 }
 
-function TipContent({ snap, reveal, name }) {
+function TipContent({ snap, name }) {
   const host = snap.hosts.find((h) => h.name === name);
   if (!host) return null;
   const isYou = name === snap.player;
-  const known = knows(reveal, name, snap.player);
   const title = <div className="tip-title">{isYou ? "YOU" : host.role}</div>;
-  if (!known) {
+  if (!host.known) {
     return (
       <>
         {title}
-        <div className="tip-note">{isYou ? "Your address isn't known yet." : "Not discovered yet."}</div>
-        <div className="tip-hint">{isYou ? "Try ip addr." : "Try arp-scan -l."}</div>
+        <div className="tip-note">Not discovered yet.</div>
+        <div className="tip-hint">Try ping or traceroute.</div>
       </>
     );
   }
-  const ownerOfIp = {};
-  for (const h of snap.hosts) ownerOfIp[h.ip] = h.name;
   const count = snap.captured_count;
   return (
     <>
@@ -66,13 +60,13 @@ function TipContent({ snap, reveal, name }) {
       {isYou ? (
         <>
           <div className="tip-head">your ARP table</div>
-          <ArpList host={host} ownerKnown={(o) => knows(reveal, o, snap.player)} ownerOfIp={ownerOfIp} />
+          <ArpList host={host} />
           <Field label="captured" value={`${count} packet${count === 1 ? "" : "s"}`} />
         </>
       ) : (
         <>
           <div className="tip-head">ARP table [teaching view]</div>
-          <ArpList host={host} ownerKnown={() => true} ownerOfIp={ownerOfIp} />
+          <ArpList host={host} />
         </>
       )}
     </>
@@ -106,11 +100,11 @@ const hostOf = (target) => {
 
 /**
  * @param {{
- *   snap: import("../types").Snapshot|null, reveal: import("../types").Reveal,
+ *   snap: import("../types").Snapshot|null,
  *   tip: {host: ?string, via: ?string}, setTip: (t: {host: ?string, via: ?string}) => void,
  * }} props
  */
-export default function HostTip({ snap, reveal, tip, setTip }) {
+export default function HostTip({ snap, tip, setTip }) {
   const ref = useRef(null);
   const tipNow = useRef(tip);
   tipNow.current = tip;
@@ -188,7 +182,7 @@ export default function HostTip({ snap, reveal, tip, setTip }) {
 
   return (
     <div id="map-tip" className="map-tip" role="tooltip" hidden={!exists} ref={ref}>
-      {exists && <TipContent snap={snap} reveal={reveal} name={tip.host} />}
+      {exists && <TipContent snap={snap} name={tip.host} />}
     </div>
   );
 }

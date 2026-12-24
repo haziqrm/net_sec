@@ -7,6 +7,7 @@ looks at the arguments of a command.
 
 from __future__ import annotations
 
+import re
 import shlex
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -64,6 +65,42 @@ READ_ONLY: Dict[str, str] = {
     "explain": "Teaching view: the checks behind the last event.",
     "wait": "Time passed.",
 }
+
+
+# ----- what the player has not found out yet --------------------------------
+
+UNKNOWN = "?"
+
+
+def redact(value: Any, secrets: List[str]) -> Any:
+    """``value`` with every address in ``secrets`` replaced by a question mark, however deep."""
+    if not secrets:
+        return value
+    pattern = re.compile(r"(?<![\w.:])(?:" + "|".join(map(re.escape, secrets)) + r")(?!\w|[.:]\w)")
+
+    def clean(v: Any) -> Any:
+        if isinstance(v, str):
+            return pattern.sub(UNKNOWN, v)
+        if isinstance(v, dict):
+            return {k: clean(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [clean(x) for x in v]
+        return v
+
+    return clean(value)
+
+
+def undiscovered(session: Session, typed: bool = False) -> List[str]:
+    """The addresses the page must not be told.
+
+    With ``typed``, an IP the player has typed is left out: repeating it gives nothing away.
+    """
+    out: List[str] = []
+    said = set(re.findall(r"\d+(?:\.\d+){3}", " ".join(session.history))) if typed else set()
+    for h in session.network.hosts.values():
+        if h.name not in session.discovered:
+            out += [h.mac] if h.ip in said else [h.ip, h.mac]
+    return out
 
 
 # ----- snapshot ------------------------------------------------------------
@@ -223,7 +260,10 @@ def topology(net: Network, level: Level) -> Json:
 def snapshot(
     session: Session, level: Level, prev: Optional[Network] = None, defence: bool = False
 ) -> Json:
-    """Everything the map draws. Rows that differ from ``prev`` are marked ``changed``."""
+    """Everything the map draws. Rows that differ from ``prev`` are marked ``changed``.
+
+    The addresses of hosts the player has not discovered are left out, everywhere.
+    """
     net = session.network
     goal = goal_json(net, level)
     hosts = []
@@ -233,19 +273,20 @@ def snapshot(
         rows = []
         for ip in sorted(h.arp_table, key=ip_key):
             mac = h.arp_table[ip]
-            owner = net.host_by_mac(mac)
+            owner, real = net.host_by_mac(mac), net.host_by_ip(ip)
             rows.append({
                 "ip": ip,
                 "mac": mac,
                 "owner": owner.name if owner else None,
+                "wrong": bool(real) and real is not owner,
                 "locked": h.static_entries.get(ip) == mac,
                 "changed": before is not None and before.arp_table.get(ip) != mac,
             })
         hosts.append({
             "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac,
-            "arp": rows,
+            "arp": rows, "known": name in session.discovered,
         })
-    return {
+    return redact({
         "level": {
             "id": level.id, "title": level.title, "briefing": list(level.briefing),
             "goal_text": level.goal_text, "allowed": sorted(level.allowed),
@@ -267,7 +308,7 @@ def snapshot(
         "teaching_view": True,
         "defence": defence,
         "clock": net.clock,
-    }
+    }, undiscovered(session))
 
 
 def arp_changes(before: Network, after: Network) -> List[Json]:
@@ -594,12 +635,14 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         feedback = {**feedback, "level": "success",
                     "message": feedback["message"] + " Goal complete!"}
     return new, {
-        "status": status,
-        "output": output,
-        "events": [event_json(e) for e in events],
-        "feedback": feedback,
-        "changes": changes,
-        "animations": animations_for(events, level, new.network.lan()),
+        **redact({
+            "status": status,
+            "output": output,
+            "events": [event_json(e) for e in events],
+            "feedback": feedback,
+            "changes": changes,
+            "animations": animations_for(events, level, new.network.lan()),
+        }, undiscovered(new, typed=True)),
         "snapshot": snap,
     }
 

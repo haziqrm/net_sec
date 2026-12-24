@@ -34,6 +34,7 @@ class Session:
     ``execute`` is the one place that adopts the new values, for the CLI loop.
     ``last_events`` holds the events from the most recent command that caused any,
     so ``explain`` still works after another command in between.
+    ``discovered`` names the hosts whose addresses the player has found out.
     ``allowed`` limits the commands a level offers (None means all of them).
     """
 
@@ -43,6 +44,11 @@ class Session:
     history: Tuple[str, ...] = ()
     last_events: Tuple[Event, ...] = ()
     allowed: Optional[FrozenSet[str]] = None
+    discovered: FrozenSet[str] = frozenset()
+
+    def discover(self, *names: str) -> Session:
+        """A copy in which the player has found the addresses of these hosts."""
+        return replace(self, discovered=self.discovered.union(names))
 
     def is_allowed(self, name: str) -> bool:
         """True if command ``name`` may be used in this level."""

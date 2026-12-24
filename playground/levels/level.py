@@ -97,6 +97,8 @@ class Level:
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
     where cables meet. ``traffic`` says what each host's scheduled traffic is called
     in the feedback ("login"); without an entry it is just "traffic".
+    ``known`` are the hosts whose addresses the player knows from the start, besides
+    their own; the others have to be found.
     ``icons`` are the hosts' drawings (laptop, router or hood; laptop if not given) and
     ``show_tables`` the hosts whose ARP table is shown on the map. ``tier`` groups the
     level on the level-select screen: ``course`` or ``beyond``.
@@ -124,6 +126,7 @@ class Level:
     junctions: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
     traffic: Mapping[str, str] = field(default_factory=dict)
     icons: Mapping[str, str] = field(default_factory=dict)
+    known: FrozenSet[str] = frozenset()
     show_tables: FrozenSet[str] = frozenset()
     tier: str = COURSE
     walkthrough: Tuple[WalkStep, ...] = ()
@@ -138,7 +141,8 @@ class Level:
         if defence:
             network, _ = run(network, self.defence)
         return Session(
-            network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed
+            network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed,
+            discovered=self.known | {self.attacker},
         )
 
     def flows(self) -> Tuple[Flow, ...]:

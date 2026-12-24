@@ -103,7 +103,7 @@ def run_arp_scan(session: Session, args: List[str]) -> Output:
         (h for h in session.network.hosts.values() if h.name != session.attacker),
         key=lambda h: ip_key(h.ip),
     )
-    return session, [f"{h.ip}  {h.mac}" for h in others] + [f"{len(others)} hosts found"]
+    return session.discover(*(h.name for h in others)), [f"{h.ip}  {h.mac}" for h in others] + [f"{len(others)} hosts found"]
 
 
 def run_arpspoof(session: Session, args: List[str]) -> Output:

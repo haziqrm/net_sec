@@ -10,8 +10,8 @@
 // The defended replay and the worked example share one walkthrough player: the
 // server sends a start snapshot and one frame per command, and the player steps
 // through them (Back, Next, Play, Exit). While it runs the terminal is read-only and
-// the live game is not touched. The replay shows every address and plays at the
-// normal pace. The worked example starts hidden like a new game and goes slowly: each
+// the live game is not touched. The replay plays at the normal pace. The worked example
+// starts like a new game and goes slowly: each
 // step shows its banner, types the command, prints the output a line at a time, moves
 // the packets at half speed and then holds, with a speed control (Slow, Normal,
 // Step-by-step). With reduced motion it does not type or pulse and waits for Next.
@@ -40,7 +40,6 @@ import NetworkMap from "../map/NetworkMap.jsx";
 import HostTip from "../map/HostTip.jsx";
 
 const FRAME_PAUSE_MS = 600;
-const REVEAL_MS = 800; // worked example: time between hosts appearing after arp-scan
 /** How each walkthrough looks: log tag and class, terminal prompt. */
 const WALK = {
   defended: { tag: "REPLAY", cls: "replay", prompt: "[replay] attacker#" },
@@ -91,8 +90,9 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // A won game is remembered for this session (level selection shows a tick).
   const won = !!(gameSnap && gameSnap.goal.met);
   useEffect(() => { if (won) markCompleted(levelId); }, [won, levelId]);
-  // What the map draws: a snapshot, what may be shown of it, and hosts to highlight.
-  const [mapView, setMapView] = useState({ snap: null, reveal: null, spot: null });
+  // What the map draws: a snapshot and the hosts to highlight. The server leaves out the
+  // addresses that have not been discovered.
+  const [mapView, setMapView] = useState({ snap: null, spot: null });
   const [termLines, setTermLines] = useState([]);
   const [scrollTick, setScrollTick] = useState(0);
   const [log, setLog] = useState([]);
@@ -131,10 +131,6 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   const walkGen = useRef(0); // bumped on exit or reset, so a step in progress stops
   const inputRef = useRef(null);
   const map = useRef(null); // imperative handle: map.current.animate(animations)
-
-  // What the student has found out in this game. The map hides the attacker's own
-  // address until ip addr works, and the other hosts' addresses until arp-scan does.
-  const discovered = useRef({ self: false, scan: false });
 
   // Hints: for each goal step, the hint cards opened so far. The server sends each one
   // only when it is asked for. A reset puts a new list here.
@@ -184,7 +180,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // The goal bar and the map, from the live game.
   const render = (snap) => {
     setGameSnap(snap);
-    setMapView({ snap, reveal: { ...discovered.current }, spot: null });
+    setMapView({ snap, spot: null });
   };
 
   // ----- actions -------------------------------------------------------------------
@@ -208,11 +204,6 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         scrollTerminal(); // the output is in; show it while the packets travel
         // Packets travel on the old map; the new state is drawn once they land.
         await animate(resp.animations);
-        if (resp.status === "ok") {
-          const name = line.trim().split(/\s+/)[0];
-          if (name === "ip") discovered.current.self = true;
-          if (name === "arp-scan") discovered.current.scan = true;
-        }
         render(resp.snapshot);
       }
     } catch (err) {
@@ -236,7 +227,6 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       if (inputRef.current) inputRef.current.value = "";
       history.current = [];
       historyPos.current = 0;
-      discovered.current = { self: false, scan: false };
       hintsShown.current = [];
       setLevel(snapshot.level);
       render(snapshot);
@@ -291,26 +281,6 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     return { title: data.frames[i].title, text: data.frames[i].caption };
   };
 
-  // The worked example starts hidden, like a new game, and its own frames reveal the
-  // addresses: ip addr your own, arp-scan the others. The replay shows everything.
-  const walkReveal = (i) => {
-    if (walkMode.current !== "example") return null;
-    const r = { self: false, scan: false };
-    for (const f of walkData.current.frames.slice(0, i + 1)) {
-      if (f.status !== "ok") continue;
-      const name = f.line.trim().split(/\s+/)[0];
-      if (name === "ip") r.self = true;
-      if (name === "arp-scan") r.scan = true;
-    }
-    return r;
-  };
-
-  /** Hosts in the order arp-scan printed them (gateway first, then the victim). */
-  const scanOrder = (frame) => {
-    const byIp = Object.fromEntries(frame.snapshot.hosts.map((h) => [h.ip, h.name]));
-    return frame.output.map((l) => byIp[l.trim().split(/\s+/)[0]]).filter((n) => n && n !== frame.snapshot.player);
-  };
-
   // Fetch the frames and show the start. The defended replay then plays itself; the
   // worked example waits for Next or Auto-play.
   const startWalk = async (mode) => {
@@ -347,7 +317,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     termWrite(header, "term-replay", -1);
     scrollTerminal();
     logNote(note, "info", undefined, { cls: w.cls, walk: -1 });
-    setMapView({ snap: data.start, reveal: walkReveal(-1), spot: null });
+    setMapView({ snap: data.start, spot: null });
     if (mode === "defended") {
       await wait(FRAME_PAUSE_MS);
       await autoPlay();
@@ -407,20 +377,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       await animate(frame.animations);
     }
     if (!alive()) return; // reset or exit while the packets moved
-    const before = walkReveal(i - 1);
-    const after = walkReveal(i);
-    if (after && after.scan && !before.scan) {
-      // arp-scan: the hosts appear one at a time, each highlighted as it does.
-      const shown = [];
-      for (const name of scanOrder(frame)) {
-        shown.push(name);
-        setMapView({ snap: frame.snapshot, reveal: { ...after, scan: [...shown] }, spot: [name] });
-        await wait(REVEAL_MS);
-        if (walkData.current !== data) return;
-      }
-    }
     const spot = mode === "example" && frame.spot && frame.spot.length ? frame.spot : null;
-    setMapView({ snap: frame.snapshot, reveal: after, spot });
+    setMapView({ snap: frame.snapshot, spot });
     if (mode === "example") setCoach(captionCard(i, true));
     setWalk((s) => s && { ...s, busy: false });
     if (last) {
@@ -446,7 +404,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     setLog((ls) => ls.filter((e) => e.walk === undefined || e.walk <= i));
     const example = walkMode.current === "example";
     const spot = example && i >= 0 && data.frames[i].spot.length ? data.frames[i].spot : null;
-    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, reveal: walkReveal(i), spot });
+    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, spot });
     if (example) {
       const info = walkInfo(i);
       setWalk((s) => s && { ...s, index: i, done: false, title: info.title, text: info.text });
@@ -671,8 +629,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
           drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing}
             onTour={() => startTour("tour-again")} tourDisabled={!level || !!walk} />}
         >
-          <NetworkMap ref={map} snap={mapView.snap} reveal={mapView.reveal} tipHost={tip.host} spot={mapView.spot} />
-          <HostTip snap={mapView.snap} reveal={mapView.reveal} tip={tip} setTip={setTip} />
+          <NetworkMap ref={map} snap={mapView.snap} tipHost={tip.host} spot={mapView.spot} />
+          <HostTip snap={mapView.snap} tip={tip} setTip={setTip} />
         </MapPanel>
         <Terminal
           lines={termLines}

@@ -50,7 +50,7 @@ def test_replay_shows_the_defence_blocking_the_attack():
     assert r["goal_met"] is False
     assert r["start"]["defence"] is True
     assert victim_row(r["start"]) == {
-        "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "locked": True, "changed": False,
+        "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "wrong": False, "locked": True, "changed": False,
     }
 
     spoof, wait, tcpdump = r["frames"]

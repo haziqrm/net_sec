@@ -90,7 +90,7 @@ def test_start_snapshot():
     json.dumps(snap)  # must be plain JSON
     assert {h["name"] for h in snap["hosts"]} == {"victim", "gateway", "attacker"}
     assert victim_row(snap) == {
-        "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "locked": False, "changed": False,
+        "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "wrong": False, "locked": False, "changed": False,
     }
     assert {k: l["state"] for k, l in links(snap).items()} == {
         "victim-junction": "normal", "junction-gateway": "normal", "junction-attacker": "idle",
@@ -120,7 +120,7 @@ def test_spoof_marks_changed_row_and_poisoned_link():
     _, r = play(SPOOF)
     snap = r["snapshot"]
     assert victim_row(snap) == {
-        "ip": GATEWAY_IP, "mac": ATTACKER_MAC, "owner": "attacker", "locked": False, "changed": True,
+        "ip": GATEWAY_IP, "mac": ATTACKER_MAC, "owner": "attacker", "wrong": True, "locked": False, "changed": True,
     }
     assert r["changes"] == [
         {"host": "victim", "ip": GATEWAY_IP, "from": GATEWAY_MAC, "to": ATTACKER_MAC},

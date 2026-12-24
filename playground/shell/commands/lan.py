@@ -45,6 +45,11 @@ def other_host(session: Session, ip: str) -> Host:
     return find_host(session, ip)
 
 
+def seen(events: Tuple[Event, ...]) -> List[str]:
+    """The hosts that answered, so that their addresses are now known."""
+    return [e.src for e in events if e.kind in ("answered", "echo_reply", "hop_reply")]
+
+
 def asked(events: Tuple[Event, ...]) -> List[str]:
     """What an ARP lookup did, if the command needed one."""
     return [f"{SIM} {e.text}" for e in events if e.kind in ("asked", "answered")]
@@ -58,7 +63,7 @@ def run_ping(session: Session, args: List[str]) -> Output:
         raise UsageError
     host = other_host(session, args[0])
     net, events = apply(session.network, Ping(session.attacker, host.ip))
-    return (replace(session, network=net, last_events=events),
+    return (replace(session, network=net, last_events=events).discover(*seen(events)),
             [*asked(events), f"64 bytes from {host.ip}: icmp_seq=1 time=1 ms"])
 
 
@@ -69,7 +74,7 @@ def run_traceroute(session: Session, args: List[str]) -> Output:
     host = other_host(session, args[0])
     net, events = apply(session.network, Traceroute(session.attacker, host.ip))
     hops = [e.ip for e in events if e.kind == "hop_reply"]
-    return (replace(session, network=net, last_events=events),
+    return (replace(session, network=net, last_events=events).discover(*seen(events)),
             [*asked(events), f"traceroute to {host.ip}", *(f" {n}  {ip}" for n, ip in enumerate(hops, start=1))])
 
 
@@ -84,7 +89,8 @@ def run_arp(session: Session, args: List[str]) -> Output:
     for ip in sorted(me.arp_table, key=ip_key):
         kind = "static" if me.static_entries.get(ip) == me.arp_table[ip] else "dynamic"
         lines.append(f"{ip:<16}{me.arp_table[ip]:<19}{kind}")
-    return session, lines
+    owners = (session.network.host_by_ip(ip) for ip in me.arp_table)
+    return session.discover(*(h.name for h in owners if h is not None)), lines
 
 
 def parse_reply_args(args: List[str]) -> Tuple[str, str]:

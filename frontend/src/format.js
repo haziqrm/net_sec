@@ -39,21 +39,6 @@ export function statusOf(snap) {
 // "aa:aa:aa:aa:aa:09" -> "..:09", also inside longer text. The map only ever shows short MACs.
 const MAC_RE = /\b(?:[0-9a-f]{2}:){5}([0-9a-f]{2})\b/gi;
 /** @param {string} text */
-/**
- * Whether the map may show ``name``'s addresses. ``reveal`` null shows everything
- * (the defended replay). ``scan`` is true once arp-scan has run, or a list of the
- * hosts revealed so far while the worked example reveals them one at a time.
- * ``player`` is your own host's name.
- * @param {import("./types").Reveal} reveal
- * @param {string} name
- * @param {string} player
- */
-export function knows(reveal, name, player) {
-  if (!reveal) return true;
-  if (name === player) return !!reveal.self;
-  return Array.isArray(reveal.scan) ? reveal.scan.includes(name) : !!reveal.scan;
-}
-
 export function shortMacs(text) {
   return String(text).replace(MAC_RE, "..:$1");
 }
