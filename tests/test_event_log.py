@@ -7,6 +7,7 @@ import re
 import pytest
 
 from playground.logging.__main__ import main
+from playground.levels.registry import playable
 from playground.logging.store import COLUMNS, EventLog
 from playground.server.app import Game, create_app
 from tests.classic import CLASSIC as LEVEL
@@ -103,6 +104,31 @@ def test_the_course_events_are_written(log):
         ("forward_toggle", "arp-3", {"value": "on"}),
         ("summary_open", "arp-3", {}),
     ]
+
+
+def test_the_last_step_alone_does_not_complete_the_level(log):
+    client = with_code(create_app(log=log))
+    client.post("/api/reset", json={"level": "arp-2"})
+    for line in ("arp-reply --to 10.0.0.5 --claim 10.0.0.1", "forward off", "wait"):
+        snap = client.post("/api/command", json={"line": line}).json()["snapshot"]
+    assert [s["met"] for s in snap["goal"]["steps"]] == [False, True]
+    assert snap["goal"]["met"] is False and snap["summary"] is None
+    assert "level_complete" not in [e for e, _, _ in events(log)]
+
+
+@pytest.mark.parametrize("level_id", sorted(playable()))
+def test_the_solution_logs_one_completion_when_the_player_is_told(log, tmp_path, level_id):
+    client = with_code(create_app(log=log))
+    client.post("/api/reset", json={"level": level_id})
+    for line in (*playable()[level_id].solution, "wait"):  # and once more after winning
+        snap = client.post("/api/command", json={"line": line}).json()["snapshot"]
+        rows = [e for e, _, _ in events(log)].count("level_complete")
+        assert rows == int(snap["goal"]["met"]) == int(snap["summary"] is not None), line
+    assert rows == 1
+    out = tmp_path / "events.csv"
+    main(["export", "--out", str(out), "--db", str(log.path)])
+    with open(out, newline="", encoding="utf-8") as f:
+        assert [row["event"] for row in csv.DictReader(f)].count("level_complete") == 1
 
 
 def test_a_level_is_complete_only_when_every_step_is_met(log):
