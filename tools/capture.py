@@ -142,6 +142,9 @@ class Page:
     def __init__(self, dt, url):
         self.dt = dt
         self.url = url
+        # Counts the requests under way, so the checks can wait for the server's answers.
+        dt.call("Page.addScriptToEvaluateOnNewDocument", source="""window.__pending = 0; const send = window.fetch;
+          window.fetch = (...a) => { window.__pending += 1; return send(...a).finally(() => { window.__pending -= 1; }); };""")
 
     def eval(self, expr):
         r = self.dt.call("Runtime.evaluate", expression=expr, awaitPromise=True, returnByValue=True)
@@ -182,6 +185,7 @@ class Page:
                   ".forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); " + ("" if start else PRACTICE) + "1")
         self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
+        self.ready()
         if briefing:
             self.click("briefing-btn", 0.5)
 
@@ -192,6 +196,14 @@ class Page:
     def reload(self, wait_s=1.5):
         self.dt.call("Page.reload", ignoreCache=True)
         time.sleep(wait_s)
+        self.ready()
+
+    def ready(self):
+        """Wait until the screen is drawn and, on a level, the level has arrived."""
+        if not self.wait_for("""document.readyState === 'complete' && !!document.querySelector('#root > *') && window.__pending === 0
+              && (!!document.getElementById('screen-start') || !/^#\\/\\w+\\/\\d+$/.test(location.hash)
+                  || !!document.querySelector('#command-panel .command'))"""):
+            print("       the page was not ready after 20 s")
 
     def type(self, lines):
         """Type lines into the terminal (they queue) and wait until they have all run and
@@ -212,7 +224,8 @@ class Page:
         self.eval("""(async () => { const t0 = performance.now(); let quiet = 0;
           while (performance.now() - t0 < 40000 && quiet < 9) {
             await new Promise(r => setTimeout(r, 50));
-            const busy = document.querySelectorAll('#term-out .term-echo').length < %d || document.querySelector('#layer-packets > *');
+            const busy = document.querySelectorAll('#term-out .term-echo').length < %d 
+              || window.__pending > 0 || document.querySelector('#layer-packets > *');
             quiet = busy ? 0 : quiet + 1; }
           return 1; })()""" % echoes)
 
