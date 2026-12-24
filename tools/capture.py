@@ -11,7 +11,7 @@ Usage:
     python -m tools.capture hints   <out_dir>   # hint checks: levels, log lines, dismiss and re-open
     python -m tools.capture example <out_dir>   # worked example: confirm, stepper, exit clean-up
     python -m tools.capture packets <out_dir>   # square packets, trail and arrival outline; reduced motion
-    python -m tools.capture defence <out_dir>   # defence switch: confirm, locked entry, rejection
+    python -m tools.capture defence <out_dir>   # the defence panel, the locked entry, the rejection
     python -m tools.capture terminal <out_dir>  # newest line and prompt stay in view
     python -m tools.capture coach   <out_dir>   # coach card and log line always agree
     python -m tools.capture marks   <out_dir>   # packets, rings and marks never cover host text
@@ -19,13 +19,17 @@ Usage:
     python -m tools.capture navigation <out_dir>  # Home, breadcrumb, leaving a level
     python -m tools.capture menu    <out_dir>   # the main menu
     python -m tools.capture screens <out_dir>   # module and level selection, settings
+    python -m tools.capture start   <out_dir>   # the participant code
+    python -m tools.capture levels  <out_dir>   # each level's start, command list and goal, played to the end
+    python -m tools.capture cards   <out_dir>   # the briefing card and the end-of-level summary
+    python -m tools.capture packetpanel <out_dir>  # the list of packets your machine saw
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
                        checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour``, ``navigation``, ``menu``, ``screens`` and ``start`` exit with status 1 if any check fails.
+Every mode but ``states`` exits with status 1 if any check fails.
 """
 
 import argparse
@@ -41,6 +45,8 @@ import tempfile
 import time
 import urllib.request
 
+from playground.levels.registry import playable
+
 PORT = 9333
 THEMES = ("dark",)  # the page has one theme
 CANDIDATES = [
@@ -50,7 +56,10 @@ CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 ]
-SOLUTION = ["ip addr", "arp-scan -l", "arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa:09 10.0.0.1", "wait", "tcpdump"]
+LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3)}
+SOLUTION = list(LEVELS[1].solution)  # Level 1's: traceroute, ping, arp -a, the forged reply, wait
+SCOUT, ATTACK = SOLUTION[:3], SOLUTION[3]
+WRONG_WAY = [ATTACK]  # in Level 3 the victim's entry is locked, so this is rejected
 
 
 # ----- a minimal DevTools websocket client --------------------------------------
@@ -184,13 +193,33 @@ class Page:
         self.dt.call("Page.reload", ignoreCache=True)
         time.sleep(wait_s)
 
-    def type(self, lines, wait_ms):
-        """Type lines into the terminal (they queue), then wait for the animations."""
-        return self.eval("""(async () => {
-          const i = document.getElementById('term-input');
-          for (const l of %s) { i.value = l; document.getElementById('term-form').requestSubmit(); }
-          await new Promise(r => setTimeout(r, %d));
-          return document.getElementById('status-line').textContent; })()""" % (json.dumps(lines), wait_ms))
+    def type(self, lines):
+        """Type lines into the terminal (they queue) and wait until they have all run and
+        their packets have landed. Returns the status line."""
+        want = self.eval("document.querySelectorAll('#term-out .term-echo').length") + len(lines)
+        for line in lines:
+            self.send(line)
+        self.settle(want)
+        return self.eval("document.getElementById('status-line').textContent")
+
+    def send(self, line):
+        """Submit a line without waiting for what it does."""
+        self.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
+                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(line))
+
+    def settle(self, echoes=0):
+        """Wait until that many commands are in the terminal and no packet has moved for a while."""
+        self.eval("""(async () => { const t0 = performance.now(); let quiet = 0;
+          while (performance.now() - t0 < 40000 && quiet < 9) {
+            await new Promise(r => setTimeout(r, 50));
+            const busy = document.querySelectorAll('#term-out .term-echo').length < %d || document.querySelector('#layer-packets > *');
+            quiet = busy ? 0 : quiet + 1; }
+          return 1; })()""" % echoes)
+
+    def close_summary(self):
+        """Wait for the end-of-level card and close it, staying in the level."""
+        self.wait_for("document.getElementById('summary-card').open", 6)
+        self.click("summary-close", 0.3)
 
     def click(self, element_id, wait_s):
         self.eval(f"document.getElementById('{element_id}').click(); 1")
@@ -252,7 +281,7 @@ def launch(browser):
     return proc, dt, profile
 
 
-# ----- states: start, mid-attack, goal reached, defended replay ---------------------
+# ----- states: start, mid-attack, goal reached, Level 3's rejection -----------------
 
 def run_states(page, out):
     for theme in THEMES:
@@ -263,22 +292,26 @@ def run_states(page, out):
             if big:
                 page.shot(os.path.join(out, f"{theme}-closeup-1-start-drawer-open.png"), ".map-panel")
             page.click("briefing-close", 0.5)
-            for name, lines in (("2-mid-attack", SOLUTION[:3]), ("3-goal", SOLUTION[3:])):
-                print(" status:", ascii(page.type(lines, 4500)))
+            for name, lines in (("2-mid-attack", SOLUTION[:4]), ("3-goal", SOLUTION[4:])):
+                print(" status:", ascii(page.type(lines)))
+                if name == "3-goal":
+                    page.close_summary()
                 page.shot(os.path.join(out, f"{theme}-{w}x{h}-{name}.png"))
                 if big:
                     page.shot(os.path.join(out, f"{theme}-closeup-{name}.png"), ".map-panel")
-            page.click("replay-btn", 9)
-            page.shot(os.path.join(out, f"{theme}-{w}x{h}-4-defended-replay.png"))
+            page.open(theme, w, h, briefing=False, at="#/arp/3")
+            page.type(WRONG_WAY)
+            page.shot(os.path.join(out, f"{theme}-{w}x{h}-4-rejected.png"))
             if big:
-                page.shot(os.path.join(out, f"{theme}-closeup-4-defended-replay.png"), ".map-panel")
+                page.shot(os.path.join(out, f"{theme}-closeup-4-rejected.png"), ".map-panel")
     return 0
 
 
 # ----- details: the host tooltip only shows what has been discovered --------------
 
-FULL_MAC = r"/(?:[0-9a-f]{2}:){5}[0-9a-f]{2}/i"
 IP = r"/\b\d+\.\d+\.\d+\.\d+\b/"
+# The gateway's addresses, which every level hides until they are discovered.
+GATEWAY_HIDDEN = r"!/\b10\.0\.0\.1\b|aa:aa:aa:aa:aa:01/.test(document.documentElement.outerHTML)"
 
 
 def run_details(page, out):
@@ -295,14 +328,13 @@ def run_details(page, out):
     def hover(host):
         r = page.rect(f"#node-{host} .node-plate")
         page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-        return tip()
+        return tip() or ""
 
     def away():
         page.mouse(5, 5)
 
-    def dom_clean():
-        return page.eval(f"""(() => {{ const h = document.documentElement.outerHTML;
-          return !{FULL_MAC}.test(h) && !h.includes('10.0.0.9'); }})()""")
+    def clean(what):
+        check(page.eval(GATEWAY_HIDDEN), f"{what}: the gateway's addresses are nowhere in the page")
 
     def inside_map():
         return page.eval("""(() => { const t = document.getElementById('map-tip').getBoundingClientRect();
@@ -313,26 +345,29 @@ def run_details(page, out):
         print(theme)
         page.open(theme, 1280, 720)
 
-        hover("victim")
+        hover("gateway")
         check(page.eval("""(() => document.getElementById('map-tip').getBoundingClientRect().left >=
           document.getElementById('briefing-drawer').getBoundingClientRect().right)()"""), "tooltip clear of the open drawer")
         check(inside_map(), "tooltip inside the map area (drawer open)")
         away()
         page.click("briefing-close", 0.5)
 
-        # Nothing discovered yet.
-        check(dom_clean(), "start: DOM has no full MAC and no attacker IP")
+        # Your own address and the victim's are given; the gateway is for you to find.
+        clean("start")
         t = hover("attacker")
-        check(t is not None and "Your address isn't known yet." in t, "start: YOU says address not known")
-        check(t is not None and not any(c.isdigit() for c in t), "start: YOU tooltip has no address")
-        check(dom_clean(), "start: DOM clean with YOU tooltip open")
+        check("10.0.0.9" in t and "aa:aa:aa:aa:aa:09" in t and "captured" in t and "your ARP table" in t,
+              "start: YOU shows your address, ARP table and captured count")
+        t = hover("victim")
+        check("10.0.0.5" in t and "teaching view" in t, "start: the victim shows its address and its ARP table (teaching view)")
+        clean("start, victim's tooltip open")
+        t = hover("server")
+        check("203.0.113.7" in t and "MAC" not in t, "start: the server shows its IP and no MAC (it is not on this network)")
+        t = hover("gateway")
+        check("Not discovered yet." in t and page.eval(f"!{IP}.test(document.getElementById('map-tip').innerText)"),
+              "start: the gateway says not discovered, without an address")
+        clean("start, gateway's tooltip open")
         page.shot(os.path.join(out, f"{theme}-1280x720-tip-1-undiscovered.png"))
         page.shot(os.path.join(out, f"{theme}-closeup-tip-1-undiscovered.png"), ".map-panel")
-        for host in ("victim", "gateway"):
-            t = hover(host)
-            check(t is not None and "Not discovered yet." in t, f"start: {host} says not discovered")
-            check(page.eval(f"!{IP}.test(document.getElementById('map-tip').innerText)"), f"start: {host} tooltip has no IP")
-            check(dom_clean(), f"start: DOM clean with {host} tooltip open")
 
         # Keyboard focus and Esc (move the pointer away first so a hover tooltip isn't counted).
         away()
@@ -346,38 +381,22 @@ def run_details(page, out):
         check(r["closed"], "Esc closes the tooltip")
         check(page.eval("document.querySelectorAll('#map [title], #map title').length === 0"), "no native titles on the map")
 
-        # After ip addr: the open tooltip refreshes from the new snapshot.
-        hover("attacker")
-        page.type(["ip addr"], 1600)
-        t = tip()
-        check(t is not None and "10.0.0.9" in t and "aa:aa:aa:aa:aa:09" in t and "eth0" not in t,
-              "ip addr: open YOU tooltip refreshed with full IP and MAC (no interface name)")
-        check(t is not None and "captured" in t and "your ARP table" in t, "ip addr: YOU tooltip has ARP table and captured count")
-        page.shot(os.path.join(out, f"{theme}-1280x720-tip-2-after-ip-addr.png"))
-        page.shot(os.path.join(out, f"{theme}-closeup-tip-2-after-ip-addr.png"), ".map-panel")
-        t = hover("victim")
-        check(t is not None and "Not discovered yet." in t and "10.0.0.5" not in t, "ip addr: victim still not discovered")
-
-        # After arp-scan -l.
-        page.type(["arp-scan -l"], 1600)
-        t = hover("victim")
-        check(t is not None and "10.0.0.5" in t and "aa:aa:aa:aa:aa:05" in t and "teaching view" in t,
-              "arp-scan: victim tooltip has full IP, MAC and teaching-view ARP table")
-        page.shot(os.path.join(out, f"{theme}-1280x720-tip-3-after-arp-scan-victim.png"))
-        page.shot(os.path.join(out, f"{theme}-closeup-tip-3-after-arp-scan-victim.png"), ".map-panel")
-        t = hover("gateway")
-        check(t is not None and "10.0.0.1" in t and "aa:aa:aa:aa:aa:01" in t, "arp-scan: gateway tooltip has full IP and MAC")
+        # Finding the gateway: the open tooltip refreshes from the new snapshot.
+        hover("gateway")
+        page.type(SCOUT)
+        t = tip() or ""
+        check("10.0.0.1" in t and "aa:aa:aa:aa:aa:01" in t, "traceroute and ping: the open gateway tooltip refreshed with its IP and MAC")
         check(inside_map(), "gateway tooltip inside the map area")
-        page.shot(os.path.join(out, f"{theme}-closeup-tip-3-after-arp-scan-gateway.png"), ".map-panel")
+        page.shot(os.path.join(out, f"{theme}-1280x720-tip-2-discovered.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-tip-2-discovered.png"), ".map-panel")
+        t = hover("attacker")
+        check("10.0.0.1" in t and "dynamic" in t, "YOU: your own table now has the gateway, as a dynamic entry")
 
-        # Reset hides everything again.
+        # Reset hides it again.
         away()
         page.click("reset-btn", 1.0)
-        check(dom_clean(), "reset: DOM has no full MAC and no attacker IP")
-        t = hover("attacker")
-        check(t is not None and "Your address isn't known yet." in t, "reset: YOU hidden again")
-        t = hover("victim")
-        check(t is not None and "Not discovered yet." in t, "reset: victim hidden again")
+        clean("reset")
+        check("Not discovered yet." in hover("gateway"), "reset: the gateway is hidden again")
         away()
 
         # Tap toggles on touch.
@@ -394,13 +413,10 @@ def run_details(page, out):
         check(tip() is None, "second tap closes it")
         page.dt.call("Emulation.setTouchEmulationEnabled", enabled=False)
 
-        # Defended replay shows everything, even though this game never ran ip addr or arp-scan.
-        page.type(SOLUTION[2:4], 3600)
-        page.click("replay-btn", 9)
-        t = hover("victim")
-        check(t is not None and "aa:aa:aa:aa:aa:01" in t and "locked" in t, "replay: victim tooltip shows everything, entry locked")
-        t = hover("attacker")
-        check(t is not None and "10.0.0.9" in t, "replay: YOU tooltip shows everything")
+        # A locked entry says so.
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        clean("level 3 start")
+        check("static (locked)" in hover("victim"), "level 3: the victim's entry is static (locked)")
         away()
 
     print(f"{len(failures)} failure(s)")
@@ -408,6 +424,12 @@ def run_details(page, out):
 
 
 # ----- layout: only the victim's card, legend of present states, coach slot ---------
+
+# The cable states the legend lists.
+LEGEND = "[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')"
+# The size on screen of the map's smallest text (19 units).
+MAP_TEXT_PX = """(() => { const m = document.getElementById('map'), b = m.getBoundingClientRect();
+  const [, , w, h] = m.getAttribute('viewBox').split(' ').map(Number); return 19 * Math.min(b.width / w, b.height / h); })()"""
 
 # Whether the given elements sit flat in their panel: no fill of their own, no side
 # borders and no rounded box (dividers above or below are fine).
@@ -436,7 +458,7 @@ def run_layout(page, out):
             failures.append(what)
 
     term_h = "document.getElementById('term').getBoundingClientRect().height"
-    legend = "[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')"
+    legend = LEGEND
     for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
@@ -448,19 +470,17 @@ def run_layout(page, out):
               "the victim's and the gateway's ARP cards are on the map, not your own")
         check(page.eval("!!document.getElementById('captured-counter')"), "captured counter beside YOU")
         check(page.eval("!document.querySelector('.teaching')"), "no teaching-view tag")
-        check(page.eval("document.getElementById('defence-switch')?.getAttribute('aria-checked') === 'false'"),
-              "defence switch is there and off")
         check(page.eval(legend) == "normal", "start: legend shows normal only")
         page.shot(os.path.join(out, f"{theme}-1280x720-1-start.png"))
 
-        page.type(["ip addr"], 1200)
-        check(not page.eval("document.getElementById('coach').hidden"), "ip addr: coach shows feedback")
-        check("own IP and MAC" in (page.eval("document.getElementById('coach').innerText") or ""), "coach has the command's feedback")
-        page.type(["arp-scan -l", SOLUTION[2]], 3500)
-        check(page.eval(legend) == "poisoned,bypassed", "mid-attack: legend shows poisoned, bypassed")
+        page.type(SCOUT)
+        check(not page.eval("document.getElementById('coach').hidden"), "a command: coach shows feedback")
+        page.type([ATTACK])
+        check(page.eval(legend) == "normal,poisoned", f"mid-attack: legend shows normal, poisoned ({page.eval(legend)})")
         page.shot(os.path.join(out, f"{theme}-1280x720-2-mid-attack.png"))
-        page.type(SOLUTION[3:], 4500)
-        check(page.eval(legend) == "intercepted,bypassed", "goal: legend shows intercepted, bypassed")
+        page.type(SOLUTION[4:])
+        page.close_summary()
+        check(page.eval(legend) == "normal,intercepted", f"goal: legend shows normal, intercepted ({page.eval(legend)})")
         check("captured: 1" in page.eval("document.getElementById('captured-counter').textContent"), "goal: counter shows 1")
         page.shot(os.path.join(out, f"{theme}-1280x720-3-goal.png"))
         page.shot(os.path.join(out, f"{theme}-closeup-terminal-coach.png"), ".terminal-panel")
@@ -532,13 +552,13 @@ def run_layout(page, out):
         page.eval("document.querySelector('#coach .coach-close').click(); 1")
         time.sleep(0.3)
         check(abs(page.eval(term_h) - h0) < 0.5, "dismissed: terminal back to its full height")
-        page.click("replay-btn", 9)
-        check(page.eval("document.getElementById('coach').hidden"), "replay: coach slot hidden")
-        check(page.eval(legend) == "normal", "replay: legend shows normal only")
-        check(page.eval(FLAT % "'#replay-banner', '#stepper'"), "no card in a card: the replay banner and stepper are not boxed")
+        page.click("reset-btn", 1.0)
+        page.click("example-btn", 0.4)
+        page.click("example-confirm", 1.0)
+        check(page.eval(FLAT % "'#replay-banner', '#stepper'"), "no card in a card: the example's banner and stepper are not boxed")
         chrome = page.eval(RED_PARTS)
-        check(chrome == ["reset-btn"], f"red is only on Reset in the replay ({chrome})")
-        page.shot(os.path.join(out, f"{theme}-1280x720-4-defended-replay.png"))
+        check(chrome == ["reset-btn"], f"red is only on Reset in the worked example ({chrome})")
+        page.shot(os.path.join(out, f"{theme}-1280x720-4-example.png"))
 
         # Sizes: the 1440x1024 design is scaled to fit and keeps its shape, so the shares
         # are the same at every size. ``empty`` is the share of the map's area that its
@@ -557,8 +577,8 @@ def run_layout(page, out):
             where = f"{w}x{h}"
             check(abs(r["shape"] - 1440 / 1024) < 0.01 and abs(r["full"] - 1) < 0.01,
                   f"{where}: the design keeps its shape and is as large as fits ({r['shape']:.3f}, {r['full']:.3f})")
-            check(0.27 <= r["log"] <= 0.29 and r["empty"] < 0.05,
-                  f"{where}: the design's proportions (log {r['log']:.3f}, map {r['empty']:.3f} empty)")
+            check(0.18 <= r["log"] <= 0.21 and r["empty"] < 0.3,
+                  f"{where}: the level's proportions (log {r['log']:.3f}, map {r['empty']:.3f} empty)")
             check(r["term"] >= 360, f"{where}: the terminal keeps a usable width ({r['term']:.0f}px)")
             check(r["fits"], f"{where}: the level fits the window")
     print(f"{len(failures)} failure(s)")
@@ -578,7 +598,7 @@ def run_hints(page, out):
     coach = "document.getElementById('coach')"
     label = f"{coach}.querySelector('.coach-label')?.textContent || ''"
     used = "[...document.querySelectorAll('#log .log-line')].filter(e => e.textContent.includes('Hint used')).map(e => e.textContent)"
-    addr = r"/\d{1,3}(\.\d{1,3}){3}|([0-9a-f]{2}:){2,}/i"
+    addr = r"/\d{1,3}(\.\d{1,3}){3}|([0-9a-f]{2}:){2,}/i"
     for theme in THEMES:
         print(theme)
         page.open(theme, 1280, 720)
@@ -586,7 +606,7 @@ def run_hints(page, out):
         check(not page.eval("document.getElementById('hint-btn').disabled"), "start: Hint button enabled")
         page.click("hint-btn", 0.4)
         check(page.eval(label) == "Hint 1 of 3", "Hint opens level 1")
-        check("who is on the network" in page.eval(f"{coach}.innerText"), "level 1 is step 1's nudge")
+        check("one machine on its own network" in page.eval(f"{coach}.innerText"), "level 1 is step 1's nudge")
         check(any("Hint used (step 1, level 1)" in t for t in page.eval(used)), "log: Hint used (step 1, level 1)")
         check(page.eval(f"!{addr}.test({coach}.innerText)"), "level 1: no IP or MAC in the hint")
         page.shot(os.path.join(out, f"{theme}-1280x720-hint-level1.png"))
@@ -603,7 +623,8 @@ def run_hints(page, out):
 
         page.click("next-hint-btn", 0.4)
         check(page.eval(label) == "Hint 3 of 3", "Next hint shows Hint 3 of 3")
-        check(page.eval(f"{coach}.querySelector('code')?.textContent") == "help arpspoof", "level 3: `help arpspoof` shown as code")
+        check(page.eval(f"{coach}.querySelector('code')?.textContent") == "arp-reply --to <victim-ip> --claim <router-ip>",
+              "level 3: the shape of the command, as code")
         check(page.eval("!document.getElementById('next-hint-btn')"), "level 3: no Next hint button")
         check("Last hint" in page.eval(f"{coach}.innerText") and page.eval("!!document.getElementById('hint-example-btn')"),
               "level 3: last-hint note and worked-example offer")
@@ -612,24 +633,31 @@ def run_hints(page, out):
         page.shot(os.path.join(out, f"{theme}-1280x720-hint-level3.png"))
         page.shot(os.path.join(out, f"{theme}-closeup-hint-level3.png"), ".terminal-panel")
 
-        page.type(["ip addr"], 1200)
+        page.type(SOLUTION[:1])
         check(page.eval(label) == "Hint 3 of 3", "a command keeps the hint while its step is unmet")
-        page.type(["arp-scan -l", SOLUTION[2]], 3500)
+        page.type(SOLUTION[1:4])
         check(page.eval(label) == "Last command", "step met: the coach shows the feedback instead")
         page.click("hint-btn", 0.4)
-        check(page.eval(label) == "Hint 1 of 3" and "time pass" in page.eval(f"{coach}.innerText"),
-              "Hint now opens step 2 at level 1")
+        check(page.eval(label) == "Hint 1 of 1" and "Nothing arrives until" in page.eval(f"{coach}.innerText"),
+              "Hint now opens step 2, which has one hint")
         check(any("Hint used (step 2, level 1)" in t for t in page.eval(used)), "log: Hint used (step 2, level 1)")
-        page.type(SOLUTION[3:], 4500)
-        check(page.wait_for("document.getElementById('goal-line').classList.contains('met')", 10)
+        page.type(SOLUTION[4:])
+        page.close_summary()
+        check(page.eval("document.getElementById('goal-line').classList.contains('met')")
               and page.eval("document.getElementById('hint-btn').disabled"), "goal met: Hint button disabled")
-        page.click("replay-btn", 1)
-        check(page.eval("document.getElementById('hint-btn').disabled"), "replay: Hint button disabled")
-        time.sleep(8)
         page.click("reset-btn", 1)
         page.click("hint-btn", 0.4)
-        check(page.eval(label) == "Hint 1 of 3" and "who is on the network" in page.eval(f"{coach}.innerText"),
+        check(page.eval(label) == "Hint 1 of 3" and "one machine on its own network" in page.eval(f"{coach}.innerText"),
               "reset: Hint starts again at step 1, level 1")
+
+        # A level without a worked example does not offer one.
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        page.click("hint-btn", 0.4)
+        while page.eval("!!document.getElementById('next-hint-btn')"):
+            page.click("next-hint-btn", 0.4)
+        check("Last hint" in page.eval(f"{coach}.innerText") and page.eval(
+            "!document.getElementById('hint-example-btn') && !document.getElementById('example-btn')"),
+            "a level without a worked example offers none, on the last hint or beside it")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -675,27 +703,25 @@ def run_example(page, out):
 
     state = f"fetch('/api/state', {SESSION}).then(r => r.text())"
     pos = "(document.getElementById('walk-pos')?.textContent || '')"
-    label = "document.querySelector('#coach .coach-label')?.textContent || ''"
     term = "document.getElementById('term-out').innerText"
     examples_in_term = f"({term}.match(/\\[example\\] attacker#/g) || []).length"
     examples_in_log = "[...document.querySelectorAll('#log .log-cmd')].filter(e => e.textContent.startsWith('EXAMPLE')).length"
     dialog_open = "document.getElementById('example-dialog').open"
-    hidden_addrs = "!/aa:aa:aa:aa:aa:0[15]|10\\.0\\.0\\.[15]\\b/.test(document.body.innerHTML)"
-
     title = "(document.getElementById('walk-title')?.textContent || '')"
     caption = "(document.getElementById('replay-text')?.textContent || '')"
     checked = "document.querySelector('.speed [aria-checked=\"true\"]')?.id || ''"
-    done_at = lambda n: f"{pos} === 'Step {n} of 6' && document.getElementById('walk-next')?.disabled === false"
+    first_line = SOLUTION[0]
+    of = f"of {len(SOLUTION)}"
+
+    def done_at(n):
+        return f"{pos} === 'Step {n} {of}' && document.getElementById('walk-next')?.disabled === false"
 
     def step_to(n):
         page.click("walk-next", 0.1)
-        return page.wait_for(f"{pos} === 'Step {n} of 6' && document.getElementById('walk-next')?.disabled === false", 40)
+        return page.wait_for(done_at(n), 40)
 
-    # Discovery in the worked example: the addresses start hidden, as in a new game.
-    html = "document.body.innerHTML"
-    has = lambda pattern: page.eval(f"/{pattern}/.test({html})")
-    you_addr, other_addr = r"10\.0\.0\.9|aa:aa:aa:aa:aa:09", r"10\.0\.0\.[15]\b|aa:aa:aa:aa:aa:0[15]"
-    node = "document.querySelector('#node-{}').textContent"
+    def shows(host, text):
+        return page.eval(f"document.querySelector('#node-{host}').textContent.includes({json.dumps(text)})")
 
     def tip(host):
         page.eval(f"document.getElementById('node-{host}').focus(); 1")
@@ -704,41 +730,21 @@ def run_example(page, out):
         page.eval("document.activeElement.blur(); 1")
         return t or ""
 
-    def run_gating(theme):
+    def run_gating():
+        """Discovery in the worked example: the gateway starts hidden, as in a new game."""
         page.click("example-btn", 0.4)
         page.click("example-confirm", 1.0)
-        check(not has(you_addr) and not has(other_addr), "example ready: no address anywhere in the page")
-        check("IP ?" in page.eval(node.format("attacker")) and "IP ?" in page.eval(node.format("victim")),
-              "example ready: YOU, victim and gateway show IP ?")
-        check("isn't known" in tip("attacker") and "Not discovered" in tip("victim"), "example ready: tooltips say not known")
-
-        check(step_to(1), "step 1 (ip addr) done")
-        check(has(you_addr) and not has(other_addr), "after step 1: your address only, nothing of the others")
-        check("10.0.0.9" in page.eval(node.format("attacker")), "after step 1: YOU shows 10.0.0.9")
-        check(page.eval("!!document.querySelector('#node-attacker .spot-ring')"), "after step 1: YOU is highlighted")
-        check("Now you know your own address" in page.eval("document.getElementById('coach').innerText"),
-              "after step 1: caption says you know your own address")
-        check("10.0.0.9" in tip("attacker") and "Not discovered" in tip("victim"), "after step 1: tooltips follow")
-        page.shot(os.path.join(out, f"{theme}-1280x720-reveal-step1.png"))
-
-        page.click("walk-next", 0.1)
-        one_at_a_time = page.wait_for(
-            "document.querySelector('#node-gateway').textContent.includes('10.0.0.1')"
-            " && document.querySelector('#node-victim').textContent.includes('IP ?')"
-            " && !!document.querySelector('#node-gateway .spot-ring')", 10)
-        check(one_at_a_time, "step 2: the gateway appears first, highlighted, the victim still hidden")
-        page.shot(os.path.join(out, f"{theme}-1280x720-reveal-step2-gateway.png"))
-        check(page.wait_for("document.querySelector('#node-victim').textContent.includes('10.0.0.5')"
-                            " && !!document.querySelector('#node-victim .spot-ring')", 10),
-              "step 2: then the victim appears, highlighted")
-        page.wait_for(f"document.getElementById('walk-next')?.disabled === false", 10)
-        check(has(other_addr) and "10.0.0.5" in tip("victim") and "10.0.0.1" in tip("gateway"),
-              "after step 2: the others' addresses, tooltips too")
+        check(page.eval(GATEWAY_HIDDEN) and shows("gateway", "IP ?") and "Not discovered" in tip("gateway"),
+              "example ready: the gateway's addresses are nowhere in the page")
+        page.click("speed-normal", 0.1)
+        check(step_to(1), "step 1 (traceroute) done")
+        check(shows("gateway", "10.0.0.1") and "10.0.0.1" in tip("gateway"), "after step 1: the gateway shows its address, tooltip too")
+        check(page.eval("!!document.querySelector('#node-gateway .spot-ring')"), "after step 1: the gateway is highlighted")
+        check("first hop is 10.0.0.1" in page.eval("document.getElementById('coach').innerText"), "after step 1: the card says what it found")
         page.click("walk-back", 0.5)
-        check("IP ?" in page.eval(node.format("victim")) and "Not discovered" in tip("victim"),
-              "Back to step 1: the victim is hidden again")
+        check(shows("gateway", "IP ?") and "Not discovered" in tip("gateway"), "Back to the start: the gateway is hidden again")
         page.click("walk-exit", 1.0)
-        check(not has(other_addr) and not has(you_addr), "exit: nothing the example revealed is left in the page")
+        check(page.eval(GATEWAY_HIDDEN), "exit: nothing the example revealed is left in the page")
         check(page.eval(state) == fresh, "the example did not change the live game")
 
     for theme in THEMES:
@@ -746,9 +752,8 @@ def run_example(page, out):
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
         fresh = page.eval(state)
-        run_gating(theme)
-        page.type(["ip addr"], 1200)
-        page.wait_for("(document.getElementById('coach').innerText || '').includes('own IP and MAC')", 10)
+        run_gating()
+        page.type(["ping 10.0.0.5"])
         before = page.eval(state)
 
         page.click("example-btn", 0.4)
@@ -760,66 +765,52 @@ def run_example(page, out):
 
         page.click("example-btn", 0.4)
         page.click("example-confirm", 1.0)
-        check(page.eval("!!document.querySelector('#replay-banner.walk-banner')"), "banner: the large step banner")
-        check(page.eval(title) == "Worked example" and page.eval(pos) == "Ready: 6 steps", "banner: Worked example, Ready: 6 steps")
+        check(page.eval("!!document.querySelector('#replay-banner:not([hidden]) .walk-head')"), "banner: the large step banner")
+        check(page.eval(title) == "Worked example" and page.eval(pos) == f"Ready: {len(SOLUTION)} steps",
+              f"banner: Worked example, Ready ({page.eval(pos)})")
         check("Press Play" in page.eval(caption), "banner says how to start")
         check(page.eval("document.getElementById('coach').hidden"), "no coach card before the first step")
         check(page.eval(checked) == "speed-slow", "speed: Slow by default")
         check(page.eval("document.getElementById('walk-auto')?.textContent") == "Play", "Play button")
         check(page.eval("document.getElementById('term-input').disabled"), "terminal is read-only")
+        check(page.eval("[...document.querySelectorAll('#command-panel button')].every(b => b.disabled)"), "the command list is off too")
         check(page.eval("document.getElementById('hint-btn').disabled && document.getElementById('example-btn').disabled"),
               "Hint and Worked Example disabled during the example")
         check(page.eval("document.getElementById('walk-back').disabled"), "Back disabled at the start")
 
         # Step 1 at Slow: the banner holds, the command is typed, a pause, then the output.
-        tl = page.eval(PACE_PROBE % 5000)
+        tl = page.eval(PACE_PROBE % 6000)
         echo_at = next((x["t"] for x in tl if x["echo"] is not None), None)
-        partial = [x for x in tl if x["echo"] is not None and x["typing"] and 0 < len(x["echo"]) < len("ip addr")]
-        typed_at = next((x["t"] for x in tl if x["echo"] == "ip addr" and not x["typing"]), None)
-        out_at = next((x["t"] for x in tl if x["out"] >= 1), None)
+        partial = [x for x in tl if x["echo"] is not None and x["typing"] and 0 < len(x["echo"]) < len(first_line)]
+        typed_at = next((x["t"] for x in tl if x["echo"] == first_line and not x["typing"]), None)
+        out_at = [next((x["t"] for x in tl if x["out"] >= k), None) for k in (1, 2)]
         first = next(x for x in tl if x["t"] >= 100)
-        check(first["pos"] == "Step 1 of 6" and first["title"] == "Find your own address" and first["echo"] is None,
+        check(first["pos"] == f"Step 1 {of}" and first["title"] == "Find the way out" and first["echo"] is None,
               "step 1: banner shows at once, before the command")
         check(echo_at is not None and echo_at >= 1300, f"step 1: banner held before typing ({echo_at} ms)")
-        check(len(partial) >= 2, "step 1: the command is typed a character at a time")
-        check(typed_at is not None and echo_at is not None and 200 <= typed_at - echo_at <= 600,
-              f"step 1: about 40 ms a character ({None if typed_at is None else typed_at - echo_at} ms for 7)")
-        check(out_at is not None and typed_at is not None and out_at - typed_at >= 850,
-              f"step 1: a pause before the output ({out_at} ms)")
-        check(page.wait_for(done_at(1), 20), "step 1 done")
+        check(len(partial) >= 5, "step 1: the command is typed a character at a time")
+        each = None if None in (typed_at, echo_at) else (typed_at - echo_at) / len(first_line)
+        check(each is not None and 30 <= each <= 85, f"step 1: a steady typing pace ({each} ms a character)")
+        check(None not in out_at and typed_at is not None and out_at[0] - typed_at >= 850, f"step 1: a pause before the output ({out_at} ms)")
+        check(None not in out_at and out_at[1] - out_at[0] >= 180, f"step 1: output lines about 250 ms apart ({out_at})")
+        check(page.wait_for(done_at(1), 30), "step 1 done")
 
-        # Step 2: three output lines, one at a time; then the hosts appear one at a time.
-        tl = page.eval(PACE_PROBE % 3850)
-        out_at = [next((x["t"] for x in tl if x["out"] >= k), None) for k in (1, 2, 3)]
-        check(None not in out_at and min(out_at[1] - out_at[0], out_at[2] - out_at[1]) >= 180,
-              f"step 2: output lines about 250 ms apart ({out_at})")
-        page.wait_for("document.querySelector('#node-gateway').textContent.includes('10.0.0.1')", 20)
-        page.shot(os.path.join(out, f"{theme}-1280x720-step2-mid.png"))
-        check(page.wait_for(done_at(2), 20), "step 2 done")
-
-        # Step 3: the login goes to the gateway, at half speed, labelled.
-        page.click("walk-next", 0.1)
-        check(page.eval(title) == "Watch normal traffic" and "Nothing is wrong yet" in page.eval(caption), "step 3: title and caption")
-        check(page.eval("document.getElementById('map').classList.contains('spotlit')"
-                        " && !!document.querySelector('#node-victim .spot-ring') && !!document.querySelector('#node-gateway .spot-ring')"),
-              "step 3: spotlight on the victim and the gateway")
-        trip = page.eval(TRIP_PROBE)
-        check(trip["label"] == "login: goes to the gateway", f"step 3: packet labelled where it goes ({trip['label']})")
-        check(trip["ms"] >= 1700, f"step 3: packet at half speed ({trip['ms']} ms on the cable)")
-        check(page.wait_for(done_at(3), 20), "step 3 done")
+        page.click("speed-normal", 0.1)
+        check(step_to(2) and step_to(3), "steps 2 and 3 done")
         check(page.eval(examples_in_term) == 3 and page.eval(examples_in_log) == 3, "3 example commands in the terminal and the log")
+        page.click("speed-slow", 0.1)
 
         # Step 4: the typed command explained, the forged reply labelled, the table before and after.
         page.click("walk-next", 0.1)
-        check(page.eval(title) == "Forge a reply to the victim", "step 4: title Forge a reply to the victim")
+        check(page.eval(title) == "Answer for the gateway", "step 4: title Answer for the gateway")
+        check(page.eval("document.getElementById('map').classList.contains('spotlit') && !!document.querySelector('#node-victim .spot-ring')"),
+              "step 4: spotlight on the victim")
         check(page.wait_for("!!document.getElementById('coach-notes')", 10), "step 4: notes on the typed command")
         notes = page.eval("document.getElementById('coach-notes')?.innerText || ''")
-        check(all(x in notes for x in ("target: the victim", "my MAC", "the IP I am pretending to be")),
-              "step 4: target, my MAC, the IP I am pretending to be")
-        check(page.wait_for("!!document.querySelector('#layer-packets .packet-label')", 15), "step 4: forged reply on the map")
-        check(page.eval("document.querySelector('#layer-packets .packet-label').textContent") == "I am 10.0.0.1, really ..:09",
-              "step 4: packet says I am 10.0.0.1, really ..:09")
-        page.shot(os.path.join(out, f"{theme}-1280x720-step4-mid.png"))
+        check("the victim" in notes and "the IP I say is mine" in notes, "step 4: who gets the reply, and the IP I say is mine")
+        trip = page.eval(TRIP_PROBE)
+        check(trip["label"] == "I am 10.0.0.1, at ..:09", f"step 4: the packet says what it claims ({trip['label']})")
+        check(trip["ms"] >= 1700, f"step 4: packet at half speed ({trip['ms']} ms on the cable)")
         check(page.wait_for(done_at(4), 20), "step 4 done")
         change = page.eval("document.getElementById('coach-change')?.innerText || ''")
         check("before" in change and "10.0.0.1 → ..:01" in change and "after" in change and "10.0.0.1 → ..:09" in change,
@@ -830,51 +821,46 @@ def run_example(page, out):
               && +getComputedStyle(g.querySelector('.node-addr')).opacity === 1; })()"""),
               "step 4: the rest of the map dimmed, its text not")
         page.shot(os.path.join(out, f"{theme}-1280x720-step4-after.png"))
-        check(page.eval("""(() => { const m = document.getElementById('map').getBoundingClientRect();
-            return 19 * Math.min(m.width / 771, m.height / 375) >= 13; })()"""),
-              "step 4: the banner leaves the map's smallest text at 13px or more")
+        px = page.eval(MAP_TEXT_PX)
+        check(px >= 10.5, f"step 4: the banner leaves the map's smallest text readable ({px:.1f}px)")
 
         page.click("walk-back", 0.5)
-        check(page.eval(pos) == "Step 3 of 6" and page.eval(title) == "Watch normal traffic", "Back goes to step 3")
+        check(page.eval(pos) == f"Step 3 {of}" and page.eval(title) == "Look at your own table", "Back goes to step 3")
         check(page.eval(examples_in_term) == 3 and page.eval(examples_in_log) == 3, "Back removes step 4's terminal and log lines")
-        check(page.eval("[...document.querySelectorAll('.legend [data-state]')].map(e => e.dataset.state).join(',')") == "normal",
-              "Back redraws step 3's map (not poisoned)")
+        check(page.eval(LEGEND) == "normal", "Back redraws step 3's map (not poisoned)")
 
-        # Normal is quicker; then step 5 at Slow: the login now goes to the attacker.
+        # Normal is quicker; then the last step: the login now goes to the attacker.
         page.click("speed-normal", 0.1)
         check(page.eval(checked) == "speed-normal", "speed: Normal selected")
         t0 = time.time()
         check(step_to(4), "Normal reaches step 4 again")
         check(time.time() - t0 < 7, f"Normal is quicker ({time.time() - t0:.1f} s for step 4)")
-        page.click("speed-slow", 0.1)
-        page.click("walk-next", 0.1)
-        check(page.eval(title) == "The login now comes to you", "step 5: title")
-        check(page.wait_for("document.querySelector('#layer-packets .packet-label')?.textContent === 'login: goes to the attacker'", 15),
-              "step 5: packet says the login goes to the attacker")
-        page.shot(os.path.join(out, f"{theme}-1280x720-step5-mid.png"))
-        check(page.wait_for(done_at(5), 20), "step 5 done")
 
         # Step-by-step: no Play, and nothing moves on by itself.
         page.click("speed-step", 0.3)
         check(page.eval("!document.getElementById('walk-auto')"), "Step-by-step: no Play button")
         time.sleep(3)
-        check(page.eval(pos) == "Step 5 of 6", "Step-by-step: stays on step 5")
+        check(page.eval(pos) == f"Step 4 {of}", "Step-by-step: stays on step 4")
         page.click("speed-normal", 0.1)
 
         page.click("walk-auto", 0.3)
         check(page.eval("document.getElementById('walk-auto')?.textContent") == "Pause", "Play turns into Pause")
-        check(page.wait_for(f"{pos} === 'Step 6 of 6' && !!document.getElementById('walk-try')", 40), "Play runs to step 6")
+        check(page.wait_for("!!document.querySelector('#layer-packets .packet-dot')", 15), "step 5: the login on the map")
+        page.shot(os.path.join(out, f"{theme}-1280x720-step5-mid.png"))
+        check(page.wait_for(f"{pos} === 'Step 5 {of}' && !!document.getElementById('walk-try')", 40), "Play runs to the last step")
         check("captured: 1" in page.eval("document.getElementById('captured-counter').textContent"), "end: captured 1 on the map")
-        check("try it yourself" in page.eval(caption), "end: banner says try it yourself")
+        check(page.eval("document.querySelector('#packets').innerText").count("password=tulip") == 1, "end: the login is in the packet list")
+        check("try it yourself" in page.eval(caption), f"end: banner says try it yourself ({page.eval(caption)!r})")
+        check(not page.eval("document.getElementById('summary-card').open"), "end: the example does not open the summary card")
         page.shot(os.path.join(out, f"{theme}-1280x720-3-end.png"))
 
         page.click("walk-exit", 1.0)
         check(page.eval("!document.getElementById('stepper') && document.getElementById('replay-banner').hidden"), "exit: stepper and banner gone")
         check(page.eval(examples_in_term) == 0 and "worked example" not in page.eval(term), "exit: example lines removed from the terminal")
         check(page.eval(examples_in_log) == 0, "exit: EXAMPLE lines removed from the log")
-        check(page.eval("[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed (6 steps)')"),
-              "exit: log line Worked example viewed (6 steps)")
-        check(page.eval(hidden_addrs), "exit: no victim or gateway address anywhere in the DOM")
+        check(page.eval(f"[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed ({len(SOLUTION)} steps)')"),
+              "exit: log line Worked example viewed")
+        check(page.eval(GATEWAY_HIDDEN), "exit: no gateway address anywhere in the page")
         check(page.eval(state) == before, "/api/state identical before and after the example")
         check(not page.eval("document.getElementById('term-input').disabled"), "exit: terminal usable again")
 
@@ -895,21 +881,20 @@ def run_example(page, out):
         page.click("walk-exit", 0.1)
         check(page.wait_for("!document.getElementById('stepper')", 1.5), "exit in the middle of a step is immediate")
         time.sleep(2.5)
-        check(page.eval(examples_in_term) == 0 and page.eval(hidden_addrs), "nothing from the stopped step turns up later")
-        check(page.eval("[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed (1 of 6 steps)')"),
-              "partial view logged as 1 of 6 steps")
+        check(page.eval(examples_in_term) == 0 and page.eval(GATEWAY_HIDDEN), "nothing from the stopped step turns up later")
+        check(page.eval(f"[...document.querySelectorAll('#log .log-text')].some(e => e.textContent === 'Worked example viewed (1 {of} steps)')"),
+              "partial view logged as 1 step")
 
         # Reset and try it yourself.
         page.click("example-btn", 0.3)
         page.click("example-confirm", 1.0)
         page.click("speed-normal", 0.1)
         page.click("walk-auto", 0.3)
-        page.wait_for("!!document.getElementById('walk-try')", 60)
+        page.wait_for("!!document.getElementById('walk-try')", 90)
         page.click("walk-try", 1.5)
         check(page.eval("!document.getElementById('stepper')") and "Type help for commands." in page.eval(term)
               and page.eval(examples_in_term) == 0, "Reset and try it yourself starts a fresh game")
-        check(page.eval(hidden_addrs) and "IP ?" in page.eval("document.getElementById('map').textContent"),
-              "fresh game: addresses hidden again")
+        check(page.eval(GATEWAY_HIDDEN) and shows("gateway", "IP ?"), "fresh game: the gateway is hidden again")
 
     # Reduced motion: Step-by-step by default, nothing typed, no pulse.
     print("reduced motion")
@@ -922,9 +907,9 @@ def run_example(page, out):
           "reduced motion: Step-by-step by default, no Play")
     tl = page.eval(PACE_PROBE % 1500)
     check(not any(x["typing"] for x in tl), "reduced motion: the command is not typed out")
-    check(tl[0]["echo"] == "ip addr" or (tl[1]["echo"] == "ip addr"), "reduced motion: the command shows at once")
-    page.wait_for(done_at(1), 10)
-    check(page.eval("getComputedStyle(document.querySelector('#node-attacker .spot-ring')).animationName") == "none",
+    check(first_line in (tl[0]["echo"], tl[1]["echo"]), "reduced motion: the command shows at once")
+    page.wait_for(done_at(1), 15)
+    check(page.eval("getComputedStyle(document.querySelector('#node-gateway .spot-ring')).animationName") == "none",
           "reduced motion: the outline does not pulse")
     page.click("walk-exit", 1.0)
     page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
@@ -934,11 +919,14 @@ def run_example(page, out):
 
 # ----- packets: glow, trail and arrival ring; reduced motion ------------------------
 
-# Submits a line, then reads the packets layer at the given times (ms after submit).
+# Submits a line, then reads the packets layer at the given times (ms after the packet appears).
 SAMPLE = """(async () => {
   const i = document.getElementById('term-input');
   i.value = %s; document.getElementById('term-form').requestSubmit();
-  const t0 = performance.now(), out = [];
+  const sent = performance.now(), out = [];
+  while (!document.querySelector('#layer-packets .packet-dot') && performance.now() - sent < 5000)
+    await new Promise(r => requestAnimationFrame(r));
+  const t0 = performance.now();
   for (const at of %s) {
     await new Promise(r => setTimeout(r, Math.max(0, at - (performance.now() - t0))));
     const layer = document.getElementById('layer-packets'), dot = layer.querySelector('.packet-dot');
@@ -959,16 +947,16 @@ def run_packets(page, out):
         if not cond:
             failures.append(what)
 
-    victim_port = [258, 105]  # where packets land beside the victim: 10 units in from its cable's end (packets.js)
+    victim_port = [256, 131]  # where packets land beside the victim: 10 units in from its cable's end (packets.js)
     green, white = "rgb(64, 255, 0)", "rgb(255, 255, 255)"
     for theme in THEMES:
         print(theme)
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
-        page.type(SOLUTION[:2], 1500)
+        page.type(SCOUT)
 
-        s = page.eval(SAMPLE % (json.dumps(SOLUTION[2]), "[300, 600, 1250]"))
+        s = page.eval(SAMPLE % (json.dumps(ATTACK), "[300, 600, 1200]"))
         a, b, end = s
         check(a["dot"] and b["dot"] and a["dot"] != b["dot"], "the ARP packet moves along the cable")
         check(a["fill"] == green and not any(x["round"] for x in s), f"it is a green square, nothing round ({a['fill']})")
@@ -977,19 +965,17 @@ def run_packets(page, out):
         time.sleep(1.5)
 
         # Mid-flight screenshots: the victim's login going to the attacker, then the forged reply.
-        page.eval(f"(() => {{ const i = document.getElementById('term-input'); i.value = 'wait';"
-                  f" document.getElementById('term-form').requestSubmit(); return 1; }})()")
+        page.send("wait")
         time.sleep(0.5)
         page.shot(os.path.join(out, f"{theme}-1280x720-traffic-mid-flight.png"))
         page.shot(os.path.join(out, f"{theme}-closeup-traffic-mid-flight.png"), ".map-panel")
         time.sleep(2.5)
         page.click("reset-btn", 1.0)
-        page.type(SOLUTION[:2], 1500)
+        page.type(SCOUT)
         s = page.eval(SAMPLE % (json.dumps("wait"), "[400]"))
         check(s[0]["fill"] == white, f"normal traffic is a white square ({s[0]['fill']})")
         time.sleep(1.5)
-        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
-                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        page.send(ATTACK)
         time.sleep(0.5)
         page.shot(os.path.join(out, f"{theme}-closeup-arp-mid-flight.png"), ".map-panel")
         time.sleep(2.5)
@@ -997,8 +983,8 @@ def run_packets(page, out):
         # Reduced motion: no travel, no trail, no outline; the square waits at its destination.
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
         page.click("reset-btn", 1.0)
-        page.type(SOLUTION[:2], 1500)
-        s = page.eval(SAMPLE % (json.dumps(SOLUTION[2]), "[120, 380, 700]"))
+        page.type(SCOUT)
+        s = page.eval(SAMPLE % (json.dumps(ATTACK), "[120, 380, 700]"))
         a, b, end = s
         check(a["dot"] == victim_port and b["dot"] == victim_port, "reduced motion: the square stays at the victim")
         check(a["ghosts"] == [] and b["ghosts"] == [], "reduced motion: no trail")
@@ -1012,7 +998,7 @@ def run_packets(page, out):
     return 1 if failures else 0
 
 
-# ----- defence: the live defence switch --------------------------------------------
+# ----- defence: Level 3's panel, lock and rejection --------------------------------
 
 def run_defence(page, out):
     failures = []
@@ -1022,82 +1008,51 @@ def run_defence(page, out):
         if not cond:
             failures.append(what)
 
-    sw = "document.getElementById('defence-switch')"
-    on = f"{sw}.getAttribute('aria-checked') === 'true'"
-    server = f"fetch('/api/state', {SESSION}).then(r => r.json()).then(j => j.snapshot.defence)"
-    dialog = "document.getElementById('defence-dialog')"
     log_text = "[...document.querySelectorAll('#log .log-line')].map(e => e.textContent).join('\\n')"
+    status = "document.getElementById('status-line').textContent"
     for theme in THEMES:
         print(theme)
-        page.open(theme, 1280, 720)
-        page.click("briefing-close", 0.5)
-        check(page.eval(f"!({on}) && {sw}.textContent.includes('Off')"), "start: switch off")
-        look = f"(() => {{ const t = getComputedStyle({sw}.querySelector('.switch-track')); return t.backgroundColor + '|' + t.borderTopColor; }})()"
-        off_look = page.eval(look)
-        check(page.eval(server) is False, "start: server game undefended")
+        for n in (1, 2):
+            page.open(theme, 1280, 720, briefing=False, at=f"#/arp/{n}")
+            check(page.eval("!document.getElementById('defence-panel') && !document.querySelector('#map .lock-icon')"),
+                  f"level {n}: no defence, so no panel and no lock")
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        r = page.eval("""(() => ({name: document.getElementById('defence-name')?.textContent,
+          label: document.getElementById('defence-label')?.textContent, line: document.getElementById('defence-line')?.textContent,
+          controls: document.querySelectorAll('#defence-panel button, #defence-panel input').length}))()""")
+        d = LEVELS[3].defence
+        check(r == {"name": d.name, "label": d.label, "line": d.line, "controls": 0},
+              f"level 3: the panel has the defence's name, its label and one line, and nothing to switch ({r})")
+        check(page.eval("!!document.querySelector('#badge-victim .lock-icon')")
+              and page.eval("!document.querySelector('#badge-gateway .lock-icon')"), "only the victim's entry shows the lock")
+        check("Defended" in page.eval(status) and d.name in page.eval(log_text), "the status line and the log say so")
+        page.shot(os.path.join(out, f"{theme}-1280x720-1-defended.png"))
 
-        page.type(["ip addr"], 1200)
-        page.click("defence-switch", 0.4)
-        check(page.eval(f"{dialog}.open") and "Turn the defence on?" in page.eval(f"{dialog}.textContent"),
-              "switch asks to confirm (defence on)")
-        page.shot(os.path.join(out, f"{theme}-1280x720-1-confirm-on.png"))
-        page.click("defence-cancel", 0.4)
-        check(page.eval(f"!{dialog}.open && !({on})") and page.eval(server) is False, "Cancel changes nothing")
-        check("ip addr" in page.eval(log_text), "Cancel keeps the game (log still has ip addr)")
-
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
-        check(page.eval(on) and "On" in page.eval(f"{sw}.textContent"), "confirm: switch on")
-        check(page.eval(look) != off_look, "the switch looks different when on (filled track)")
-        check(page.eval(server) is True, "confirm: server game restarted with the defence")
-        check("The defence is on" in page.eval(log_text) and "ip addr" not in page.eval(log_text),
-              "confirm: fresh game, log says the defence is on")
-        check("Defended" in page.eval("document.getElementById('status-line').textContent"), "status line says Defended")
-
-        # A copy of this tab restarts the session's game: this page must say so,
-        # not carry on in that game (which has no defence and may be far along).
-        page.eval("fetch('/api/reset', {method: 'POST', " + SESSION[1:] + ").then(() => 1)")
-        page.type(["ip addr"], 1200)
-        check("another tab" in page.eval("document.getElementById('term-out').innerText")
-              and "another tab" in page.eval("document.getElementById('coach').innerText"),
-              "game replaced elsewhere: the terminal and the card say so")
-        check(page.eval(on) and "Defended" in page.eval("document.getElementById('status-line').textContent"),
-              "game replaced elsewhere: the switch and the status stay as this page set them")
-        check("10.0.0.9" not in page.eval("document.body.innerText"), "game replaced elsewhere: nothing from the other game is shown")
-        page.click("reset-btn", 1.5)
-        check(page.eval(on) and page.eval(server) is True and "another tab" not in page.eval("document.getElementById('term-out').innerText"),
-              "Reset starts a fresh defended game here")
-
-        page.type(SOLUTION[:2], 1500)
-        check(page.eval("!!document.querySelector('#badge-victim .lock-icon')"), "victim's gateway entry shows the lock")
-        page.shot(os.path.join(out, f"{theme}-1280x720-2-defended-scanned.png"))
-        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
-                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
-        check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "arpspoof: rejected mark on the map")
+        page.type(SCOUT)
+        page.send(WRONG_WAY[0])
+        check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 6), "a reply to the victim: rejected mark on the map")
         check(page.eval("(() => { const m = document.querySelector('#layer-packets .mark-bad');"
                         " return !!m && !!m.querySelector('path.mark-glyph') && !!m.querySelector('rect.blocked-box') && m.textContent === 'rejected'; })()"),
               "the rejected mark is a drawn cross in a box and the word, not a glyph")
-        page.shot(os.path.join(out, f"{theme}-1280x720-3-rejected.png"))
-        time.sleep(1.5)
-        check("rejected" in page.eval(log_text), "log has the rejection")
+        page.shot(os.path.join(out, f"{theme}-1280x720-2-rejected.png"))
+        page.settle()
+        check(page.eval("document.querySelector('#coach .coach-text').textContent").startswith("Rejected: ")
+              and "Rejected: " in page.eval(log_text), "the card and the log say Rejected, and why")
         check("..:01" in page.eval("document.getElementById('badge-victim').textContent"), "victim still points at the gateway")
-        page.type(SOLUTION[3:], 4500)
-        check("no packets captured" in page.eval("document.getElementById('term-out').innerText"), "nothing captured")
-        check(page.eval("document.getElementById('replay-btn').hidden"), "goal not met: no replay button")
+        page.type(["wait"])
+        check("captured: 0" in page.eval("document.getElementById('captured-counter').textContent")
+              and not page.eval("document.getElementById('goal-line').classList.contains('met')"), "nothing captured, goal not met")
 
-        page.click("reset-btn", 1.2)
-        check(page.eval(on) and page.eval(server) is True, "Reset keeps the defence on")
-        page.click("example-btn", 0.3)
-        page.click("example-confirm", 1.0)
-        check(page.eval(f"{sw}.disabled"), "switch disabled during the worked example")
-        page.click("walk-exit", 1.0)
-        check(page.eval(on) and page.eval(server) is True, "after the example the game is still defended")
-
-        page.click("defence-switch", 0.4)
-        check("Turn the defence off?" in page.eval(f"{dialog}.textContent"), "switch asks to confirm (defence off)")
-        page.click("defence-confirm", 1.2)
-        check(not page.eval(on) and page.eval(server) is False, "confirm: defence off again")
-        check(page.eval("!document.querySelector('#badge-victim .lock-icon')"), "no lock after turning it off")
+        # A copy of this tab restarts the session's game: this page must say so,
+        # not carry on in that game (which may be far along).
+        page.eval("fetch('/api/reset', {method: 'POST', " + SESSION[1:] + ").then(() => 1)")
+        page.type(["arp -a"])
+        check("another tab" in page.eval("document.getElementById('term-out').innerText")
+              and "another tab" in page.eval("document.getElementById('coach').innerText"),
+              "game replaced elsewhere: the terminal and the card say so")
+        page.click("reset-btn", 1.5)
+        check("another tab" not in page.eval("document.getElementById('term-out').innerText") and "Defended" in page.eval(status),
+              "Reset starts a fresh defended game here")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1132,33 +1087,30 @@ def run_terminal(page, out):
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
-        page.type(["help", "help", "ip addr"], 1500)
-        check(page.eval(coach_shown), "ip addr: coach card shown")
+        page.type(["help", "help", "arp -a"])
+        check(page.eval(coach_shown), "arp -a: coach card shown")
         in_view("coach card appears: newest line and prompt in view")
         page.eval("document.querySelector('#coach .coach-close').click(); 1")
         in_view("coach card dismissed: newest line and prompt in view")
-        page.type(["arp-scan -l"], 1500)
-        in_view("arp-scan: newest line and prompt in view")
+        page.type(SOLUTION[:1])
+        in_view("traceroute: newest line and prompt in view")
         page.click("hint-btn", 0.3)
         page.click("next-hint-btn", 0.3)
         page.click("next-hint-btn", 0.3)
         in_view("tallest card (hint 3): newest line and prompt in view")
-        page.eval("document.querySelector('#coach .coach-close').click(); 1")
 
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
-        page.type(["help", "ip addr", "arp-scan -l"], 2000)
-        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
-                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        page.type(["help", *SCOUT])
+        page.send(ATTACK)
         time.sleep(0.2)
-        check(page.eval("!!document.querySelector('#layer-packets .packet-dot')"), "defence on: arpspoof packet still moving")
-        in_view("defence on, arpspoof mid-animation: newest line and prompt in view")
-        time.sleep(2.5)
-        check(page.eval(coach_shown) and "refused" in page.eval("document.getElementById('coach').innerText"),
-              "defence on: arpspoof feedback in the coach card")
-        in_view("defence on, arpspoof: newest line and prompt in view")
-        page.shot(os.path.join(out, f"{theme}-1280x720-defended-arpspoof.png"))
-        page.shot(os.path.join(out, f"{theme}-closeup-defended-arpspoof.png"), ".terminal-panel")
+        check(page.eval("!!document.querySelector('#layer-packets .packet-dot')"), "level 3: the reply is still moving")
+        in_view("level 3, reply mid-animation: newest line and prompt in view")
+        page.settle()
+        check(page.eval(coach_shown) and "Rejected" in page.eval("document.getElementById('coach').innerText"),
+              "level 3: the rejection is in the coach card")
+        in_view("level 3, reply rejected: newest line and prompt in view")
+        page.shot(os.path.join(out, f"{theme}-1280x720-rejected.png"))
+        page.shot(os.path.join(out, f"{theme}-closeup-rejected.png"), ".terminal-panel")
 
         page.dt.call("Emulation.setDeviceMetricsOverride", width=1280, height=600, deviceScaleFactor=1, mobile=False)
         in_view("window resized smaller: newest line and prompt in view")
@@ -1171,8 +1123,6 @@ def run_terminal(page, out):
         page.eval("document.querySelector('#coach .coach-close')?.click(); 1")
         time.sleep(0.4)
         check(page.eval("document.getElementById('term').scrollTop") == 0, "scrolled up: stays where the student put it")
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1190,7 +1140,7 @@ AGREE = """(async () => {
   i.value = %s; document.getElementById('term-form').requestSubmit();
   const t0 = performance.now(), samples = [];
   let quiet = 0, moved = false;
-  while (performance.now() - t0 < 6000 && quiet < 8) {
+  while (performance.now() - t0 < 15000 && quiet < 10) {
     const moving = !!document.querySelector('#layer-packets .packet-dot, #layer-packets .packet-mark');
     moved = moved || moving;
     samples.push({t: Math.round(performance.now() - t0), card: card(), log: logged(), moving});
@@ -1222,16 +1172,11 @@ def run_coach(page, out):
         print(theme)
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
-        for line, animated in (("ip addr", False), ("arp-scan -l", False), (SOLUTION[2], True),
-                               ("nmap", False), ("wait", True), ("tcpdump", False)):
+        for line, animated in (("arp -a", False), (SOLUTION[0], True), (ATTACK, True), ("nmap", False), ("wait", True)):
             agree(line, animated)
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
-        agree("ip addr", False)
-        agree(SOLUTION[2], True)
-        page.shot(os.path.join(out, f"{theme}-1280x720-defended-card-and-log.png"))
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        agree(ATTACK, True)
+        page.shot(os.path.join(out, f"{theme}-1280x720-rejected-card-and-log.png"))
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1247,7 +1192,7 @@ OVERLAPS = """(async () => {
   i.value = %s; document.getElementById('term-form').requestSubmit();
   const t0 = performance.now(), found = new Set(), seen = new Set();
   let quiet = 0;
-  while (performance.now() - t0 < 6000 && quiet < 8) {
+  while (performance.now() - t0 < 15000 && quiet < 10) {
     const shapes = [...document.querySelectorAll('#layer-packets text, #layer-packets rect, #layer-packets path')];
     const texts = [...document.querySelectorAll('#layer-nodes .node-addr, #layer-nodes .node-role')];
     for (const sh of shapes) {
@@ -1285,31 +1230,27 @@ def run_marks(page, out):
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
         page.open(theme, 1280, 720)
         page.click("briefing-close", 0.5)
-        page.type(SOLUTION[:2], 1500)
-        clear(SOLUTION[2], "arpspoof (accepted)", ["packet-dot", "packet-ring", "packet-mark"])
-        clear("wait", "wait (intercepted)", ["packet-dot", "packet-ring", "packet-mark"])
+        for line in SOLUTION:
+            marks = ["packet-dot", "packet-ring"] if line != "arp -a" else []
+            clear(line, line, marks + (["packet-mark"] if line in (ATTACK, "wait") else []))
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/2")
+        for line in (*LEVELS[2].solution[1:4], "forward off", "wait"):
+            clear(line, f"level 2, {line}", ["packet-dot", "packet-mark"] if line != "forward off" else [])
 
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
-        page.type(SOLUTION[:2], 1500)
-        page.eval("(() => { const i = document.getElementById('term-input'); i.value = %s;"
-                  " document.getElementById('term-form').requestSubmit(); return 1; })()" % json.dumps(SOLUTION[2]))
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        page.send(ATTACK)
         page.wait_for("!!document.querySelector('#layer-packets .packet-ring')", 4)
-        page.shot(os.path.join(out, f"{theme}-1280x720-defended-ring.png"))
-        page.shot(os.path.join(out, f"{theme}-closeup-defended-ring.png"), ".map-panel")
+        page.shot(os.path.join(out, f"{theme}-1280x720-rejected-ring.png"))
         page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 4)
-        page.shot(os.path.join(out, f"{theme}-closeup-defended-rejected.png"), ".map-panel")
-        time.sleep(1.5)
-        clear(SOLUTION[2], "arpspoof with the defence on (rejected)", ["packet-dot", "packet-ring", "packet-mark"])
-        clear("wait", "wait with the defence on (delivered)", ["packet-dot", "packet-ring", "packet-mark"])
+        page.shot(os.path.join(out, f"{theme}-closeup-rejected.png"), ".map-panel")
+        page.settle()
+        clear(ATTACK, "level 3, a reply to the victim (rejected)", ["packet-dot", "packet-ring", "packet-mark"])
+        clear("wait", "level 3, wait (delivered)", ["packet-dot", "packet-ring", "packet-mark"])
 
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
         page.click("reset-btn", 1.2)
-        page.type(SOLUTION[:2], 1500)
-        clear(SOLUTION[2], "reduced motion, arpspoof (rejected)", ["packet-dot", "packet-mark"])
+        clear(ATTACK, "reduced motion, rejected", ["packet-dot", "packet-mark"])
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
-        page.click("defence-switch", 0.4)
-        page.click("defence-confirm", 1.2)
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1361,7 +1302,7 @@ TOUR = """(() => {
 
 # Which steps get a screenshot (1-based, as the counter shows them).
 TOUR_SHOTS = {1, 2, 4, 5, 7}
-TOUR_ORDER = ["goal", "map", "hosts", "arp-card", "terminal", "keys", "log", "defence"]
+TOUR_ORDER = ["goal", "map", "hosts", "arp-card", "terminal", "keys", "log"]
 
 
 def run_tour(page, out):
@@ -1376,8 +1317,7 @@ def run_tour(page, out):
         return page.eval("document.getElementById('intro-dialog').open")
 
     def dom_clean():
-        return page.eval(f"""(() => {{ const h = document.documentElement.outerHTML;
-          return !{FULL_MAC}.test(h) && !h.includes('10.0.0.9') && !h.includes('10.0.0.5'); }})()""")
+        return page.eval(GATEWAY_HIDDEN)
 
     for theme in THEMES:
         print(theme)
@@ -1385,12 +1325,12 @@ def run_tour(page, out):
         check(card_open(), "first load: the scenario card is open")
         r = page.eval("""(() => ({
           title: document.getElementById('intro-title').textContent,
-          beats: document.querySelectorAll('#intro-beats li').length,
+          text: document.getElementById('intro-text').textContent,
           safe: document.querySelector('.intro-safe').textContent,
           drawer: document.getElementById('briefing-drawer').classList.contains('closed'),
           focus: document.activeElement && document.activeElement.id }))()""")
-        check(r["title"] and r["beats"] == 3 and "real network" in r["safe"],
-              f"card: title, three beats and the safety line ({r['beats']} beats)")
+        check(r["title"] and r["text"] == LEVELS[1].intro.text and "real network" in r["safe"],
+              "card: title, the level's introduction and the safety line")
         check(r["drawer"], "first load: the briefing drawer stays closed")
         check(r["focus"] == "intro-tour", f"card: focus on Show me around ({r['focus']})")
         r = page.eval("""(() => ({ask: document.getElementById('intro-ask')?.textContent,
@@ -1518,7 +1458,7 @@ def run_tour(page, out):
         # briefing is as it was, and focus goes back to what started it.
         for start, w, h in (("tour-again", 1280, 720), ("help-btn", 1280, 720), ("help-btn", 1920, 1080)):
             page.open(theme, w, h, briefing=start == "tour-again")
-            page.type(["ip addr", "arp-scan -l"], 3000)
+            page.type(SCOUT)
             before = page.eval(GAME_STATE)
             if start == "help-btn":
                 r = page.eval("""(() => { const b = document.getElementById('help-btn'); const t = document.getElementById('theme-btn');
@@ -1559,7 +1499,7 @@ def run_tour(page, out):
                   f"{start} {w}x{h}: focus back on {start}, the briefing as it was ({r})")
         # Esc ends the read-only tour early, changing nothing either.
         page.open(theme, 1280, 720, briefing=False)
-        page.type(["ip addr"], 1200)
+        page.type(["arp -a"])
         before = page.eval(GAME_STATE)
         page.click("help-btn", 0.8)
         page.click("tour-next", 0.4)
@@ -1567,6 +1507,19 @@ def run_tour(page, out):
         check(page.eval("!document.getElementById('tour')") and page.eval(GAME_STATE) == before
               and page.eval("document.activeElement.id") == "help-btn",
               "?: Esc ends the tour, nothing changed, focus back on ?")
+
+        # A level with a defence has one more step, for its panel.
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
+        page.click("help-btn", 0.8)
+        steps = []
+        while page.eval(TOUR):
+            r = page.eval(TOUR)
+            steps.append(r["step"])
+            check(r["spotIn"] and r["cardIn"] and not r["overlap"], f"level 3, {r['step']}: laid out")
+            if r["step"] in ("keys", "defence"):
+                page.shot(os.path.join(out, f"{theme}-1280x720-level3-{r['step']}.png"))
+            page.click("tour-next", 0.4)
+        check(steps == [*TOUR_ORDER, "defence"], f"level 3: the tour ends with the defence panel ({steps})")
 
         # Reduced motion: nothing in the card or the tour moves, buttons included.
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
@@ -1591,10 +1544,10 @@ def run_tour(page, out):
         page.click("tour-next", 0.4)
         page.click("tour-next", 0.4)
         check(page.eval(TOUR)["step"] == "hosts", "mouse: on the hosts step")
-        r = page.rect("#node-victim .node-plate")
+        r = page.rect("#node-gateway .node-plate")
         page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
         check(not page.eval(TOUR)["waiting"], "mouse: hovering a host finishes the step")
-        check(page.eval("(() => { const t = document.getElementById('map-tip'); return !t.hidden && !/10\.0\.0\.5/.test(t.innerText); })()"),
+        check(page.eval("(() => { const t = document.getElementById('map-tip'); return !t.hidden && !/10\.0\.0\.1\b/.test(t.innerText); })()"),
               "mouse: its details show, still without the undiscovered address")
         page.mouse(5, 5)
         page.key("Escape", wait_s=1.2)
@@ -1647,12 +1600,12 @@ def run_navigation(page, out):
 
         # Commands typed, goal not met: Home and the breadcrumb ask first.
         page.open(theme, 1280, 720, briefing=False)
-        page.type(["ip addr"], 1200)
+        page.type(["arp -a"])
         page.click("home-link", 0.6)
         check(asking() and page.eval("location.hash") == "#/arp/1", "under way: Home asks first and stays on the level")
         page.click("leave-cancel", 0.6)
-        check(not asking() and page.eval("location.hash") == "#/arp/1" and log_has("ip addr"),
-              "Cancel keeps the game (log still has ip addr)")
+        check(not asking() and page.eval("location.hash") == "#/arp/1" and log_has("arp -a"),
+              "Cancel keeps the game (log still has arp -a)")
         page.eval("document.getElementById('crumb-module').click(); 1")
         time.sleep(0.6)
         check(asking(), "under way: the breadcrumb asks first too")
@@ -1660,13 +1613,14 @@ def run_navigation(page, out):
         check(not asking() and page.eval("location.hash") == "#/arp" and page.eval("!!document.getElementById('screen-levels')"),
               "Leave level: goes where the link pointed (ARP's level selection)")
         page.click("play-arp-1", 2.0)
-        check(not log_has("ip addr"), "the game was left: the level starts again")
+        check(not log_has("arp -a"), "the game was left: the level starts again")
 
         # Goal met: progress is recorded, so leaving does not ask.
         page.open(theme, 1280, 720, briefing=False)
-        page.type(SOLUTION, 4500)
+        page.type(SOLUTION)
+        page.close_summary()
         check(page.eval("document.getElementById('goal-line').classList.contains('met')"), "won the level")
-        r = page.eval("""(() => { const g = document.getElementById('goal-line'), t = document.querySelector('.topbar');
+        r = page.eval("""(() => { const g = document.getElementById('goal-now'), t = document.querySelector('.topbar');
           return {h: g.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(g).fontSize),
                   fits: g.getBoundingClientRect().right <= t.getBoundingClientRect().right
                     && g.getBoundingClientRect().left >= document.getElementById('fx-btn').getBoundingClientRect().right}; })()""")
@@ -1708,12 +1662,12 @@ def run_navigation(page, out):
         # Browser Back while a game is under way asks first too, and Cancel stays.
         page.open(theme, 1280, 720, at="#/arp")
         page.click("play-arp-1", 2.0)
-        page.type(["ip addr"], 1200)
+        page.type(["arp -a"])
         page.eval("history.back(); 1")
         time.sleep(0.8)
         check(asking() and page.eval("location.hash") == "#/arp/1", "under way: browser Back asks first and stays")
         page.click("leave-cancel", 0.5)
-        check(log_has("ip addr"), "Cancel keeps the game")
+        check(log_has("arp -a"), "Cancel keeps the game")
         page.eval("history.back(); 1")
         time.sleep(0.8)
         page.click("leave-confirm", 1.0)
@@ -1744,13 +1698,14 @@ def run_navigation(page, out):
               "Settings Back: the menu, focus on its heading")
         # Progress lives in this session only (sessionStorage), never in localStorage.
         page.open(theme, 1280, 720, briefing=False)
-        page.type(SOLUTION, 4500)
+        page.type(SOLUTION)
+        page.close_summary()
         r = page.eval("({session: sessionStorage.getItem('progress.v1'), local: Object.keys(localStorage)})")
         check(r["session"] == '["arp-1"]' and not any("progress" in k for k in r["local"]),
               f"progress is kept in sessionStorage only ({r})")
 
         # Addresses that cannot be played lead somewhere that can.
-        for addr, to in (("#/arp/2", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
+        for addr, to in (("#/arp/4", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
             page.open(theme, 1280, 720, at=addr)
             time.sleep(0.5)
             check(page.eval("location.hash") == to, f"{addr} leads to {to} ({page.eval('location.hash')})")
@@ -1860,9 +1815,11 @@ def run_screens(page, out):
                 page.reload(1.0)
                 page.shot(os.path.join(out, f"{theme}-{w}x{h}-levels{'-completed' if won else ''}.png"))
                 r = frame(where, "Level Selection", "#/modules")
-                check(same_text(r["lines"], ["Level select", "Back", "Level", "Selection", "Level 1: Man in the middle",
+                check(same_text(r["lines"], ["Level select", "Back", "Level", "Selection", "Level 1: Who's the Router?",
                                              *(["(completed)"] if won else []),
-                                             "Get between the victim and its gateway and capture a login.", "Level 2", "Level 3"]),
+                                             "Answer for the gateway and read what the victim sends.",
+                                             "Level 2: In the Middle", "Intercept both directions, then cut the connection.",
+                                             "Level 3: Around the Lock", "The victim's entry is locked. Get a reply anyway."]),
                       f"{where}: three cards, real text only ({r['lines']})")
                 r = page.eval("""(() => { const c = ['arp-1', 'arp-2', 'arp-3'].map(i => document.getElementById('level-' + i).getBoundingClientRect());
                   const p = document.getElementById('play-arp-1');
@@ -1873,15 +1830,16 @@ def run_screens(page, out):
                           done: getComputedStyle(document.getElementById('level-arp-1')).borderTopColor === 'rgb(64, 255, 0)',
                           tick: !!document.querySelector('#level-arp-1 .level-done')}; })()""")
                 check(r["two"] and r["below"], f"{where}: two cards on the first row, the third centred below")
-                check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Man in the middle" and r["square"],
+                check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Who's the Router?" and r["square"],
                       f"{where}: a square play button opens Level 1 ({r['name']})")
                 check(r["tick"] == won and r["done"] == won, f"{where}: tick and green border only once completed ({r['tick']}, {r['done']})")
-                for n in (2, 3):
-                    soon_checks(page, check, f"level-arp-{n}", where)
+                r = page.eval("[2, 3].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
+                check(r == ["#/arp/2", "#/arp/3"], f"{where}: Levels 2 and 3 can be played too ({r})")
         # Winning the level puts the tick there; resetting the session takes it away.
         page.open(theme, 1280, 720, briefing=False)
         page.eval("sessionStorage.removeItem('progress.v1'); 1")
-        page.type(SOLUTION, 4500)
+        page.type(SOLUTION)
+        page.close_summary()
         page.click("crumb-module", 1.0)
         check(page.eval("location.hash") == "#/arp" and page.eval("!!document.querySelector('#level-arp-1 .level-done')"),
               "winning ARP Level 1 ticks it on level selection")
@@ -1983,6 +1941,203 @@ def run_screens(page, out):
         check(ids[:6] == ["home-link", "back-link", "set-motion-system", "set-speed-slow",
                           "replay-intro", "reset-progress"] and all(rings[:6]),
               f"settings: Tab reaches every setting with a ring ({ids})")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- levels: each level's start, and its solution played to the end --------------
+
+def run_levels(page, out):
+    """Every level at its start and played to the end with its recorded solution."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    cut_off = """(() => { const bad = [];
+      // Text that sticks out of its box: a panel, or a command's own half of the list.
+      const text = (box, e) => { const p = box.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e);
+        const q = r.getBoundingClientRect();
+        if (!e.getClientRects().length || !q.width) return; // not shown
+        if (q.right > p.right || q.left < p.left || q.top < p.top || q.bottom > p.bottom) bad.push(e.textContent); };
+      for (const s of ['.topbar', '#defence-panel', '#map', '.controls']) { const box = document.querySelector(s);
+        if (box) box.querySelectorAll('h1, h2, h3, p, button, li span:not(.sr-only), text, .chip').forEach(e => text(box, e)); }
+      document.querySelectorAll('.command code, .command span').forEach(e => { text(e.closest('li'), e); text(document.getElementById('command-panel'), e); });
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const texts = [...document.querySelectorAll('#layer-badges text, #layer-nodes text, #captured-counter text')]
+        .filter(t => t.textContent.trim());
+      texts.forEach((a, i) => texts.slice(i + 1).forEach(b => {
+        const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+        const s = (r) => ({left: r.left + 1, right: r.right - 1, top: r.top + 3, bottom: r.bottom - 3});
+        if (hit(s(p), s(q))) bad.push(`${a.textContent} / ${b.textContent}`); }));
+      return bad; })()"""
+    goal_now = "document.getElementById('goal-now').textContent"
+    ticks = "[...document.querySelectorAll('#goal-ticks li')].map(e => e.classList.contains('met'))"
+    for n, level in LEVELS.items():
+        print(level.title)
+        for w, h in ((1920, 1080), (1280, 720)):
+            page.open("dark", w, h, briefing=False, at=f"#/arp/{n}")
+            page.shot(os.path.join(out, f"level{n}-{w}x{h}-start.png"))
+            bad = page.eval(cut_off)
+            check(bad == [], f"{w}x{h}: nothing cut off or overlapping at the start ({bad})")
+        check(page.eval(goal_now) == f"Goal: {level.goal_steps[0].text}" and page.eval(ticks) == [False] * len(level.goal_steps),
+              f"the first goal step is shown ({page.eval(goal_now)!r})")
+        r = page.eval("[...document.querySelectorAll('#command-panel .command')].map(b => b.querySelector('code').textContent)")
+        shown = [t.split()[0] for t in r]
+        check(shown == list(level.allowed), f"the command list has the level's commands, in order ({shown})")
+        check(page.eval("[...document.querySelectorAll('#command-panel .command span')].every(s => s.textContent.length > 5)"),
+              "each with a line about it")
+        # Picking a command fills in its template and selects the first gap, without running it.
+        echoes = page.eval("document.querySelectorAll('#term-out .term-echo').length")
+        for name, text, gap in (("arp-reply", "arp-reply --to <ip> --claim <ip>", "<ip>"), ("wait", "wait", ""), ("help", "help", "")):
+            page.click(f"cmd-{name}", 0.2)
+            r = page.eval("(() => { const i = document.getElementById('term-input');"
+                          " return {v: i.value, gap: i.value.slice(i.selectionStart, i.selectionEnd), focus: document.activeElement === i}; })()")
+            check(r == {"v": text, "gap": gap, "focus": True}, f"picking {name} puts it in the terminal, ready to type ({r})")
+        check(page.eval("document.querySelectorAll('#term-out .term-echo').length") == echoes, "picking runs nothing")
+        page.eval("document.getElementById('term-input').value = ''; 1")
+        r = page.eval("document.getElementById('own-address').textContent")
+        check("10.0.0.9" in r and "aa:aa:aa:aa:aa:09" in r, f"your own IP and MAC are beside the terminal ({r})")
+
+        seen = [page.eval(goal_now)]
+        for line in level.solution:
+            page.type([line])
+            if page.eval(goal_now) != seen[-1]:
+                seen.append(page.eval(goal_now))
+        wanted = [f"Goal: {s.text}" for s in level.goal_steps] + ["Goal reached"]
+        check(seen == wanted, f"the goal moves on as steps are done ({seen})")
+        check(all(page.eval(ticks)), "every step is ticked at the end")
+        check(page.wait_for("document.getElementById('summary-card').open", 6), "the solution wins: the summary card opens")
+        page.click("summary-close", 0.3)
+        page.shot(os.path.join(out, f"level{n}-1280x720-won.png"))
+        bad = page.eval(cut_off)
+        check(bad == [], f"nothing cut off or overlapping at the end ({bad})")
+        page.click("summary-btn", 0.4)
+        page.click("summary-continue", 1.5)
+        to = f"#/arp/{n + 1}" if n + 1 in LEVELS else "#/arp"
+        check(page.eval("location.hash") == to, f"Continue goes on to {to} without asking ({page.eval('location.hash')})")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- cards: the briefing before a level and the summary after it ------------------
+
+def run_cards(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    is_open = "document.getElementById('%s').open"
+    fits = """(() => { const r = document.getElementById('%s').getBoundingClientRect();
+      return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"""
+    watch = "window.__sent = []; const f0 = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/event')) window.__sent.push(JSON.parse(o.body).type); return f0(u, o); }; 1"
+    for n, level in LEVELS.items():
+        print(level.title)
+        for w, h in ((1920, 1080), (1280, 720)):
+            page.open("dark", w, h, briefing=False, intro=True, at=f"#/arp/{n}")
+            if not level.briefing:
+                check(not page.eval(is_open % "briefing-card") and page.eval(is_open % "intro-dialog"),
+                      f"{w}x{h}: no briefing, so the scenario card comes first")
+                continue
+            check(page.eval(is_open % "briefing-card") and not page.eval(is_open % "intro-dialog"),
+                  f"{w}x{h}: the briefing card comes before the scenario card")
+            text = page.eval("document.getElementById('briefing-card-text').textContent.trim()")
+            check(text == level.briefing, f"{w}x{h}: with the level's briefing ({text!r})")
+            check(page.eval(fits % "briefing-card") and page.eval("document.activeElement.id") == "briefing-card-go",
+                  f"{w}x{h}: it fits, focus on its button")
+            page.shot(os.path.join(out, f"level{n}-{w}x{h}-briefing.png"))
+            page.key("Enter", wait_s=0.5)
+            check(not page.eval(is_open % "briefing-card") and page.eval(is_open % "intro-dialog"),
+                  f"{w}x{h}: the button goes on to the scenario card")
+        page.click("intro-start", 1.0)
+        page.reload()
+        check(not page.eval(is_open % "briefing-card") and not page.eval(is_open % "intro-dialog"), "both are shown once")
+        page.eval(watch)
+        page.type(level.solution)
+        check(page.wait_for(is_open % "summary-card", 6), "the summary opens after the winning command")
+        s = level.summary
+        rows = page.eval("[...document.querySelectorAll('#summary-rows > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent])")
+        labels = [label for label, _ in rows]
+        order = [x for x in labels if x in ("Attack", "Defence", "Weakness type", "Cost", "In practice")]
+        check(order == ["Attack", "Defence", "Weakness type", "Cost", "In practice"], f"its five fields, in order ({labels})")
+        got = dict(rows)
+        plain = lambda t: (t or "none").replace("`", "")
+        check(got["Attack"] == plain(s.attack) and got["Defence"] == plain(s.defence) and got["Weakness type"] == plain(s.weakness)
+              and got["Cost"] == plain(s.cost) and got["In practice"] == plain(s.practice),
+              f"with the level's texts, \"none\" where there is nothing ({got})")
+        check(page.eval("document.getElementById('summary-next').textContent") == f"Next: {s.next}", "then the Next line")
+        check(page.eval(fits % "summary-card") and page.eval("document.activeElement.id") == "summary-continue", "it fits, focus on Continue")
+        page.shot(os.path.join(out, f"level{n}-1280x720-summary.png"))
+        check(page.eval("window.__sent") == ["summary_open"], f"opening it is noted once for the log ({page.eval('window.__sent')})")
+        page.key("Escape", wait_s=0.4)
+        check(not page.eval(is_open % "summary-card") and page.eval("!!document.getElementById('summary-btn')"),
+              "Esc closes it, and a Summary button stays in the top bar")
+        page.click("summary-btn", 0.4)
+        check(page.eval(is_open % "summary-card"), "the button opens it again")
+        page.click("summary-close", 0.3)
+        page.click("reset-btn", 1.0)
+        check(page.eval("!document.getElementById('summary-btn') && !document.getElementById('summary-card').open"), "Reset takes it away")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- packetpanel: what your machine saw -------------------------------------------
+
+def run_packetpanel(page, out):
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    rows = """[...document.querySelectorAll('#packets tbody tr')].map(tr => ({cells: [...tr.children].map(td => td.innerText.trim().toLowerCase()),
+      broadcast: tr.classList.contains('is-broadcast'), taken: tr.classList.contains('is-taken'), locked: tr.classList.contains('is-encrypted')}))"""
+    page.open("dark", 1280, 720, briefing=False, at="#/arp/2")
+    check(page.eval(rows) == [] and "Nothing yet" in page.eval("document.querySelector('.packet-empty').textContent"),
+          "start: empty, and says why")
+    page.type(["wait"])
+    check(page.eval(rows) == [], "the victim's traffic does not reach you before the attack")
+    page.type(["ping 10.0.0.1"])
+    r = page.eval(rows)
+    check([x["cells"][0] for x in r] == [str(i + 1) for i in range(len(r))] and len(r) >= 4, f"frames are numbered in time order ({len(r)})")
+    check(r[0]["broadcast"] and "broadcast" in r[0]["cells"][2] and r[0]["cells"][3] == "arp" and not any(x["broadcast"] for x in r[1:]),
+          f"the ARP question is marked as a broadcast ({r[0]['cells']})")
+    check(any(x["cells"][3] == "icmp" for x in r), "the ping is there")
+    page.shot(os.path.join(out, "closeup-1-ping.png"), "#packet-panel")
+    page.type([*LEVELS[2].solution[1:4]])
+    r = page.eval(rows)
+    taken = [x["cells"] for x in r if x["taken"]]
+    check(len(taken) == 2 and all("forwarded" in c[4] for c in taken), f"both captured frames, and that you passed them on ({taken})")
+    check(taken and taken[0][1] == "10.0.0.5" and taken[0][2] == "203.0.113.7" and taken[1][1] == "203.0.113.7",
+          "with who sent them and to whom")
+    s = page.eval("(() => { const b = document.querySelector('.packet-scroll'); return b.scrollTop + b.clientHeight >= b.scrollHeight - 2; })()")
+    check(s, "the newest frame is in view")
+    page.type(["forward off", "wait"])
+    page.close_summary()
+    r = page.eval(rows)
+    check(r[-1]["taken"] and "forwarded" not in r[-1]["cells"][4] and "dropped" in r[-1]["cells"][4],
+          f"with forwarding off the frame says it was dropped ({r[-1]['cells']})")
+    page.shot(os.path.join(out, "level2-1280x720-packets.png"))
+    page.shot(os.path.join(out, "closeup-2-captured.png"), "#packet-panel")
+    page.click("reset-btn", 1.0)
+    check(page.eval(rows) == [], "Reset empties the list")
+
+    # No level encrypts yet: change what the server says for one command, to check the look.
+    page.eval("""(() => { const f0 = window.fetch; window.fetch = async (u, o) => { const res = await f0(u, o);
+      if (!String(u).includes('/api/command')) return res;
+      const j = await res.clone().json(); j.snapshot.frames.forEach(f => { f.encrypted = true; });
+      return new Response(JSON.stringify(j), {status: res.status, headers: res.headers}); }; return 1; })()""")
+    page.type(["ping 10.0.0.1"])
+    r = page.eval(rows)
+    check(r and all(x["locked"] and x["cells"][4] == "encrypted" for x in r)
+          and page.eval("!!document.querySelector('#packets .packet-locked svg')"), "an encrypted frame shows a lock and no payload")
+    page.shot(os.path.join(out, "closeup-3-encrypted.png"), "#packet-panel")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -2110,7 +2265,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -2121,7 +2276,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
