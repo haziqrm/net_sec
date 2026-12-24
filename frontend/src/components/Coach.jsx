@@ -4,6 +4,7 @@
 // terminal keeps its full height.
 import { useRef } from "react";
 import { shortMacs } from "../format.js";
+import WithCode from "./Code.jsx";
 import Mark from "./Mark.jsx";
 
 /**
@@ -55,11 +56,6 @@ function ArpChange({ change }) {
 /** A middle dot, drawn as a small square: the pixel font has no such character. */
 const Dot = () => <span className="dot">·</span>;
 
-/** Text with `backticked` parts as <code>. Rendered as text, never as HTML. */
-function WithCode({ text }) {
-  return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
-}
-
 /** @param {{message: ?CoachMessage, onDismiss: () => void, onNextHint: () => void, onExample: ?(() => void)}} props */
 export default function Coach({ message, onDismiss, onNextHint, onExample }) {
   const closeRef = useRef(null);
@@ -101,7 +97,7 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
               </>
             ) : (
               <>
-                {message.text && <div className="coach-text">{message.text}</div>}
+                {message.text && <div className="coach-text"><WithCode text={message.text} /></div>}
                 {message.notes && message.notes.length > 0 && (
                   <dl id="coach-notes" className="coach-notes">
                     {message.notes.map((n) => (
@@ -110,7 +106,7 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
                   </dl>
                 )}
                 {message.change && <ArpChange change={message.change} />}
-                {message.detail && <div className="coach-detail">{message.detail}</div>}
+                {message.detail && <div className="coach-detail"><WithCode text={message.detail} /></div>}
               </>
             )}
           </div>

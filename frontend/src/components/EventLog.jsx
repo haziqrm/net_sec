@@ -2,6 +2,7 @@
 // "why" and the checks) expand. The scroll position snaps to the top of a whole line,
 // so the first visible line is never cut in half.
 import { useLayoutEffect, useRef } from "react";
+import WithCode from "./Code.jsx";
 import Mark from "./Mark.jsx";
 import { Hexagon } from "./PixelIcons.jsx";
 
@@ -50,7 +51,7 @@ function Trace({ trace }) {
 function Details({ d }) {
   return (
     <div className="log-details">
-      {d.hint && <div className="log-hint">{d.hint}</div>}
+      {d.hint && <div className="log-hint"><WithCode text={d.hint} /></div>}
       {d.why && <div className="ev-why">{d.why}</div>}
       {d.trace && d.trace.length > 0 && <Trace trace={d.trace} />}
       {d.note && <div>{d.note}</div>}
@@ -71,7 +72,7 @@ function Line({ entry }) {
       <span className="log-time">{entry.time}</span>
       {entry.tag && <span className="ev-kind">{entry.tag}</span>}
       {entry.cmd && <span className="log-cmd">{entry.cmd}</span>}
-      <span className="log-text">{entry.text}</span>
+      <span className="log-text"><WithCode text={entry.text} /></span>
     </Tag>
   );
   return (

@@ -1,7 +1,8 @@
-// Terminal panel: output, the prompt line, the coach slot, and Hint / Worked Example /
+// Terminal panel: your own address in the title bar, output, the prompt line, the coach slot, and Hint / Worked Example /
 // Reset underneath.
 // Text from the server is rendered as text, never as HTML.
 import { useEffect, useLayoutEffect, useRef } from "react";
+import WithCode from "./Code.jsx";
 import Coach from "./Coach.jsx";
 import { Hexagon } from "./PixelIcons.jsx";
 
@@ -11,6 +12,7 @@ export const PROMPT = "attacker#";
  * @param {{
  *   lines: {id: number, echo?: boolean, prompt?: string, text: string, cls: string, typing?: boolean}[],
  *   scrollTick: number,
+ *   you: ?import("../types").Host,
  *   inputRef: import("react").RefObject<HTMLInputElement>,
  *   onSubmit: (line: string) => void,
  *   onHistory: (dir: -1 | 1) => string | null,
@@ -26,7 +28,7 @@ export const PROMPT = "attacker#";
  * }} props
  */
 export default function Terminal({
-  lines, scrollTick, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled,
+  lines, scrollTick, you, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled,
 }) {
   const termRef = useRef(null);
   const outRef = useRef(null);
@@ -90,6 +92,7 @@ export default function Terminal({
         <div className="panel-head">
           <Hexagon />
           <h2>Terminal</h2>
+          {you && <p id="own-address" className="own-address">You: {you.ip} <span>{you.mac}</span></p>}
         </div>
         <div id="term" className="terminal" aria-live="polite" ref={termRef} onClick={focusInput} onScroll={onScroll}>
           <div id="term-out" ref={outRef}>
@@ -102,7 +105,7 @@ export default function Terminal({
                   {l.text}
                 </div>
               ) : (
-                <div key={l.id} className={l.cls || undefined}>{l.text}</div>
+                <div key={l.id} className={l.cls || undefined}><WithCode text={l.text} /></div>
               ),
             )}
           </div>

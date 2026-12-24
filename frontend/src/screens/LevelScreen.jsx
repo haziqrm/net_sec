@@ -27,6 +27,7 @@ import TopBar from "../components/TopBar.jsx";
 import Drawer from "../components/Drawer.jsx";
 import MapPanel from "../components/MapPanel.jsx";
 import Terminal, { PROMPT } from "../components/Terminal.jsx";
+import CommandPanel, { fillIn } from "../components/CommandPanel.jsx";
 import DefencePanel from "../components/DefencePanel.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -479,6 +480,14 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     setConfirmExample(false);
     enqueue(() => startExampleWalk());
   };
+  // A command picked from the list goes into the terminal with its first gap selected.
+  const pickCommand = (template) => {
+    const { text, from, to } = fillIn(template);
+    const input = inputRef.current;
+    input.value = text;
+    input.focus();
+    input.setSelectionRange(from, to);
+  };
   const onHistory = (dir) => {
     const h = history.current;
     if (dir < 0 && historyPos.current > 0) {
@@ -562,9 +571,11 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
             <HostTip snap={mapView.snap} tip={tip} setTip={setTip} />
           </MapPanel>
           <DefencePanel defence={level && level.defence} />
+          <CommandPanel commands={level ? level.commands : []} disabled={!!walk} onPick={pickCommand} />
         </div>
         <div className="stage-right">
           <Terminal
+            you={gameSnap && gameSnap.hosts.find((h) => h.name === gameSnap.player)}
             lines={termLines}
             scrollTick={scrollTick}
             inputRef={inputRef}
