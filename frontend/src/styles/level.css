@@ -151,6 +151,16 @@
 .defence-body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.04rem 0.14rem; padding: 0.08rem 0.18rem; }
 .defence-body h3 { margin: 0; font-size: 0.2rem; text-transform: uppercase; }
 .defence-body p { flex: 1 0 100%; color: var(--chrome); font-size: 0.175rem; line-height: 1.25; }
+/* ----- address monitor: joined to the defence panel, one line of records and one of alarms ----- */
+.monitor-panel { flex: none; margin-top: calc(-0.15rem - var(--line)); padding: 0.04rem 0.18rem 0.05rem; font-size: 0.165rem; line-height: 1.3; }
+.defence-panel:has(+ .monitor-panel) p { font-size: 0.165rem; } /* stays on its one line */
+.monitor-line { display: flex; align-items: baseline; gap: 0.12rem; color: var(--chrome); }
+.monitor-line h3 { flex: none; margin: 0; font-size: inherit; font-weight: 400; text-transform: uppercase; }
+.monitor-line ul, .monitor-line ol { display: flex; flex-wrap: wrap; gap: 0 0.24rem; margin: 0; padding: 0; list-style: none; }
+.monitor-line li span, .is-alarmed li { color: var(--fg); }
+/* An alarm is a reversed plate, like the title bars: red is kept for Reset and blocked replies. */
+.is-alarmed h3 { padding: 0 0.04rem; background: var(--fg); color: var(--bg); }
+
 /* ----- command list: click one to put it in the terminal ----- */
 .command-panel { flex: none; }
 /* As tall as eight commands on every level, so the map keeps its size. */

@@ -96,6 +96,13 @@
  */
 
 /**
+ * An address monitor. Addresses not discovered yet are "?", as in the ARP tables.
+ * @typedef {Object} Monitor
+ * @property {{ip: string, mac: string}[]} records   the pairs it has on record
+ * @property {{n: number, kind: string, ip: string, old_mac: string, new_mac: string}[]} alarms   newest last
+ */
+
+/**
  * @typedef {Object} Snapshot
  * @property {Level} level
  * @property {Topology} topology
@@ -103,6 +110,7 @@
  * @property {Host[]} hosts
  * @property {Link[]} links
  * @property {number} captured_count
+ * @property {?Monitor} monitor     on a level with an address monitor
  * @property {Goal} goal
  * @property {?{rows: {label: string, text: string}[], next: string}} summary   once the level is won
  * @property {Frame[]} frames       what your network card saw, oldest first

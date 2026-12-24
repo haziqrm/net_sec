@@ -30,6 +30,7 @@ import MapPanel from "../components/MapPanel.jsx";
 import Terminal, { PROMPT } from "../components/Terminal.jsx";
 import CommandPanel, { fillIn } from "../components/CommandPanel.jsx";
 import DefencePanel from "../components/DefencePanel.jsx";
+import MonitorPanel from "../components/MonitorPanel.jsx";
 import PacketPanel from "../components/PacketPanel.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -600,6 +601,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
             <HostTip snap={mapView.snap} tip={tip} setTip={setTip} />
           </MapPanel>
           <DefencePanel defence={level && level.defence} />
+          <MonitorPanel monitor={mapView.snap && mapView.snap.monitor} />
           <CommandPanel commands={level ? level.commands : []} disabled={!!walk} onPick={pickCommand} />
         </div>
         <div className="stage-right">
