@@ -179,10 +179,18 @@ def run_explain(session: Session, args: List[str]) -> Output:
     if not session.last_events:
         return session, ["nothing to explain yet"]
     lines = [TEACHING]
+
+    def add(title: str, trace: Tuple[Step, ...]) -> None:
+        lines.append(title)
+        lines.extend(f"{i}. {step.check}: {yes_no(step)}" for i, step in enumerate(trace, start=1))
+
     for event in session.last_events:
-        if event.trace:
-            lines.append(event.text)
-            lines += [f"{i}. {step.check}: {yes_no(step)}" for i, step in enumerate(event.trace, start=1)]
+        if event.trace and event.kind != "alarm":
+            add(event.text, event.trace)
+    # Then what an address monitor made of each ARP reply, whether or not it raised an alarm.
+    for event in session.last_events:
+        if event.monitor:
+            add(f"Monitor: a reply says {event.ip} is at {event.mac}", event.monitor)
     return session, lines
 
 

@@ -52,7 +52,7 @@ def seen(events: Tuple[Event, ...]) -> List[str]:
 
 def asked(events: Tuple[Event, ...]) -> List[str]:
     """What an ARP lookup did, if the command needed one."""
-    return [f"{SIM} {e.text}" for e in events if e.kind in ("asked", "answered")]
+    return [f"{SIM} {e.text}" for e in events if e.kind in ("asked", "answered", "alarm")]
 
 
 # ----- commands ------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Immutable network state: Host, Captured, Frame, Network."""
+"""Immutable network state: Host, Captured, Frame, Monitor, Network."""
 
 from __future__ import annotations
 
@@ -68,6 +68,36 @@ class Frame:
     fate: str = ""
 
 
+CHANGED = "changed ethernet address"  # the one kind of alarm there is
+
+
+@dataclass(frozen=True)
+class Alarm:
+    """One report of the monitor: ``ip`` was recorded at ``old_mac`` and claimed at ``new_mac``.
+
+    ``action`` names the action that put the reply on the LAN and ``index`` is the order
+    the alarms were raised in, from 1.
+    """
+
+    kind: str
+    ip: str
+    old_mac: str
+    new_mac: str
+    action: str
+    index: int
+
+
+@dataclass(frozen=True)
+class Monitor:
+    """An address monitor: the pairings it has on record and the alarms it has raised.
+
+    What it does, and what is simplified, is in monitor.py.
+    """
+
+    records: Mapping[str, str] = field(default_factory=dict)
+    alarms: tuple[Alarm, ...] = ()
+
+
 @dataclass(frozen=True)
 class Network:
     """The whole simulated network at one moment in time."""
@@ -78,6 +108,7 @@ class Network:
     seed: int = 0
     frames: tuple[Frame, ...] = ()
     timeouts: tuple[str, ...] = ()  # hosts whose connection failed, once for each failure
+    monitor: Optional[Monitor] = None  # most networks have none
 
     def host(self, name: str) -> Optional[Host]:
         """Look up a host by name."""

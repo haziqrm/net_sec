@@ -9,6 +9,7 @@ from playground.engine.actions import (
     Action, ForgeArpReply, Ping, SendTraffic, SetForwarding, SetStaticEntry, Traceroute,
 )
 from playground.engine.events import Event
+from playground.engine.monitor import observe
 from playground.engine.packets import forge_reply
 from playground.engine.protocols.arp import receive_arp, require_host
 from playground.engine.protocols.icmp import ping, traceroute
@@ -18,6 +19,12 @@ from playground.engine.state import Frame, Network
 
 def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
     """Apply one action, returning the new network and the events it caused."""
+    new_net, events = _apply(net, action)
+    return observe(new_net, events, type(action).__name__)
+
+
+def _apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
+    """What the action does on the network, before a monitor looks at it."""
     if isinstance(action, ForgeArpReply):
         sender = require_host(net, action.sender)
         target = require_host(net, action.target)

@@ -23,7 +23,8 @@ class Event:
     address pair an ARP reply claims (or the address traffic was sent to, and the MAC
     used for it), and ``payload`` the traffic itself. ``hop`` is the host that should have
     received traffic next: its destination, or the gateway on the way there. ``encrypted``
-    marks events about encrypted traffic, whose ``payload`` is only ciphertext.
+    marks events about encrypted traffic, whose ``payload`` is only ciphertext. ``monitor``
+    are the checks an address monitor made on an ARP reply, on a network that has one.
     """
 
     kind: str
@@ -37,3 +38,4 @@ class Event:
     payload: Optional[str] = None
     hop: Optional[str] = None
     encrypted: bool = False
+    monitor: tuple[Step, ...] = ()
