@@ -1,9 +1,10 @@
-"""FastAPI wrapper around one in-memory shell session for ARP Level 1.
+"""FastAPI wrapper around the levels: one in-memory game per browser session.
 
-Plain HTTP, one session shared by whoever opens the page, nothing stored on disk.
+Plain HTTP. Every request about a game carries the page's session token in the
+``X-Session`` header, and each token has a game of its own (see sessions.py).
 Each reset starts a new game with a new number. The page sends that number with its
-commands, so a page whose game was replaced (by another tab, or a test run) is told
-so (409) instead of silently carrying on in someone else's game.
+commands, so a page whose game was replaced (by a copy of the tab, or because the
+session was dropped) is told so (409) instead of silently carrying on in another game.
 Run with ``python -m playground.server`` (binds to 127.0.0.1 only).
 
 The page itself is the React app in ``frontend/``. Build it once with
@@ -16,7 +17,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -24,10 +25,12 @@ from pydantic import BaseModel, Field
 from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import Level
 from playground.levels.registry import levels_json, playable
+from playground.server.sessions import Sessions, valid_token
 from playground.server.view import build_example, build_replay, run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
+NO_SESSION = "This page has no session. Reload it to start one."
 UNKNOWN_LEVEL = "No such level, or it is not available yet."
 REPLACED = ("This game was restarted from another tab or window, so this page is out of date. "
             "Press Reset to start again here.")
@@ -70,7 +73,7 @@ class HintIn(BaseModel):
 
 
 class Game:
-    """The single live session. A lock keeps concurrent requests from interleaving.
+    """One session's live game. A lock keeps concurrent requests from interleaving.
 
     ``levels`` are the levels a reset may start, by id; the game plays whichever was
     reset last (``level`` at first).
@@ -144,31 +147,36 @@ class Game:
 
 def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> FastAPI:
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
-    game = Game(level, playable())
-    app.state.game = game
+    sessions = Sessions(lambda token: Game(level, playable()))
+    app.state.sessions = sessions
+
+    def game_for(x_session: str = Header(default="")) -> Game:
+        if not valid_token(x_session):
+            raise HTTPException(status_code=400, detail=NO_SESSION)
+        return sessions.get(x_session)
 
     @app.get("/api/levels")
     def levels() -> Dict[str, Any]:
         return levels_json()
 
     @app.post("/api/reset")
-    def reset(body: Optional[ResetIn] = None) -> Dict[str, Any]:
+    def reset(body: Optional[ResetIn] = None, game: Game = Depends(game_for)) -> Dict[str, Any]:
         return game.reset(body.defence, body.level) if body else game.reset()
 
     @app.get("/api/state")
-    def state() -> Dict[str, Any]:
+    def state(game: Game = Depends(game_for)) -> Dict[str, Any]:
         return game.state()
 
     @app.post("/api/command")
-    def command(body: CommandIn) -> Dict[str, Any]:
+    def command(body: CommandIn, game: Game = Depends(game_for)) -> Dict[str, Any]:
         return game.command(body.line, body.game)
 
     @app.post("/api/hint")
-    def hint(body: HintIn) -> Dict[str, Any]:
+    def hint(body: HintIn, game: Game = Depends(game_for)) -> Dict[str, Any]:
         return game.hint(body.step, body.level, body.game)
 
     @app.post("/api/replay")
-    def replay(body: Optional[ReplayIn] = None) -> Dict[str, Any]:
+    def replay(body: Optional[ReplayIn] = None, game: Game = Depends(game_for)) -> Dict[str, Any]:
         return game.replay(body.mode if body else "defended", body.game if body else None)
 
     index_html = dist_dir / "index.html"

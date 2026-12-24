@@ -55,6 +55,10 @@ SOLUTION = ["ip addr", "arp-scan -l", "arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa
 
 # ----- a minimal DevTools websocket client --------------------------------------
 
+# For the checks' own requests: the page's session, so they see the page's game.
+SESSION = "{headers: {'X-Session': sessionStorage.getItem('session.token')}}"
+
+
 class DevTools:
     """Just enough of a websocket client to talk to a local browser."""
 
@@ -666,7 +670,7 @@ def run_example(page, out):
         if not cond:
             failures.append(what)
 
-    state = "fetch('/api/state').then(r => r.text())"
+    state = f"fetch('/api/state', {SESSION}).then(r => r.text())"
     pos = "(document.getElementById('walk-pos')?.textContent || '')"
     label = "document.querySelector('#coach .coach-label')?.textContent || ''"
     term = "document.getElementById('term-out').innerText"
@@ -1017,7 +1021,7 @@ def run_defence(page, out):
 
     sw = "document.getElementById('defence-switch')"
     on = f"{sw}.getAttribute('aria-checked') === 'true'"
-    server = "fetch('/api/state').then(r => r.json()).then(j => j.snapshot.defence)"
+    server = f"fetch('/api/state', {SESSION}).then(r => r.json()).then(j => j.snapshot.defence)"
     dialog = "document.getElementById('defence-dialog')"
     log_text = "[...document.querySelectorAll('#log .log-line')].map(e => e.textContent).join('\\n')"
     for theme in THEMES:
@@ -1047,9 +1051,9 @@ def run_defence(page, out):
               "confirm: fresh game, log says the defence is on")
         check("Defended" in page.eval("document.getElementById('status-line').textContent"), "status line says Defended")
 
-        # Another tab (or a test run) restarts the server's game: this page must say so,
+        # A copy of this tab restarts the session's game: this page must say so,
         # not carry on in that game (which has no defence and may be far along).
-        page.eval("fetch('/api/reset', {method: 'POST'}).then(() => 1)")
+        page.eval("fetch('/api/reset', {method: 'POST', " + SESSION[1:] + ").then(() => 1)")
         page.type(["ip addr"], 1200)
         check("another tab" in page.eval("document.getElementById('term-out').innerText")
               and "another tab" in page.eval("document.getElementById('coach').innerText"),

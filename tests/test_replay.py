@@ -1,12 +1,11 @@
 """Tests for the defended replay: the student's winning lines re-run with a static ARP entry."""
 
 import pytest
-from fastapi.testclient import TestClient
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
 from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
-from playground.server.app import create_app
 from playground.server.view import build_replay, winning_lines
+from tests.client import new_client
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 BAD_SPOOF = f"arpspoof -t {VICTIM_IP} --mac zz {GATEWAY_IP}"
@@ -74,7 +73,7 @@ def test_replay_shows_the_defence_blocking_the_attack():
 
 @pytest.fixture
 def client():
-    return TestClient(create_app())
+    return new_client()
 
 
 def test_replay_endpoint_does_not_touch_the_live_game(client):

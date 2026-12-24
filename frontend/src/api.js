@@ -1,8 +1,10 @@
 // Talks to the Python server. Same-origin in the demo; the dev server proxies /api.
+// Every request carries this tab's session token, so the server knows whose game it is.
 // The server numbers each game; this page sends the number of the game it started with
-// its commands, so if another tab (or a test run) restarts the game, the server says so
-// instead of this page silently showing someone else's game.
+// its commands, so if a copy of this tab restarts the game, the server says so instead of
+// this page silently showing the other one's game.
 // @ts-check
+import { sessionToken } from "./session.js";
 
 /** @type {?number} the game this page is showing */
 let game = null;
@@ -14,9 +16,9 @@ let game = null;
  */
 export async function api(method, path, body) {
   /** @type {RequestInit} */
-  const opts = { method, headers: {} };
+  const opts = { method, headers: { "X-Session": sessionToken() } };
   if (body !== undefined) {
-    opts.headers = { "Content-Type": "application/json" };
+    opts.headers = { ...opts.headers, "Content-Type": "application/json" };
     opts.body = JSON.stringify(body);
   }
   const res = await fetch(path, opts);

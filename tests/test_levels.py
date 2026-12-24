@@ -4,18 +4,17 @@ import json
 from dataclasses import replace
 
 import pytest
-from fastapi.testclient import TestClient
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import TIERS
 from playground.levels.registry import MODULES, LevelEntry, PLACEHOLDER, levels_json, playable
-from playground.server.app import create_app
 from playground.server.view import goal_json
+from tests.client import new_client
 
 
 @pytest.fixture
 def client():
-    return TestClient(create_app())
+    return new_client()
 
 
 def test_levels_endpoint_lists_the_modules_in_order(client):

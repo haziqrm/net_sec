@@ -11,11 +11,10 @@ import socket
 import subprocess
 
 import pytest
-from fastapi.testclient import TestClient
 
 from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
-from playground.server.app import create_app
 from playground.server.view import snapshot
+from tests.client import new_client
 
 HOSTILE = [
     "rm -rf /",
@@ -68,7 +67,7 @@ def tripwires(monkeypatch):
 @pytest.fixture
 def client():
     # Entered before the tripwires go up, so the test client's own setup is not caught.
-    with TestClient(create_app()) as c:
+    with new_client() as c:
         yield c
 
 

@@ -75,7 +75,7 @@ python -m tools.contrast
 
 ### UI checks and screenshots
 
-`tools/capture.py` drives a headless Edge or Chrome through the DevTools protocol (standard library only) against a running demo. The checks reset the server's game over and over, so give them a server of their own on port 8002 (their default address), not the one you play on:
+`tools/capture.py` drives a headless Edge or Chrome through the DevTools protocol (standard library only) against a running demo. Give them a server of their own on port 8002 (their default address), not the one you play on:
 
 ```bash
 python -m playground.server --port 8002
@@ -202,7 +202,7 @@ The reveal is done in the browser, so the Python tests do not cover it. To check
 
 - **Captured traffic is not forwarded.** When the victim's traffic reaches you, it stops there. The map labels this as "captured (not forwarded)". A real man-in-the-middle would pass the traffic on to the gateway so the victim does not notice; the engine does not model forwarding yet.
 - **Victim traffic only happens on `wait`.** Time does not pass on its own.
-- **One shared session.** Everyone who opens the page uses the same game, and two browser tabs will see each other's moves. Nothing is saved: restarting the server starts a fresh game.
+- **Games are kept in memory.** Each browser tab has a session and a game of its own (a random token in `sessionStorage`, sent with every request). Restarting the server ends every game, a session nobody has used for 4 hours is dropped, and the server keeps at most 500 (the one unused for longest goes first). The server must run as a single process, or a tab's requests would reach different games.
 - **The browser replay is watch-only.** The terminal is read-only while it runs. It plays back your commands against the defended network; to type commands against the defence yourself, turn on the **Defence** switch (or use `python -m playground.shell --defence`, see [The defended replay](#the-defended-replay)).
 - **Simulation only.** No packets are sent and no real commands are run. Commands are parsed by the playground's own code against the commands allowed in the level.
 

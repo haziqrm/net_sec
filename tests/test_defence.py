@@ -1,17 +1,16 @@
 """Tests for starting the live game with the level's defence (a static ARP entry) on."""
 
 import pytest
-from fastapi.testclient import TestClient
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
-from playground.server.app import create_app
+from tests.client import new_client
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 
 
 @pytest.fixture
 def client():
-    return TestClient(create_app())
+    return new_client()
 
 
 def gateway_row(snap):

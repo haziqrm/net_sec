@@ -6,19 +6,19 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
 from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
 from playground.server.__main__ import HOST
 from playground.server.app import MAX_LINE, create_app
+from tests.client import new_client
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 
 
 @pytest.fixture
 def client():
-    return TestClient(create_app())
+    return new_client()
 
 
 def cmd(client, line):
@@ -82,7 +82,7 @@ def test_bad_input_gets_message_not_error(client, line, status):
 
 def test_not_allowed_command():
     level = replace(LEVEL, allowed=frozenset({"ip", "help"}))
-    client = TestClient(create_app(level))
+    client = new_client(create_app(level))
     r = cmd(client, "arp-scan -l")
     assert r["status"] == "not_allowed"
     assert r["output"] == ["arp-scan: not available in this level"]
@@ -105,7 +105,7 @@ def test_malformed_body_is_rejected(client, body):
 
 
 def test_apps_do_not_share_sessions():
-    a, b = TestClient(create_app()), TestClient(create_app())
+    a, b = new_client(), new_client()
     cmd(a, SPOOF)
     assert victim_gateway_mac(b.get("/api/state").json()["snapshot"]) == GATEWAY_MAC
 
@@ -124,7 +124,7 @@ def site(tmp_path):
     (tmp_path / "index.html").write_text('<!doctype html><div id="root"></div>', encoding="utf-8")
     (tmp_path / "assets" / "index-abc.js").write_text("console.log(1)", encoding="utf-8")
     (tmp_path / "assets" / "index-abc.css").write_text("body{}", encoding="utf-8")
-    return TestClient(create_app(dist_dir=tmp_path))
+    return new_client(create_app(dist_dir=tmp_path))
 
 
 def test_index_page_is_served(site):
@@ -134,7 +134,7 @@ def test_index_page_is_served(site):
 
 
 def test_missing_build_says_how_to_build(tmp_path):
-    r = TestClient(create_app(dist_dir=tmp_path / "nothing")).get("/")
+    r = new_client(create_app(dist_dir=tmp_path / "nothing")).get("/")
     assert r.status_code == 503 and "npm run build" in r.text
 
 

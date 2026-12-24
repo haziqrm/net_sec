@@ -3,10 +3,9 @@
 import re
 
 import pytest
-from fastapi.testclient import TestClient
 
 from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
-from playground.server.app import create_app
+from tests.client import new_client
 
 IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 MAC = re.compile(r"\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b", re.I)
@@ -29,13 +28,13 @@ def test_code_in_hints_is_an_allowed_command(step, level, text):
 
 
 def test_hints_are_in_the_snapshot():
-    snap = TestClient(create_app()).get("/api/state").json()["snapshot"]
+    snap = new_client().get("/api/state").json()["snapshot"]
     assert snap["level"]["hints"] == [list(s.hints) for s in LEVEL.goal_steps]
 
 
 @pytest.fixture
 def client():
-    return TestClient(create_app())
+    return new_client()
 
 
 def test_hints_used_are_recorded_in_order(client):

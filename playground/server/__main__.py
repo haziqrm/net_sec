@@ -1,7 +1,7 @@
 """Entry point: ``python -m playground.server [--port N]``. Serves on 127.0.0.1 only.
 
 The UI checks (tools/capture.py) use their own server on port 8002, so they never
-reset a game someone is playing on the default port.
+get in the way of anyone playing on the default port.
 """
 
 from __future__ import annotations
