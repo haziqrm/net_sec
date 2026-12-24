@@ -249,7 +249,7 @@
 #packets td.packet-payload { color: var(--fg); white-space: normal; overflow-wrap: anywhere; }
 #packets .chip { padding: 0 0.04rem; font-size: 0.14rem; }
 #packets .is-taken .packet-payload { color: var(--green); }
-.packet-fate { margin-left: 0.1rem; color: var(--chrome); text-transform: uppercase; }
+.packet-fate { display: inline-block; margin-left: 0.1rem; white-space: nowrap; color: var(--chrome); text-transform: uppercase; }
 .packet-locked { display: inline-flex; align-items: center; gap: 0.06rem; color: var(--chrome); }
 .packet-empty { padding: 0.08rem 0.14rem; color: var(--chrome); font-size: 0.165rem; }
 
