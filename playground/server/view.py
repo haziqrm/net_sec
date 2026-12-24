@@ -350,8 +350,10 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 
 def event_json(event: Event, level: Level) -> Json:
     why = WHY.get(event.kind, "")
-    if event.kind == "rejected" and level.defence:
+    if event.kind == "rejected" and level.defence and level.defence.rejected:
         why = level.defence.why
+    elif event.kind == "intercepted" and event.encrypted and level.defence:
+        why = f"{why} {level.defence.why}"
     return {
         "kind": event.kind,
         "text": event.text,
@@ -386,7 +388,7 @@ def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...
         elif e.kind in ECHOES:
             kind, label = "echo", e.payload
         elif e.kind in TRAFFIC:
-            kind, label = "traffic", e.payload
+            kind, label = "traffic", "encrypted" if e.encrypted else e.payload
         else:
             continue
         outcome = "kept" if e.kind == "intercepted" and not passed_on else e.kind
@@ -439,7 +441,7 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
     net = new.network
     who, ip, mac = verdict.host, verdict.ip, verdict.mac
     if verdict.kind == "rejected":
-        text = level.defence.rejected if level.defence else "The {host} refused your reply about {ip}."
+        text = (level.defence and level.defence.rejected) or "The {host} refused your reply about {ip}."
         return _fb("warn", text.format(host=who, ip=ip), NOTHING_CHANGED)
     if verdict.kind == "ignored":
         return _fb("warn", f"The {who} has no entry for {ip} and did not ask for one, so it ignored your reply.",
@@ -484,19 +486,25 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
 def traffic_feedback(new: Session, level: Level, events: Tuple[Event, ...]) -> Json:
     """Where scheduled traffic ended up, there and back."""
     def what(e: Event) -> str:
-        return f"the {e.src}'s {level.traffic.get(e.src, 'traffic')}"
+        # Without the key you cannot tell what it is, only whose it is.
+        kind = "traffic" if e.encrypted else level.traffic.get(e.src, "traffic")
+        return f"the {e.src}'s {kind}"
 
     mine = [e for e in events if e.kind == "intercepted" and e.dst == new.attacker]
     failed = next((e for e in events if e.kind == "timeout"), None)
     if mine:
         taken = " and ".join(what(e) for e in mine)
         them = "it" if len(mine) == 1 else "them"
+        unread = ""
+        if any(e.encrypted for e in mine):
+            unread = " It is encrypted, so you cannot read it." if len(mine) == 1 \
+                else " They are encrypted, so you cannot read them."
         if new.network.host(new.attacker).forwarding:
             missed = next((e for e in events if e.kind == "delivered"), None)
-            return _fb("success", f"You captured {taken} and passed {them} on.",
+            return _fb("success", f"You captured {taken} and passed {them} on.{unread}",
                        _cap(f"{what(missed)} went past you, straight to the {missed.dst}.") if missed
                        else "Nobody noticed anything.", True)
-        return _fb("success", f"You captured {taken} and did not pass {them} on.",
+        return _fb("success", f"You captured {taken} and did not pass {them} on.{unread}",
                    f"The {failed.src}'s connection timed out." if failed
                    else f"It never reached the {mine[0].hop}.", True)
     event = next((e for e in events if e.kind in TRAFFIC), events[-1])

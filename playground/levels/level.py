@@ -96,16 +96,18 @@ class Defence:
 
     ``name``, ``line`` (one line on what it does) and ``label`` (prevent, detect or
     protect) are shown for the whole level. ``status`` is the line under the map while
-    nothing is attacked. ``rejected`` is the message when it stops a forged reply, with
-    ``{host}`` and ``{ip}`` filled in, and ``why`` the reason in the event's details.
+    nothing is attacked. ``why`` is the reason in an event's details, for the events the defence
+    decides: a forged reply it stopped, or traffic it kept you from reading. ``rejected`` is
+    the message when it stops a forged reply, with ``{host}`` and ``{ip}`` filled in; a
+    defence that never does leaves it empty.
     """
 
     name: str
     line: str
     label: str
     status: str
-    rejected: str
     why: str
+    rejected: str = ""
 
 
 @dataclass(frozen=True)
