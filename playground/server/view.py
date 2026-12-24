@@ -40,7 +40,7 @@ WHY: Dict[str, str] = {
     "sent": "Anyone on the LAN can send an ARP reply; nothing checks who sent it.",
     "accepted": "ARP has no authentication, so the host believed the reply and updated its table.",
     "rejected": "The entry is static (locked), so the host ignores replies that disagree with it.",
-    "ignored": "Only ARP replies change the table in this simulation.",
+    "ignored": "A reply only updates an entry the host already has. It did not ask for this address.",
     "delivered": "The sender's ARP table had the real owner's MAC, so the frame went to the right host.",
     "intercepted": (
         "The sender's ARP table pointed the IP at another host's MAC, so the frame went there "
@@ -351,7 +351,8 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
     if verdict.kind == "rejected":
         return _fb("warn", f"The {who} refused the reply: its entry for {ip} is locked.", NOTHING_CHANGED)
     if verdict.kind == "ignored":
-        return _fb("info", f"The {who} ignored the packet.", NOTHING_CHANGED)
+        return _fb("warn", f"The {who} has no entry for {ip} and did not ask for one, so it ignored your reply.",
+                   NOTHING_CHANGED)
     if not changes:
         return _fb("info", f"The {who} accepted the reply, but it already had that entry.",
                    NOTHING_CHANGED)

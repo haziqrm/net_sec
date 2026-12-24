@@ -3,7 +3,7 @@
 import pytest
 
 from playground.engine.scenarios import (
-    ATTACKER_IP, GATEWAY_IP, GATEWAY_MAC, SERVER_IP, VICTIM_IP, office_lan, simple_lan,
+    ATTACKER_IP, ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, SERVER_IP, VICTIM_IP, office_lan, simple_lan,
 )
 from playground.shell.registry import COMMANDS
 from playground.shell.session import Session
@@ -122,3 +122,45 @@ def test_ping_to_the_server_asks_for_the_gateways_mac(office):
 def test_arp_does_not_reach_the_server(office):
     ran(office, f"ping {VICTIM_IP}")
     assert "server" not in office.network.frames[0].seen_by
+
+
+# ----- arp-reply -------------------------------------------------------------
+
+@pytest.mark.parametrize("line", [
+    f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}",
+    f"arp-reply --claim {GATEWAY_IP} --to {VICTIM_IP}",
+])
+def test_arp_reply_puts_your_mac_in_the_targets_table(office, line):
+    assert ran(office, line) == [
+        f"sent to {VICTIM_IP}: {GATEWAY_IP} is at {ATTACKER_MAC}",
+        f"[sim] victim accepts reply: {GATEWAY_IP} is now at {ATTACKER_MAC}",
+    ]
+    assert office.network.host("victim").arp_table == {GATEWAY_IP: ATTACKER_MAC}
+
+
+def test_arp_reply_about_an_address_the_target_never_asked_for_is_ignored(office):
+    ran(office, f"arp-reply --to {VICTIM_IP} --claim {SERVER_IP}")
+    assert kinds(office) == ["sent", "ignored"]
+    assert office.network.host("victim").arp_table == {GATEWAY_IP: GATEWAY_MAC}
+
+
+UNKNOWN = "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."
+
+
+@pytest.mark.parametrize("to, claim, message", [
+    (VICTIM_IP, ATTACKER_IP, "10.0.0.9 is your own address. To intercept the victim you have to claim "
+                             "someone else's, the machine it sends its traffic to."),
+    (ATTACKER_IP, GATEWAY_IP, "10.0.0.9 is your own address. Send the reply to the host you want to fool."),
+    ("10.0.0.77", GATEWAY_IP, UNKNOWN),
+    (VICTIM_IP, "10.0.0.77", UNKNOWN),
+    (SERVER_IP, GATEWAY_IP, "203.0.113.7 is not on your network. ARP only reaches hosts on the same network."),
+])
+def test_arp_reply_that_cannot_work_says_why(office, to, claim, message):
+    assert refused(office, f"arp-reply --to {to} --claim {claim}") == message
+
+
+@pytest.mark.parametrize("args", ["", f"--to {VICTIM_IP}", f"{VICTIM_IP} {GATEWAY_IP}", "--to --claim",
+                                  f"--to {VICTIM_IP} --to {GATEWAY_IP}",
+                                  f"--to {VICTIM_IP} --claim {GATEWAY_IP} now"])
+def test_arp_reply_with_the_wrong_shape_shows_the_template(office, args):
+    assert office.execute(f"arp-reply {args}") == ["usage: arp-reply --to <ip> --claim <ip>"]

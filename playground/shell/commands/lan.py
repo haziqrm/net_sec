@@ -1,4 +1,4 @@
-"""Commands of the ARP course: ping, arp -a, traceroute.
+"""Commands of the ARP course: ping, arp -a, traceroute, arp-reply.
 
 They act on the simulated network only, and their output is short and plain. Lines that
 start with "[sim]" tell what happened on the network rather than what a tool printed.
@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import replace
-from typing import TYPE_CHECKING, List, Tuple
+from typing import TYPE_CHECKING, Dict, List, Tuple
 
-from playground.engine.actions import Ping, Traceroute
+from playground.engine.actions import ForgeArpReply, Ping, Traceroute
 from playground.engine.engine import apply
 from playground.engine.events import Event
 from playground.engine.protocols.arp import require_host
@@ -87,6 +87,41 @@ def run_arp(session: Session, args: List[str]) -> Output:
     return session, lines
 
 
+def parse_reply_args(args: List[str]) -> Tuple[str, str]:
+    """(target, claimed) from ``--to <ip> --claim <ip>``, in either order."""
+    options: Dict[str, str] = {}
+    words = iter(args)
+    for word in words:
+        value = next(words, None)
+        if word not in ("--to", "--claim") or word in options or value is None:
+            raise UsageError
+        options[word] = value
+    if len(options) != 2:
+        raise UsageError
+    return options["--to"], options["--claim"]
+
+
+def run_arp_reply(session: Session, args: List[str]) -> Output:
+    """``arp-reply``: tell a host that an address is at your MAC. Nobody asked."""
+    to_ip, claim_ip = parse_reply_args(args)
+    me = require_host(session.network, session.attacker)
+    if to_ip == me.ip:
+        raise CommandError(f"{to_ip} is your own address. Send the reply to the host you want to fool.")
+    if claim_ip == me.ip:
+        raise CommandError(f"{claim_ip} is your own address. To intercept the victim you have to claim "
+                           "someone else's, the machine it sends its traffic to.")
+    target, claimed = find_host(session, to_ip), find_host(session, claim_ip)
+    if not target.on_lan:
+        raise CommandError(f"{to_ip} is not on your network. ARP only reaches hosts on the same network.")
+    net, events = apply(session.network, ForgeArpReply(session.attacker, target.name, claimed.ip))
+    return (replace(session, network=net, last_events=events),
+            [f"sent to {target.ip}: {claimed.ip} is at {me.mac}",
+             *(f"{SIM} {e.text}" for e in events if e.kind != "sent")])
+
+
 register(Command("ping", "ping <ip>", "See if a host answers.", run_ping))
 register(Command("arp", "arp -a", "Show your own ARP table.", run_arp))
 register(Command("traceroute", "traceroute <ip>", "List the hops to an address.", run_traceroute))
+register(Command(
+    "arp-reply", "arp-reply --to <ip> --claim <ip>", "Claim an address as yours.", run_arp_reply,
+))
