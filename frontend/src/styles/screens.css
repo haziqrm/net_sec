@@ -47,6 +47,7 @@
 
 /* ----- start: the participant code ----- */
 #screen-start .screen-body { padding-top: 2.1rem; }
+#screen-start .screen-title { display: flex; align-items: center; gap: 0.36rem; }
 #screen-start .title-display { font-size: 0.68rem; }
 .start-form { display: flex; flex-direction: column; align-items: center; width: 9rem; margin-top: 0.7rem; font-size: 0.24rem; }
 .start-form input {
