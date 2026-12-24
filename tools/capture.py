@@ -23,6 +23,7 @@ Usage:
     python -m tools.capture levels  <out_dir>   # each level's start, command list and goal, played to the end
     python -m tools.capture cards   <out_dir>   # the briefing card and the end-of-level summary
     python -m tools.capture packetpanel <out_dir>  # the list of packets your machine saw
+    python -m tools.capture monitor <out_dir>   # Level 4's records and alarms, played to the end
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
@@ -57,7 +58,7 @@ CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 ]
-LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3, 5)}
+LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3, 4, 5)}
 SOLUTION = list(LEVELS[1].solution)  # Level 1's: traceroute, ping, arp -a, the forged reply, wait
 SCOUT, ATTACK = SOLUTION[:3], SOLUTION[3]
 WRONG_WAY = [ATTACK]  # in Level 3 the victim's entry is locked, so this is rejected
@@ -1052,6 +1053,9 @@ def run_defence(page, out):
         page.open(theme, 1280, 720, briefing=False, at="#/arp/5")
         check(page.eval("document.getElementById('defence-label').textContent") == "protect"
               and page.eval("!document.querySelector('#map .lock-icon')"), "level 5: the defence protects, and locks no ARP entry")
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/4")
+        check(page.eval("document.getElementById('defence-label').textContent") == "detect"
+              and page.eval("!document.querySelector('#map .lock-icon')"), "level 4: the defence detects, and locks no ARP entry")
         page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
         r = page.eval("""(() => ({name: document.getElementById('defence-name')?.textContent,
           label: document.getElementById('defence-label')?.textContent, line: document.getElementById('defence-line')?.textContent,
@@ -1741,7 +1745,7 @@ def run_navigation(page, out):
               f"progress is kept in sessionStorage only ({r})")
 
         # Addresses that cannot be played lead somewhere that can.
-        for addr, to in (("#/arp/4", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
+        for addr, to in (("#/arp/6", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
             page.open(theme, 1280, 720, at=addr)
             time.sleep(0.5)
             check(page.eval("location.hash") == to, f"{addr} leads to {to} ({page.eval('location.hash')})")
@@ -1856,9 +1860,9 @@ def run_screens(page, out):
                                              "Answer for the gateway and read what the victim sends.",
                                              "Level 2: In the Middle", "Intercept both directions, then cut the connection.",
                                              "Level 3: Around the Lock", "The victim's entry is locked. Get a reply anyway.",
-                                             "Level 4", "Level 5: Can't Read It", "Intercept encrypted traffic. What can you still do?"]),
-                      f"{where}: five cards, real text only, just the number of the one to come ({r['lines']})")
-                soon_checks(page, check, "level-arp-4", where)
+                                             "Level 4: Stored Records", "A monitor watches every ARP reply. Capture the traffic anyway.",
+                                             "Level 5: Can't Read It", "Intercept encrypted traffic. What can you still do?"]),
+                      f"{where}: five cards, real text only ({r['lines']})")
                 r = page.eval("""(() => { const c = [1, 2, 3, 4, 5].map(n => 'arp-' + n).map(i => document.getElementById('level-' + i).getBoundingClientRect());
                   const p = document.getElementById('play-arp-1');
                   const row = (l) => l.every((b, i) => Math.abs(b.top - l[0].top) < 1 && (i === 0 || b.left > l[i - 1].right));
@@ -1875,8 +1879,8 @@ def run_screens(page, out):
                 check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Who's the Router?" and r["square"],
                       f"{where}: a square play button opens Level 1 ({r['name']})")
                 check(r["tick"] == won and r["done"] == won, f"{where}: tick and green border only once completed ({r['tick']}, {r['done']})")
-                r = page.eval("[2, 3, 5].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
-                check(r == ["#/arp/2", "#/arp/3", "#/arp/5"], f"{where}: Levels 2, 3 and 5 can be played too ({r})")
+                r = page.eval("[2, 3, 4, 5].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
+                check(r == ["#/arp/2", "#/arp/3", "#/arp/4", "#/arp/5"], f"{where}: Levels 2 to 5 can be played too ({r})")
         # Winning the level puts the tick there; resetting the session takes it away.
         page.open(theme, 1280, 720, briefing=False)
         page.eval("sessionStorage.removeItem('progress.v1'); 1")
@@ -2004,8 +2008,8 @@ def run_levels(page, out):
         const q = r.getBoundingClientRect();
         if (!e.getClientRects().length || !q.width) return; // not shown
         if (q.right > p.right || q.left < p.left || q.top < p.top || q.bottom > p.bottom) bad.push(e.textContent); };
-      for (const s of ['.topbar', '#defence-panel', '#map', '.controls']) { const box = document.querySelector(s);
-        if (box) box.querySelectorAll('h1, h2, h3, p, button, li span:not(.sr-only), text, .chip').forEach(e => text(box, e)); }
+      for (const s of ['.topbar', '#defence-panel', '#monitor-panel', '#map', '.controls']) { const box = document.querySelector(s);
+        if (box) box.querySelectorAll('h1, h2, h3, p, button, li span:not(.sr-only), #monitor-panel li, text, .chip').forEach(e => text(box, e)); }
       text(document.querySelector('.map-foot'), document.getElementById('status-line'));
       document.querySelectorAll('.command code, .command span').forEach(e => { text(e.closest('li'), e); text(document.getElementById('command-panel'), e); });
       const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -2201,7 +2205,79 @@ def run_packetpanel(page, out):
     return 1 if failures else 0
 
 
-# ----- start: the participant code ------------------------------------------------
+# ----- monitor: Level 4's records and alarms ------------------------------------------
+
+def run_monitor(page, out):
+    """Level 4: the monitor's records and alarms, in the panel and in the terminal."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    level = LEVELS[4]
+    attack = level.solution[1]
+    alarm = "10.0.0.1 was ..:01, now ..:09"
+    panel = """(() => { const items = (id) => [...document.querySelectorAll('#' + id + ' li')].map(e => e.textContent);
+      return {records: items('monitor-records'), alarms: items('monitor-alarms')}; })()"""
+    terminal = "document.getElementById('term-out').textContent"
+    # Where the panel is, whether its text stays inside it, and the size of the map's smallest text.
+    look = """(() => { const m = document.getElementById('monitor-panel').getBoundingClientRect(), d = document.getElementById('defence-panel').getBoundingClientRect();
+      const inside = [...document.querySelectorAll('#monitor-panel h3, #monitor-panel li')].every(e => { const r = e.getBoundingClientRect();
+        return r.left >= m.left && r.right <= m.right && r.top >= m.top && r.bottom <= m.bottom; });
+      const map = document.getElementById('map'), k = map.getScreenCTM().a;
+      return {under: Math.abs(m.top - d.bottom) < 4 && m.left === d.left, inside, height: Math.round(m.height),
+              text: Math.min(...[...map.querySelectorAll('text')].map(t => parseFloat(getComputedStyle(t).fontSize) * k))}; })()"""
+    page.open("dark", 1280, 720, briefing=False, at="#/arp/1")
+    check(page.eval("!document.getElementById('monitor-panel')"), "level 1: no monitor, so no panel")
+    for w, h in ((1920, 1080), (1280, 720)):
+        where = f"{w}x{h}"
+        page.open("dark", w, h, briefing=False, at="#/arp/4")
+        start = page.eval(look)
+        check(start["under"] and start["inside"], f"{where}: the panel is right under the defence, its text inside it ({start})")
+        check(start["text"] >= 10, f"{where}: it leaves the map room: no text on it is under 10 px ({start['text']:.1f})")
+        r = page.eval(panel)
+        check(r == {"records": ["? ?", "10.0.0.5 ..:05", "10.0.0.9 ..:09"], "alarms": ["none"]},
+              f"{where}: three records, the undiscovered one hidden, and no alarms ({r})")
+        page.shot(os.path.join(out, f"{where}-1-start.png"))
+
+        page.type(["wait"])
+        check(page.eval(panel)["alarms"] == ["none"] and "ALARM" not in page.eval(terminal), f"{where}: ordinary traffic raises no alarm")
+        page.type(level.solution[:1])
+        r = page.eval(panel)
+        check(r == {"records": ["10.0.0.1 ..:01", "10.0.0.5 ..:05", "10.0.0.9 ..:09"], "alarms": ["none"]},
+              f"{where}: the gateway's genuine answer raises no alarm, and its record can be read now ({r})")
+
+        page.type([attack])
+        r = page.eval(panel)
+        check(r["alarms"] == [alarm], f"{where}: the forged reply raises the alarm in the panel ({r['alarms']})")
+        check("Monitor: ALARM. 10.0.0.1 was aa:aa:aa:aa:aa:01, now aa:aa:aa:aa:aa:09." in page.eval(terminal),
+              f"{where}: and in the terminal, in full")
+        check("Alarm" in page.eval("document.getElementById('status-line').textContent"), f"{where}: the status line says so")
+        check("..:09" in page.eval("document.getElementById('badge-victim').textContent"), f"{where}: the victim's entry changed all the same")
+        page.shot(os.path.join(out, f"{where}-2-alarm.png"))
+        page.type(["explain"])
+        check("ALARM: pairing changed" in page.eval(terminal), f"{where}: explain shows the monitor's check")
+        page.type([attack])
+        check(page.eval(panel)["alarms"] == [alarm], f"{where}: the same reply again raises no second alarm")
+
+        page.type(level.solution[2:])
+        check(page.wait_for("document.getElementById('summary-card').open", 6), f"{where}: the traffic is captured and the level is won")
+        page.shot(os.path.join(out, f"{where}-3-summary.png"))
+        page.click("summary-close", 0.3)
+        page.type(["arp-reply --to 10.0.0.1 --claim 10.0.0.5"])
+        r, end = page.eval(panel), page.eval(look)
+        check(r["alarms"] == [alarm, "10.0.0.5 was ..:05, now ..:09"], f"{where}: another change is added after the first ({r['alarms']})")
+        check(end["inside"] and end["height"] == start["height"], f"{where}: both alarms fit, and the panel keeps its height ({end})")
+        page.shot(os.path.join(out, f"{where}-4-two-alarms.png"))
+        page.click("reset-btn", 1.0)
+        check(page.eval(panel)["alarms"] == ["none"], f"{where}: Reset clears the alarms")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- start: the participant code ---------------------------------------------------
 
 def run_start(page, out):
     """The start screen. No valid code is ever sent, so the checks leave the log alone."""
@@ -2324,7 +2400,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -2335,7 +2411,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
