@@ -33,10 +33,11 @@ const OUTCOME_MARK = {
   delivered: { text: "delivered", cls: "mark-ok", glyph: "tick" },
   rejected: { text: "rejected", cls: "mark-bad", glyph: "cross" },
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
-  intercepted: { text: "captured (not forwarded)", cls: "mark-captured" },
+  intercepted: { text: "captured", cls: "mark-captured" },
+  kept: { text: "captured (not forwarded)", cls: "mark-captured" },
 };
 /** What a forged reply can come to, and traffic that ended up with the attacker. */
-const ATTACK = new Set(["accepted", "rejected", "ignored", "intercepted"]);
+const ATTACK = new Set(["accepted", "rejected", "ignored", "intercepted", "kept", "forwarded"]);
 const GLYPH = 18; // size of the drawn tick or cross, in map units
 const GLYPH_GAP = 6;
 

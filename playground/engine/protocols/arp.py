@@ -6,7 +6,7 @@ from typing import Optional
 
 from playground.engine.events import Event, Step
 from playground.engine.packets import ARP_REPLY, ArpPacket
-from playground.engine.state import BROADCAST, Captured, Frame, Host, Network
+from playground.engine.state import BROADCAST, Frame, Host, Network
 
 
 def require_host(net: Network, name: str) -> Host:
@@ -86,32 +86,3 @@ def receive_arp(net: Network, host_name: str, pkt: ArpPacket) -> tuple[Network, 
     new_net = net.with_host(host.with_arp(pkt.psrc, pkt.hwsrc))
     text = f"{host_name} accepts reply: {pkt.psrc} is now at {pkt.hwsrc}"
     return new_net, (Event("accepted", text, host_name, trace, **about),)
-
-
-def deliver(
-    net: Network, sender_name: str, dest_ip: str, payload: str
-) -> tuple[Network, tuple[Event, ...]]:
-    """Send ``payload`` to ``dest_ip`` using the sender's ARP table to pick the MAC."""
-    net, mac, asked = resolve(net, sender_name, dest_ip)
-    about = {"src": sender_name, "ip": dest_ip, "mac": mac, "payload": payload}
-    trace: tuple[Step, ...] = (Step(f"{sender_name} has an ARP entry for {dest_ip}", mac is not None),)
-    if mac is None:
-        text = f"{sender_name} found no host at {dest_ip}; nothing sent"
-        return net, (*asked, Event("no_entry", text, sender_name, trace, **about),)
-
-    receiver = net.host_by_mac(mac)
-    trace += (Step(f"MAC {sender_name} uses for {dest_ip}", mac),)
-    trace += (Step(f"MAC {mac} belongs to a host", receiver.name if receiver else False),)
-    if receiver is None:
-        text = f"frame from {sender_name} to {mac} reached no host; dropped"
-        return net, (*asked, Event("dropped", text, sender_name, trace, **about),)
-
-    is_owner = receiver.ip == dest_ip
-    trace += (Step(f"{receiver.name} owns {dest_ip}", is_owner),)
-    if is_owner:
-        text = f"{sender_name} -> {receiver.name}: {payload!r} delivered"
-        return net, (*asked, Event("delivered", text, receiver.name, trace, dst=receiver.name, **about),)
-
-    captured = Captured(by=receiver.name, src=sender_name, dest_ip=dest_ip, payload=payload)
-    text = f"{receiver.name} intercepted {payload!r} from {sender_name} meant for {dest_ip}"
-    return net.with_captured(captured), (*asked, Event("intercepted", text, receiver.name, trace, dst=receiver.name, **about),)

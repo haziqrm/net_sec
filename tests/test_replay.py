@@ -166,7 +166,7 @@ def test_walkthrough_first_wait_is_delivered_then_intercepted():
     frames = build_example(LEVEL)["frames"]
     waits = [f for f in frames if f["line"] == "wait"]
     assert [a["outcome"] for a in waits[0]["animations"]] == ["delivered"]
-    assert [a["outcome"] for a in waits[1]["animations"]] == ["intercepted"]
+    assert [a["outcome"] for a in waits[1]["animations"]] == ["kept"]
 
 
 def test_default_replay_reports_its_mode():

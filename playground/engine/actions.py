@@ -34,11 +34,16 @@ class Traceroute:
 
 @dataclass(frozen=True)
 class SendTraffic:
-    """Send a payload from ``sender`` to ``dest_ip``."""
+    """Send a payload from ``sender`` to ``dest_ip``.
+
+    With a ``reply`` it is a connection: the destination answers with it, and the sender's
+    connection fails if either direction is lost.
+    """
 
     sender: str
     dest_ip: str
     payload: str
+    reply: Optional[str] = None
 
 
 @dataclass(frozen=True)

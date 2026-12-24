@@ -18,9 +18,15 @@ def traffic_captured(net: Network, attacker: str, src: Optional[str] = None) -> 
     return any(c.by == attacker and (src is None or c.src == src) for c in net.captured)
 
 
+def connection_failed(net: Network, host: str) -> bool:
+    """True if a connection of ``host``'s has timed out."""
+    return host in net.timeouts
+
+
 GOALS: Mapping[str, Callable[..., bool]] = {
     "arp_poisoned": arp_poisoned,
     "traffic_captured": traffic_captured,
+    "connection_failed": connection_failed,
 }
 
 

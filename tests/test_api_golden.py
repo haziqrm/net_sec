@@ -73,7 +73,7 @@ GOLDEN = [
         "links": CAPTURED_LINKS,
         "goal": [True, True],
         "changes": [],
-        "animations": [("victim", "attacker", "traffic", "intercepted")],
+        "animations": [("victim", "attacker", "traffic", "kept")],
         "captured": 1,
     },
     {

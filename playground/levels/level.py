@@ -12,6 +12,7 @@ from typing import Any, Callable, FrozenSet, Mapping, Tuple
 
 from playground.engine.actions import Action, SendTraffic
 from playground.engine.engine import run
+from playground.engine.protocols.icmp import next_hop
 from playground.engine.state import Network
 from playground.shell.session import Session
 
@@ -70,6 +71,21 @@ class Intro:
 
 
 @dataclass(frozen=True)
+class Flow:
+    """Traffic in one direction, from ``src`` to ``dst``.
+
+    ``via`` is the host whose ARP table decides where it goes on the LAN, and ``hop`` the
+    address it looks up there. ``answers`` marks the way back of a connection.
+    """
+
+    src: str
+    dst: str
+    via: str
+    hop: str
+    answers: bool = False
+
+
+@dataclass(frozen=True)
 class Level:
     """Everything needed to play one level.
 
@@ -121,12 +137,22 @@ class Level:
             network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed
         )
 
-    def flows(self) -> Tuple[Tuple[str, str], ...]:
-        """Who sends to which IP in this level, as (host, ip), most important first.
-
-        The entries the goal asks you to poison, then the scheduled traffic.
-        """
+    def flows(self) -> Tuple[Flow, ...]:
+        """The traffic of this level, most important first: what the goal asks you to
+        redirect, then the rest. A connection is two flows, there and back."""
+        net = self.scenario()
+        out = []
+        for a in self.scheduled:
+            if not isinstance(a, SendTraffic):
+                continue
+            hop, dest = next_hop(net, a.sender, a.dest_ip), net.host_by_ip(a.dest_ip)
+            out.append(Flow(a.sender, dest.name, a.sender, hop))
+            if a.reply is not None:
+                router = net.host_by_ip(hop)
+                out.append(Flow(dest.name, a.sender, router.name, net.host(a.sender).ip, answers=True))
         wanted = [(s.spec["victim"], s.spec["ip"]) for s in self.goal_steps
                   if s.spec["type"] == "arp_poisoned"]
-        sent = [(a.sender, a.dest_ip) for a in self.scheduled if isinstance(a, SendTraffic)]
-        return tuple(dict.fromkeys([*wanted, *sent]))
+        for via, hop in wanted:
+            if not any((f.via, f.hop) == (via, hop) for f in out):
+                out.append(Flow(via, net.host_by_ip(hop).name, via, hop))
+        return tuple(sorted(dict.fromkeys(out), key=lambda f: (f.via, f.hop) not in wanted))

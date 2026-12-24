@@ -10,8 +10,9 @@ from playground.engine.actions import (
 )
 from playground.engine.events import Event
 from playground.engine.packets import forge_reply
-from playground.engine.protocols.arp import deliver, receive_arp, require_host
+from playground.engine.protocols.arp import receive_arp, require_host
 from playground.engine.protocols.icmp import ping, traceroute
+from playground.engine.protocols.traffic import send_traffic
 from playground.engine.state import Network
 
 
@@ -37,7 +38,7 @@ def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
         return traceroute(net, action.sender, action.dest_ip)
 
     if isinstance(action, SendTraffic):
-        return deliver(net, action.sender, action.dest_ip, action.payload)
+        return send_traffic(net, action.sender, action.dest_ip, action.payload, action.reply)
 
     if isinstance(action, SetStaticEntry):
         host = require_host(net, action.host)

@@ -65,7 +65,7 @@ def test_poisoning_the_gateway_says_so():
     _, (r,) = play(RETURN_PATH, POISON_GATEWAY)
     assert r["feedback"]["level"] == "success"
     assert r["feedback"]["message"] == "The gateway now believes the victim is at your MAC."
-    assert r["feedback"]["hint"] == "Its next reply will come to you. Try wait."
+    assert r["feedback"]["hint"] == "The gateway's next reply will come to you. Try wait."
     assert states(r["snapshot"]) == {
         "victim-junction": "bypassed", "junction-gateway": "poisoned", "junction-attacker": "poisoned"}
     assert r["snapshot"]["status"]["text"] == "Gateway poisoned, its victim traffic now comes to you"
@@ -74,14 +74,14 @@ def test_poisoning_the_gateway_says_so():
 def test_capturing_the_reply_meets_the_goal_and_colours_the_cables():
     _, (_, r) = play(RETURN_PATH, POISON_GATEWAY, "wait")
     assert r["feedback"]["message"] == (
-        "You intercepted the gateway's reply. It never reached the victim. Goal complete!")
+        "You captured the gateway's reply and did not pass it on. Goal complete!")
     assert r["snapshot"]["goal"]["met"] is True
     assert r["snapshot"]["links"] == [
         {"id": "victim-junction", "state": "bypassed", "label": "bypassed"},
         {"id": "junction-gateway", "state": "intercepted", "label": None},
         {"id": "junction-attacker", "state": "intercepted", "label": INTERCEPT_LABEL},
     ]
-    assert r["snapshot"]["status"]["text"] == "Goal reached, gateway's traffic captured (not forwarded)"
+    assert r["snapshot"]["status"]["text"] == "Goal reached, gateway's traffic captured, not forwarded"
 
 
 def test_replay_names_the_host_with_the_locked_entry():

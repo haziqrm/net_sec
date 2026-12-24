@@ -70,7 +70,7 @@ def test_infer_wait_normal():
 def test_infer_wait_intercepted():
     _, r = play(SPOOF, "wait")
     assert r["animations"] == [{
-        "from": "victim", "to": "attacker", "kind": "traffic", "outcome": "intercepted",
+        "from": "victim", "to": "attacker", "kind": "traffic", "outcome": "kept",
         "label": LOGIN_PAYLOAD, "path": ["victim", "junction", "attacker"],
     }]
     assert [(e["kind"], e["src"], e["dst"]) for e in r["events"]] == [
@@ -145,7 +145,7 @@ def test_intercept_snapshot():
         "junction-gateway": {"id": "junction-gateway", "state": "bypassed", "label": "bypassed"},
         "junction-attacker": {"id": "junction-attacker", "state": "intercepted", "label": INTERCEPT_LABEL},
     }
-    assert snap["status"] == {"state": "goal", "text": "Goal reached, victim's traffic captured (not forwarded)"}
+    assert snap["status"] == {"state": "goal", "text": "Goal reached, victim's traffic captured, not forwarded"}
     assert snap["captured_count"] == 1 and snap["goal"]["met"] is True
     assert r["feedback"]["level"] == "success" and "Goal complete" in r["feedback"]["message"]
 
@@ -223,7 +223,8 @@ def test_rejected_spoof_feedback():
 
 def test_wait_before_poisoning_explains_why():
     _, r = play("wait")
-    assert "real MAC" in r["feedback"]["hint"]
+    assert r["feedback"]["message"] == (
+        "The victim's traffic went to the real gateway. You captured nothing. Redirect it first.")
 
 
 def test_wait_to_unowned_mac_is_dropped_with_no_animation():

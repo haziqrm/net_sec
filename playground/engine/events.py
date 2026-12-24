@@ -21,7 +21,8 @@ class Event:
     ``host`` is where it happened. The rest says what it was about, when that applies:
     ``src`` and ``dst`` are the hosts a packet left and reached, ``ip`` and ``mac`` the
     address pair an ARP reply claims (or the address traffic was sent to, and the MAC
-    used for it), and ``payload`` the traffic itself.
+    used for it), and ``payload`` the traffic itself. ``hop`` is the host that should have
+    received traffic next: its destination, or the gateway on the way there.
     """
 
     kind: str
@@ -33,3 +34,4 @@ class Event:
     ip: Optional[str] = None
     mac: Optional[str] = None
     payload: Optional[str] = None
+    hop: Optional[str] = None

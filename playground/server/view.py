@@ -22,12 +22,12 @@ from playground.shell.session import STATUS_OK, Session
 Json = Dict[str, Any]
 
 NOTHING_CHANGED = "Nothing changed on the network."
-INTERCEPT_LABEL = "intercepted (not forwarded)"
+INTERCEPT_LABEL = "not forwarded"  # on your cable, when you keep what you intercept
 
 # Events that are a host's answer to an ARP packet, and those that are traffic.
 ARP_VERDICTS = ("accepted", "rejected", "ignored")
 ECHOES = ("echo", "echo_reply", "hop", "hop_reply")
-TRAFFIC = ("delivered", "intercepted", "dropped", "no_entry")
+TRAFFIC = ("delivered", "intercepted", "forwarded", "dropped", "no_entry", "timeout")
 
 WHY: Dict[str, str] = {
     "asked": "To send to an IP on its own network a host needs the MAC, so it asks everyone.",
@@ -44,8 +44,10 @@ WHY: Dict[str, str] = {
     "delivered": "The sender's ARP table had the real owner's MAC, so the frame went to the right host.",
     "intercepted": (
         "The sender's ARP table pointed the IP at another host's MAC, so the frame went there "
-        "instead. This level does not forward it on."
+        "instead."
     ),
+    "forwarded": "Forwarding is on, so your machine passed the frame on. Both ends notice nothing.",
+    "timeout": "No answer came back, so the host gave up.",
     "dropped": "No host owns that MAC, so the frame went nowhere.",
     "no_entry": "Without an ARP entry the sender does not know which MAC to send to.",
     "defence": "A static entry cannot be changed by ARP replies.",
@@ -104,18 +106,27 @@ def _cables(level: Level, a: str, b: str) -> List[str]:
 
 
 def flow_states(net: Network, level: Level) -> List[Json]:
-    """Where each of the level's flows goes now: normal, or poisoned / intercepted by you."""
+    """Where each of the level's flows goes now.
+
+    ``state`` is normal, poisoned (its next frame comes to you) or intercepted (one has).
+    ``lost`` says that it does not get to its destination: you keep it, or it is the
+    answer to a request that you keep.
+    """
     out = []
-    for src, ip in level.flows():
-        sender, owner = net.host(src), net.host_by_ip(ip)
-        if sender is None or owner is None:
-            continue
-        me = net.host(level.attacker)
+    me = net.host(level.attacker)
+    for f in level.flows():
+        sender = net.host(f.via)
         state = "normal"
-        if me is not None and sender.arp_table.get(ip) == me.mac:
-            taken = any(c.by == me.name and c.src == src and c.dest_ip == ip for c in net.captured)
+        if sender.arp_table.get(f.hop) == me.mac:
+            to = net.host(f.dst).ip
+            taken = any(c.by == me.name and c.src == f.src and c.dest_ip == to for c in net.captured)
             state = "intercepted" if taken else "poisoned"
-        out.append({"src": src, "dst": owner.name, "state": state})
+        out.append({"src": f.src, "dst": f.dst, "via": f.via, "state": state, "answers": f.answers,
+                    "lost": state != "normal" and not me.forwarding})
+    kept = {(f["src"], f["dst"]) for f in out if f["lost"] and not f["answers"]}
+    for f in out:
+        if f["answers"] and (f["dst"], f["src"]) in kept:
+            f.update(state="none", lost=True)
     return out
 
 
@@ -126,20 +137,30 @@ LINK_ORDER = ("intercepted", "poisoned", "normal", "bypassed", "idle")
 def link_states(net: Network, level: Level) -> List[Json]:
     """The state of every cable, by link id, from what the level's flows do on it.
 
-    A diverted flow marks the cables to you, and the ones it no longer uses as
-    ``bypassed``. The label names an attack on your own cable, and a bypassed cable.
+    A diverted flow marks the cables to you. If you pass it on, it is normal traffic from
+    there; if you keep it, the cables it no longer reaches are ``bypassed``. The label
+    names an attack on your own cable, and a bypassed cable.
     """
     states: Dict[str, set] = {link_id: {"idle"} for link_id, _, _ in level.links}
+    kept = False
     for flow in flow_states(net, level):
         usual = _cables(level, flow["src"], flow["dst"])
+        used: List[str] = []
         if flow["state"] == "normal":
-            used = usual
-        else:
+            for link_id in usual:
+                states[link_id].add("normal")
+            continue
+        if flow["state"] != "none":
             used = _cables(level, flow["src"], level.attacker)
+            for link_id in used:
+                states[link_id].add(flow["state"])
+        if flow["lost"]:
+            kept = True
             for link_id in set(usual) - set(used):
                 states[link_id].add("bypassed")
-        for link_id in used:
-            states[link_id].add(flow["state"])
+        else:
+            for link_id in _cables(level, level.attacker, flow["dst"]):
+                states[link_id].add("normal")
     out = []
     for link_id, a, b in level.links:
         state = next(s for s in LINK_ORDER if s in states[link_id])
@@ -147,7 +168,7 @@ def link_states(net: Network, level: Level) -> List[Json]:
         if state == "bypassed" or (state == "poisoned" and level.attacker in (a, b)):
             label = state
         elif state == "intercepted" and level.attacker in (a, b):
-            label = INTERCEPT_LABEL
+            label = INTERCEPT_LABEL if kept else state
         out.append({"id": link_id, "state": state, "label": label})
     return out
 
@@ -164,14 +185,15 @@ def locked_by_defence(net: Network, level: Level) -> Optional[Json]:
 def status_json(net: Network, level: Level, goal_met: bool, defence: bool) -> Json:
     """The line under the map. ``state`` is goal, poisoned, defended or normal."""
     flows = flow_states(net, level)
-    taken = next((f for f in flows if f["state"] == "intercepted"), None)
+    taken = [f for f in flows if f["state"] == "intercepted"]
     fooled = next((f for f in flows if f["state"] == "poisoned"), None)
     lock = locked_by_defence(net, level) if defence else None
     if taken:
-        text = f"{taken['src']}'s traffic captured (not forwarded)"
+        whose = f"{taken[0]['src']}'s traffic" if len(taken) == 1 else "both directions"
+        text = f"{whose} captured, " + ("not forwarded" if taken[0]["lost"] else "passed on")
         return {"state": "goal", "text": f"Goal reached, {text}" if goal_met else _cap(text)}
     if fooled:
-        return {"state": "poisoned", "text": f"{_cap(fooled['src'])} poisoned, its {fooled['dst']} "
+        return {"state": "poisoned", "text": f"{_cap(fooled['via'])} poisoned, its {fooled['dst']} "
                                              "traffic now comes to you"}
     if lock:
         return {"state": "defended", "text": f"Defended, {lock['host']}'s {lock['of']} entry is locked"}
@@ -276,9 +298,11 @@ def event_json(event: Event) -> Json:
 def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...] = ()) -> List[Json]:
     """The packets to move on the map: one per ARP verdict or arrival, from the events.
 
+    Traffic you intercept is ``intercepted``, or ``kept`` if you do not pass it on.
     ``lan`` are the hosts a broadcast reaches. ``path`` is every point the packet passes, hosts and junctions, ends included.
     """
     out = []
+    passed_on = any(e.kind == "forwarded" for e in events)
     for e in events:
         if e.kind == "asked":
             # A broadcast: one packet to every other host on the LAN, all at the same time.
@@ -296,7 +320,8 @@ def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...
             kind, label = "traffic", e.payload
         else:
             continue
-        out.append({"from": e.src, "to": e.dst, "kind": kind, "outcome": e.kind, "label": label,
+        outcome = "kept" if e.kind == "intercepted" and not passed_on else e.kind
+        out.append({"from": e.src, "to": e.dst, "kind": kind, "outcome": outcome, "label": label,
                     "path": route(level, e.src, e.dst)})
     return out
 
@@ -368,40 +393,53 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
 
     flows = level.flows()
     claimed = _name_at(net, ip)
-    if not flows or (who, ip) in flows:
+    mine = next((f for f in flows if (f.via, f.hop) == (who, ip)), None)
+    if not flows or mine:
+        carries = f"The {mine.src}'s" if mine else "Its"
         return _fb("success", f"The {who} now believes {claimed} is at your MAC.",
-                   f"Its next {level.traffic.get(who, 'traffic')} will come to you."
+                   f"{carries} next {level.traffic.get(mine.src if mine else who, 'traffic')} will come to you."
                    + _tip(level, "wait", " Try wait."), True)
     # The reply worked, but not on an entry this level is about.
-    wanted = next((f for f in flows if f[0] == who), None)
+    wanted = next((f for f in flows if f.via == who), None)
     if wanted is not None:
-        real = _name_at(net, wanted[1])
+        real = _name_at(net, wanted.hop)
         return _fb("warn", f"The {who} now sends traffic for {ip} to you.",
                    f"The {who}'s {level.traffic.get(who, 'traffic')} goes to {real}, "
                    f"so claim {real}'s IP.", True)
-    src, dest_ip = flows[0]
+    want = flows[0]
     return _fb("warn", f"You poisoned the {who}'s ARP table.",
-               f"The goal is the {src}'s traffic to {_name_at(net, dest_ip)}, so poison the {src}.", True)
+               f"The goal is the {want.src}'s traffic to the {want.dst}, so poison the {want.via}.", True)
 
 
-def traffic_feedback(new: Session, level: Level, event: Event) -> Json:
-    """Where scheduled traffic ended up."""
-    what = f"The {event.src}'s {level.traffic.get(event.src, 'traffic')}"
-    dest = _name_at(new.network, event.ip)
-    if event.kind == "intercepted" and event.dst == new.attacker:
-        return _fb("success", f"You intercepted {what[0].lower()}{what[1:]}. It never reached {dest}.",
-                   _tip(level, "tcpdump", "Run tcpdump to read it.") or None, True)
+def traffic_feedback(new: Session, level: Level, events: Tuple[Event, ...]) -> Json:
+    """Where scheduled traffic ended up, there and back."""
+    def what(e: Event) -> str:
+        return f"the {e.src}'s {level.traffic.get(e.src, 'traffic')}"
+
+    mine = [e for e in events if e.kind == "intercepted" and e.dst == new.attacker]
+    failed = next((e for e in events if e.kind == "timeout"), None)
+    if mine:
+        taken = " and ".join(what(e) for e in mine)
+        them = "it" if len(mine) == 1 else "them"
+        if new.network.host(new.attacker).forwarding:
+            missed = next((e for e in events if e.kind == "delivered"), None)
+            return _fb("success", f"You captured {taken} and passed {them} on.",
+                       _cap(f"{what(missed)} went past you, straight to the {missed.dst}.") if missed
+                       else "Nobody noticed anything.", True)
+        return _fb("success", f"You captured {taken} and did not pass {them} on.",
+                   f"The {failed.src}'s connection timed out." if failed
+                   else f"It never reached the {mine[0].hop}.", True)
+    event = next((e for e in events if e.kind in TRAFFIC), events[-1])
     if event.kind == "intercepted":
-        return _fb("warn", f"{what} went to the {event.dst}, not to you or {dest}.",
+        return _fb("warn", f"{_cap(what(event))} went to the {event.dst}, not to you or the {event.hop}.",
                    _tip(level, "ip", "Use your own MAC from ip addr. ") + NOTHING_CHANGED)
     if event.kind == "delivered":
-        return _fb("info", f"{what} went straight to {dest}.",
-                   f"The {event.src} still has {dest}'s real MAC. " + NOTHING_CHANGED)
+        return _fb("info", f"The {event.src}'s traffic went to the real {event.hop}. You captured nothing. "
+                           "Redirect it first.", NOTHING_CHANGED)
     if event.kind == "dropped":
-        return _fb("warn", f"{what} went to a MAC nobody owns and was dropped.",
+        return _fb("warn", f"{_cap(what(event))} went to a MAC nobody owns and was dropped.",
                    _tip(level, "ip", "Use your own MAC from ip addr. ") + NOTHING_CHANGED)
-    return _fb("warn", f"The {event.src} has no ARP entry for {dest}, so nothing was sent.",
-               NOTHING_CHANGED)
+    return _fb("warn", f"The {event.src} found no host at {event.ip}, so nothing was sent.", NOTHING_CHANGED)
 
 
 def echo_feedback(events: Tuple[Event, ...]) -> Json:
@@ -538,7 +576,7 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
     elif last and last.kind in ARP_VERDICTS:
         feedback = arp_feedback(new, level, last, changes)
     elif last and last.kind in TRAFFIC:
-        feedback = traffic_feedback(new, level, last)
+        feedback = traffic_feedback(new, level, events)
     elif last and last.kind in ECHOES:
         feedback = echo_feedback(events)
     elif name == "exit":

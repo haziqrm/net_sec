@@ -76,6 +76,7 @@ class Network:
     clock: int = 0
     seed: int = 0
     frames: tuple[Frame, ...] = ()
+    timeouts: tuple[str, ...] = ()  # hosts whose connection failed, once for each failure
 
     def host(self, name: str) -> Optional[Host]:
         """Look up a host by name."""
@@ -100,6 +101,10 @@ class Network:
     def with_frame(self, frame: Frame) -> Network:
         """Return a copy with ``frame`` appended to the frames sent so far."""
         return replace(self, frames=(*self.frames, frame))
+
+    def with_timeout(self, name: str) -> Network:
+        """Return a copy that remembers that ``name``'s connection failed."""
+        return replace(self, timeouts=(*self.timeouts, name))
 
     def lan(self) -> tuple[Host, ...]:
         """The hosts on the local network: those a broadcast reaches."""
