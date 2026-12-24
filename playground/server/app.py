@@ -111,8 +111,9 @@ class Game:
         self.participant: Optional[str] = None
         self.log = log
         self.now = now
-        # Goal steps met in this game, so each is logged once.
+        # Goal steps met in this game, and whether it was won, so each is logged once.
         self.met: Set[int] = set()
+        self.completed = False
         self._start_counting()
 
     def _start_counting(self) -> None:
@@ -139,9 +140,11 @@ class Game:
             if step["met"] and i not in self.met:
                 self.met.add(i)
                 self.record("goal_step_met", step=i)
-                if i == len(goal["steps"]):
-                    self.record("level_complete", seconds=round(self.now() - self.started, 1),
-                                commands=self.commands, hints=self.hints)
+        # The steps can be met in any order, so the last one listed is not the end by itself.
+        if goal["met"] and not self.completed:
+            self.completed = True
+            self.record("level_complete", seconds=round(self.now() - self.started, 1),
+                        commands=self.commands, hints=self.hints)
 
     def check(self, game: Optional[int]) -> None:
         """Refuse a request made for a game that has since been replaced."""
@@ -157,6 +160,7 @@ class Game:
             self.session = self.level.new_session()
             self.hints_used = []
             self.met = set()
+            self.completed = False
             self.number += 1
             if reason == "restart":
                 self.record("level_reset")

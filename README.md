@@ -212,7 +212,7 @@ Each row has a UTC timestamp, the participant code, the session token (random, o
 | `example_open` | the worked example is started | |
 | `tour_open`, `briefing_open`, `summary_open` | the interface tour, the briefing card or the summary card is opened | |
 | `goal_step_met` | a goal step is met, once per game | `step`, from 1 |
-| `level_complete` | the last goal step is met, once per game | `seconds`, `commands`, `hints` |
+| `level_complete` | every goal step is met, in whatever order, once per game | `seconds`, `commands`, `hints` |
 
 The three totals in `level_complete` count from when the level was opened, or from the end of its scenario card and tour if they were shown, and keep counting across resets. Reloading the page or opening the level again starts them afresh, with a new `level_start`.
 

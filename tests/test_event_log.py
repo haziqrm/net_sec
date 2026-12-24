@@ -105,6 +105,27 @@ def test_the_course_events_are_written(log):
     ]
 
 
+def test_a_level_is_complete_only_when_every_step_is_met(log):
+    client = with_code(create_app(log=log))
+    client.post("/api/reset", json={"level": "arp-2"})
+
+    def play_lines(*lines):
+        for line in lines:
+            client.post("/api/command", json={"line": line})
+        return [(e, p.get("step")) for e, _, p in events(log) if e in ("goal_step_met", "level_complete")]
+
+    # The last step first: the connection is cut before any reply is captured.
+    early = play_lines("arp-reply --to 10.0.0.5 --claim 10.0.0.1", "forward off", "wait")
+    assert early == [("goal_step_met", 2)]
+    won = play_lines("arp-reply --to 10.0.0.1 --claim 10.0.0.5", "forward on", "wait", "wait")
+    assert won == [("goal_step_met", 2), ("goal_step_met", 1), ("level_complete", None)]
+    assert [p["commands"] for e, _, p in events(log) if e == "level_complete"] == [6]
+    # A new game can be completed again.
+    client.post("/api/reset", json={"level": "arp-2", "reason": "restart"})
+    again = play_lines("arp-reply --to 10.0.0.1 --claim 10.0.0.5", "wait", "forward off", "wait")
+    assert again[3:] == [("goal_step_met", 1), ("goal_step_met", 2), ("level_complete", None)]
+
+
 def test_seconds_run_from_the_start_of_the_level(log):
     clock = [100.0]
     game = Game(LEVEL, token=TOKEN, log=log, now=lambda: clock[0])
