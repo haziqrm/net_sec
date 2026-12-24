@@ -16,8 +16,8 @@ _OFFICE = dict(
     scenario=office_lan,
     attacker="attacker",
     roles={"victim": "victim", "gateway": "gateway", "server": "server", "attacker": "attacker (you)"},
-    layout={"victim": (120, 152), "gateway": (440, 152), "server": (672, 152), "attacker": (280, 308)},
-    junctions={"junction": (280, 127)},
+    layout={"victim": (156, 156), "gateway": (474, 156), "server": (744, 156), "attacker": (315, 292)},
+    junctions={"junction": (315, 131)},
     links=(
         ("victim-junction", "victim", "junction"),
         ("junction-gateway", "junction", "gateway"),

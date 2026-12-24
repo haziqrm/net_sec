@@ -34,7 +34,7 @@ const OUTCOME_MARK = {
   rejected: { text: "rejected", cls: "mark-bad", glyph: "cross" },
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured", cls: "mark-captured" },
-  kept: { text: "captured (not forwarded)", cls: "mark-captured" },
+  kept: { text: "captured, dropped", cls: "mark-captured" },
 };
 /** What a forged reply can come to, and traffic that ended up with the attacker. */
 const ATTACK = new Set(["accepted", "rejected", "ignored", "intercepted", "kept", "forwarded"]);

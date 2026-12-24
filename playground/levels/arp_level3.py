@@ -23,7 +23,7 @@ ARP_LEVEL_3 = office_level(
     goal_text="Capture a server reply to the victim without changing the victim's table.",
     goal_steps=(
         GoalStep(
-            "Capture a server reply to the victim, its table unchanged",
+            "Capture a reply, the victim's table unchanged",
             {"type": "all_of", "goals": (
                 {"type": "traffic_captured", "attacker": "attacker", "src": "server", "dest_ip": VICTIM_IP},
                 {"type": "arp_entry_is", "host": "victim", "ip": GATEWAY_IP, "mac": GATEWAY_MAC},
@@ -39,7 +39,7 @@ ARP_LEVEL_3 = office_level(
     static_entries=(("victim", GATEWAY_IP, GATEWAY_MAC),),
     defence=Defence(
         name="Static ARP entries",
-        line="The victim's entry for its gateway is set by hand. ARP replies cannot change it.",
+        line="The victim's gateway entry is set by hand. ARP cannot change it.",
         label=PREVENT,
         status="Defended, the victim's gateway entry is locked",
         rejected="Rejected: the {host}'s entry for {ip} is static (locked), so it ignores your reply.",

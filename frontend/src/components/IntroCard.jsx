@@ -10,25 +10,26 @@ import { Hexagon } from "./PixelIcons.jsx";
 const SAFE = "Nothing here touches a real network.";
 
 // The little drawing (viewBox 0 0 300 146): the other hosts along the top, you below.
-const TOP = [30, 214]; // where the first and last of them sit
-const YOU = [122, 78];
+const TOP = [14, 230]; // where the first and last of them sit
 
 function Scene({ names, snap }) {
   const hosts = names.map((n) => snap.topology.hosts.find((h) => h.name === n)).filter(Boolean);
   const others = hosts.filter((h) => h.id !== snap.player);
   const you = hosts.find((h) => h.id === snap.player);
   if (!hosts.length) return null;
+  const spot = (i) => (others.length > 1 ? TOP[0] + (i * (TOP[1] - TOP[0])) / (others.length - 1) : 122);
+  const YOU = [others.length > 1 ? (spot(0) + spot(1)) / 2 : 122, 78]; // your cable joins theirs between the first two
   const at = (h) => {
     if (h === you) return YOU;
     const i = others.indexOf(h);
-    return [others.length > 1 ? TOP[0] + (i * (TOP[1] - TOP[0])) / (others.length - 1) : YOU[0], 6];
+    return [spot(i), 6];
   };
   return (
     <svg className="intro-scene" viewBox="0 0 300 146" aria-hidden="true" focusable="false">
       {others.slice(1).map((h, i) => (
         <path key={h.id} className="intro-cable" d={`M${at(others[i])[0] + 66},30 H${at(h)[0] - 10}`} />
       ))}
-      {you && <path className="intro-cable" d="M150,30 V68" />}
+      {you && <path className="intro-cable" d={`M${YOU[0] + 28},30 V70`} />}
       {hosts.map((h) => (
         <g key={h.id} className={"intro-host" + (h === you ? " intro-you" : "")}>
           <use href={`#${hostIcon(h.icon)}`} x={at(h)[0]} y={at(h)[1]} width="56" height="42" className="node-icon" />

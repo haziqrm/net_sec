@@ -1,18 +1,17 @@
 // Map geometry, worked out from the level's topology: where each host is, where each cable
 // starts and ends, and where a host's ARP card goes. Every size is in SVG units, which are
-// the design's pixels: the map is drawn one to one when the window is 1440x1024. Its
-// smallest text (19 units) is 13px on screen at 1280x720.
+// about the design's pixels when the window is 1440x1024.
 //
 // A cable leaves a host sideways at the height of its icon, or from the top or bottom when
 // the other end is above or below. At a junction (a point with no drawing) it ends exactly.
 // @ts-check
 
-export const VIEW_W = 771;
-export const VIEW_H = 375;
+export const VIEW_W = 820;
+export const VIEW_H = 354;
 export const NODE_W = 184; // a host's area: its icon, name and addresses
 export const NODE_H = 128;
-export const BADGE_W = 372; // room for an address, a MAC, its owner and the type
-export const ROW_H = 20;
+export const BADGE_W = 308; // room for the title and the word "updated"
+export const ROW_H = 40; // an entry: address, MAC and type, and below them whose MAC it is
 export const BADGE_HEAD = 22;
 export const CH = 11.4; // width of one character of 19-unit monospace text
 const LINK_GAP = 90; // from the middle of a host to where its cable ends

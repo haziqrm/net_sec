@@ -119,7 +119,7 @@ function HostNode({ host, isYou, p, known, described, lit }) {
 function ArpCard({ host, isYou, p, lit }) {
   const hidden = !host.known;
   const rows = hidden || !host.arp.length ? [null] : host.arp;
-  const h = BADGE_HEAD + rows.length * ROW_H + 4;
+  const h = BADGE_HEAD + (rows[0] ? rows.length * ROW_H : ROW_H / 2) + 4;
   let x;
   let y;
   if (!low(p)) { x = Math.max(0, Math.min(p.x - BADGE_W / 2, VIEW_W - BADGE_W)); y = p.y - NODE_H / 2 - 6 - h; }
@@ -146,7 +146,7 @@ function ArpCard({ host, isYou, p, lit }) {
             </text>
           );
         }
-        const owner = row.owner || "nobody";
+        const owner = row.owner ? `${row.owner}'s MAC` : "nobody's MAC";
         const { wrong } = row;
         return (
           <g key={i}>
@@ -154,9 +154,9 @@ function ArpCard({ host, isYou, p, lit }) {
               <rect x={x} y={ry - 1} width={BADGE_W} height={ROW_H + 1} className="row-changed" />
             )}
             <text x={x + 6} y={ry + 15} className="badge-row">
-              <tspan>{`${row.ip} ${shortMacs(row.mac)} `}</tspan>
-              <tspan className={wrong ? "owner-bad" : "owner"}>{wrong ? `${owner}!` : owner}</tspan>
+              {row.ip === "?" ? "IP ? MAC ?" : `${row.ip} ${shortMacs(row.mac)}`}
             </text>
+            <text x={x + 6} y={ry + 34} className={wrong ? "badge-row owner-bad" : "badge-row owner"}>{owner}</text>
             {/* The entry's type, with a lock for a static one. */}
             <text x={x + BADGE_W - 6} y={ry + 15} textAnchor="end" className={row.locked ? "badge-static" : "badge-row"}>
               {row.locked ? "static" : "dynamic"}
