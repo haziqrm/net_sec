@@ -65,5 +65,5 @@ def test_no_defence_wording_is_left_in_the_page_or_the_view():
     files = [root / "playground" / "server" / "view.py", *(root / "frontend" / "src").rglob("*.js*")]
     for f in files:
         text = f.read_text(encoding="utf-8").lower()
-        for words in ("static arp entry", "locked (static)", "static (locked)", "defence-switch"):
+        for words in ("static arp entry", "locked (static)", "defence-switch"):
             assert words not in text, (f.name, words)

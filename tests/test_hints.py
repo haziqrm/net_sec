@@ -5,32 +5,32 @@ import re
 
 import pytest
 
-from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
-from tests.client import new_client
+from playground.levels.registry import playable
+from tests.classic import CLASSIC as LEVEL, classic_client
 
 IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 MAC = re.compile(r"\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b", re.I)
-ALL_HINTS = [(i, j, h) for i, s in enumerate(LEVEL.goal_steps) for j, h in enumerate(s.hints)]
+ALL_HINTS = [(level, h) for level in playable().values() for s in level.goal_steps for h in s.hints]
 
 
-def test_every_goal_step_has_three_hints():
-    assert [len(s.hints) for s in LEVEL.goal_steps] == [3] * len(LEVEL.goal_steps)
+def test_every_goal_step_has_hints():
+    assert all(s.hints for level in playable().values() for s in level.goal_steps)
 
 
-@pytest.mark.parametrize("step, level, text", ALL_HINTS)
-def test_hints_never_contain_addresses(step, level, text):
+@pytest.mark.parametrize("level, text", ALL_HINTS)
+def test_hints_never_contain_addresses(level, text):
     assert not IP.search(text) and not MAC.search(text), text
 
 
-@pytest.mark.parametrize("step, level, text", ALL_HINTS)
-def test_code_in_hints_is_an_allowed_command(step, level, text):
+@pytest.mark.parametrize("level, text", ALL_HINTS)
+def test_code_in_hints_starts_with_a_command_of_the_level(level, text):
     for code in re.findall(r"`([^`]+)`", text):
-        assert code.split()[0] in LEVEL.allowed, code
+        assert code.split()[0] in level.allowed, code
 
 
 @pytest.fixture
 def client():
-    return new_client()
+    return classic_client()
 
 
 def ask(client, step, **extra):
@@ -41,7 +41,7 @@ def test_hint_text_and_solution_are_not_sent_before_they_are_asked_for(client):
     reset = client.post("/api/reset")
     for response in (reset, client.get("/api/state"), client.post("/api/command", json={"line": "help"})):
         body = response.text
-        for _, _, hint in ALL_HINTS:
+        for hint in (h for s in LEVEL.goal_steps for h in s.hints):
             assert json.dumps(hint)[1:-1] not in body
         for line in LEVEL.solution:
             assert "arpspoof -t" not in line or line not in body

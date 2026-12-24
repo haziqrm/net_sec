@@ -104,6 +104,7 @@
 .badge-box { fill: transparent; }
 .badge-title, .badge-row, .badge-empty, .badge-extra, .chip-text { fill: var(--chrome); font-size: 19px; }
 .badge-extra { fill: var(--fg); }
+.badge-static { fill: var(--fg); font-size: 19px; }
 .chip-text, .owner-bad { fill: var(--green); }
 .row-changed { fill: var(--bg-nested); }
 .lock-icon, .eye-icon { fill: var(--fg); }
@@ -144,7 +145,7 @@
   pointer-events: none;
 }
 .tip-title { margin-bottom: 0.05rem; font-size: 0.2rem; text-transform: uppercase; }
-.tip-hint, .tip-empty, .tip-label { color: var(--chrome); }
+.tip-hint, .tip-empty, .tip-label, .tip-type { color: var(--chrome); }
 .tip-field { display: grid; grid-template-columns: 1fr 2fr; gap: 0.1rem; }
 .tip-head { margin-top: 0.07rem; padding-top: 0.07rem; border-top: var(--line-nested) solid var(--chrome); color: var(--chrome); }
 .tip-row { white-space: nowrap; }

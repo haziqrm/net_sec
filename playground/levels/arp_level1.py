@@ -1,100 +1,87 @@
-"""ARP Level 1 as plain data."""
+"""ARP Level 1 as plain data: answer for the gateway and read the victim's traffic."""
 
 from __future__ import annotations
 
 from playground.engine.actions import SendTraffic
-from playground.engine.scenarios import (
-    ATTACKER_MAC, GATEWAY_IP, VICTIM_IP, simple_lan,
-)
-from playground.levels.level import GoalStep, Intro, Level, WalkStep
+from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, SERVER_IP, VICTIM_IP
+from playground.levels.arp_office import COMMANDS, office_level
+from playground.levels.level import GoalStep, Intro, Summary, WalkStep
 
-LOGIN_PAYLOAD = "POST /login user=alice"
+LOGIN = "POST /login user=alice password=tulip"
+WELCOME = "200 OK welcome alice"
+ATTACK = f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}"
 
-
-ARP_LEVEL_1 = Level(
+ARP_LEVEL_1 = office_level(
     id="arp-1",
-    title="ARP Level 1: Man in the middle",
-    goal_text="Capture the victim's login traffic.",
+    title="ARP Level 1: Who's the Router?",
     intro=Intro(
-        text="Every few moments the victim logs in through the gateway. Capture that login.",
-        scene=("victim", "gateway", "attacker"),
+        text="You've plugged into a small office network. The victim (10.0.0.5) sends traffic to a web "
+             "server on the internet (203.0.113.7) every few moments. Redirect it through your machine "
+             "and capture the login.",
+        scene=("victim", "gateway", "server", "attacker"),
     ),
-    tour_notes={
-        "arp-card": "The victim's address book: which MAC it uses for each IP. "
-                    "Your attack changes it.",
-    },
+    goal_text="Redirect the victim's traffic through your machine and capture the login.",
     goal_steps=(
         GoalStep(
-            "Poison the victim's ARP entry for the gateway",
+            "Point the victim's gateway entry at your MAC",
             {"type": "arp_poisoned", "victim": "victim", "ip": GATEWAY_IP, "attacker": "attacker"},
             hints=(
-                "Before you can lie convincingly, you need to know who is on the network and who you are.",
-                "Two commands show your own address and the other hosts. Run both and note the "
-                "victim's and gateway's IPs.",
-                "Send the victim a forged ARP reply claiming the gateway's IP belongs to your MAC. "
-                "arpspoof takes a target, a MAC and an IP to claim; `help arpspoof` shows its usage.",
+                "The victim sends internet traffic to one machine on its own network. `traceroute` shows which.",
+                "To send to it, the victim needs its MAC address, which it learns with ARP. "
+                "What if you answered instead?",
+                "`arp-reply --to <victim-ip> --claim <router-ip>`",
             ),
         ),
         GoalStep(
-            "Capture the victim's traffic",
+            "Capture the victim's login",
             {"type": "traffic_captured", "attacker": "attacker", "src": "victim"},
-            hints=(
-                "The victim only sends when it has something to send. How can you let time pass?",
-                "`wait` lets the victim log in. Then check what you captured.",
-                "Run `wait`, then `tcpdump`.",
-            ),
+            hints=("Nothing arrives until the victim sends something: `wait`.",),
         ),
     ),
-    allowed=("help", "ip", "arp-scan", "arpspoof", "wait", "tcpdump", "show-arp", "explain"),
-    scenario=simple_lan,
-    scheduled=(SendTraffic(sender="victim", dest_ip=GATEWAY_IP, payload=LOGIN_PAYLOAD),),
-    attacker="attacker",
-    roles={"victim": "victim", "gateway": "gateway", "attacker": "attacker (you)"},
-    layout={"victim": (158, 130), "gateway": (619, 130), "attacker": (386, 297)},
-    # One shared cable from the victim to the gateway; yours joins it at the junction.
-    junctions={"junction": (386, 105)},
-    links=(
-        ("victim-junction", "victim", "junction"),
-        ("junction-gateway", "junction", "gateway"),
-        ("junction-attacker", "junction", "attacker"),
+    allowed=COMMANDS,
+    scheduled=(SendTraffic("victim", SERVER_IP, LOGIN, WELCOME),),
+    traffic={"victim": "login", "server": "reply"},
+    wrong_replies={
+        ("gateway", "victim"): "The gateway now sends replies for the victim to you, but the victim's own "
+                               "traffic still goes straight to the gateway. Whose traffic do you want to see?",
+    },
+    tour_notes={
+        "arp-card": "The victim's address book: which MAC it uses for each IP. Your attack changes it.",
+    },
+    summary=Summary(
+        attack="ARP spoofing: you answered for the router.",
+        extra=(("Why it worked", "ARP replies are not authenticated."),),
+        practice="`arpspoof` (dsniff) automates this.",
+        next="You see what the victim sends. What about the replies coming back?",
     ),
-    traffic={"victim": "login"},
-    icons={"victim": "laptop", "gateway": "router", "attacker": "hood"},
-    known=frozenset({"victim", "gateway"}),
-    show_tables=frozenset({"victim", "gateway"}),
-    solution=(
-        "ip addr",
-        "arp-scan -l",
-        f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}",
-        "wait",
-        "tcpdump",
-    ),
+    solution=(f"traceroute {SERVER_IP}", f"ping {GATEWAY_IP}", "arp -a", ATTACK, "wait"),
     walkthrough=(
-        WalkStep("ip addr", "First find out who you are on this network: your own IP and MAC.",
-                 result="Now you know your own address.",
-                 title="Find your own address", spot=("attacker",)),
-        WalkStep("arp-scan -l",
-                 "Now list who else is here. You need the victim's and the gateway's addresses.",
-                 result="Now you know the gateway's and the victim's addresses.",
-                 title="Find the other hosts", spot=("gateway", "victim")),
-        WalkStep("wait", "Time passes and the victim logs in. The traffic goes to the gateway as "
-                         "normal. Nothing is wrong yet.",
-                 title="Watch normal traffic", packet_label="login: goes to the gateway",
-                 spot=("victim", "gateway")),
-        WalkStep(f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}",
-                 "Tell the victim: 'the gateway's IP is at my MAC.' ARP has no way to check, so "
-                 "the victim believes it and updates its table.",
-                 title="Forge a reply to the victim",
-                 notes=((f"-t {VICTIM_IP}", "target: the victim"),
-                        (f"--mac {ATTACKER_MAC}", "my MAC"),
-                        (GATEWAY_IP, "the IP I am pretending to be")),
-                 packet_label=f"I am {GATEWAY_IP}, really ..:{ATTACKER_MAC[-2:]}",
+        WalkStep(f"traceroute {SERVER_IP}",
+                 "The server is on the internet, so the victim's traffic has to leave this network "
+                 "somewhere. Ask which machines lead to it.",
+                 result=f"The first hop is {GATEWAY_IP}: the gateway, this network's router.",
+                 title="Find the way out", spot=("gateway",)),
+        WalkStep(f"ping {GATEWAY_IP}",
+                 "Check that the gateway answers. To send to it, your machine needs its MAC address too, "
+                 "and gets it with ARP.",
+                 result="It is there.",
+                 title="Check that it answers", spot=("gateway",)),
+        WalkStep("arp -a",
+                 "Your own ARP table now has the gateway in it. The victim has a table just like it.",
+                 result="A dynamic entry is one learned from an ARP reply. The next reply can change it.",
+                 title="Look at your own table", spot=("attacker",)),
+        WalkStep(ATTACK,
+                 "Send the victim an ARP reply nobody asked for: 'the gateway's IP is at my MAC.' ARP has "
+                 "no way to check, so the victim updates its table.",
+                 title="Answer for the gateway",
+                 notes=((f"--to {VICTIM_IP}", "who gets the reply: the victim"),
+                        (f"--claim {GATEWAY_IP}", "the IP I say is mine: the gateway")),
+                 packet_label=f"I am {GATEWAY_IP}, at ..:{ATTACKER_MAC[-2:]}",
                  spot=("victim", "arp:victim")),
-        WalkStep("wait", "The victim logs in again, but its table now points the gateway's IP at "
-                         "you, so the login comes to you.",
-                 title="The login now comes to you", packet_label="login: goes to the attacker",
-                 spot=("victim", "attacker")),
-        WalkStep("tcpdump", "Check what you captured: the victim's login.",
-                 title="Read what you captured", spot=("attacker", "counter")),
+        WalkStep("wait",
+                 "The victim logs in. Its table points the gateway's IP at you, so the login comes to you, "
+                 "and your machine passes it on. The server's reply still goes straight to the victim.",
+                 result="The login is in the packet list, password and all.",
+                 title="The login comes to you", spot=("attacker", "counter")),
     ),
 )

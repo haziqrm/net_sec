@@ -13,7 +13,7 @@ import {
 } from "./geometry.js";
 
 /** The drawings a host can have, by the topology's icon name. */
-const HOST_ICONS = ["laptop", "router", "hood"];
+const HOST_ICONS = ["laptop", "router", "server", "hood"];
 export const hostIcon = (icon) => `icon-${HOST_ICONS.includes(icon) ? icon : "laptop"}`;
 
 function Icons() {
@@ -107,7 +107,7 @@ function HostNode({ host, isYou, p, known, described, lit }) {
       <Use id={hostIcon(host.icon)} x={p.x - iw / 2} y={p.y + 3 - ih} w={iw} h={ih} className="node-icon" />
       <text x={p.x} y={p.y + 35} textAnchor="middle" className="node-role">{isYou ? "YOU" : host.role}</text>
       <text x={p.x} y={p.y + 57} textAnchor="middle" className="node-addr">
-        {known ? host.ip : "IP ?"}|{known ? shortMacs(host.mac) : "MAC ?"}
+        {!known ? "IP ?|MAC ?" : host.mac ? `${host.ip}|${shortMacs(host.mac)}` : host.ip}
       </text>
       {/* The worked example's highlight: a drawn outline, not only a colour. */}
       {lit && <rect x={x - 6} y={y - 1} width={NODE_W + 12} height={NODE_H + 5} className="spot-ring" />}
@@ -122,7 +122,7 @@ function ArpCard({ host, isYou, p, lit }) {
   const h = BADGE_HEAD + rows.length * ROW_H + 4;
   let x;
   let y;
-  if (!low(p)) { x = Math.min(p.x - BADGE_W / 2, VIEW_W - BADGE_W); y = p.y - NODE_H / 2 - 6 - h; }
+  if (!low(p)) { x = Math.max(0, Math.min(p.x - BADGE_W / 2, VIEW_W - BADGE_W)); y = p.y - NODE_H / 2 - 6 - h; }
   else { x = p.x + NODE_W / 2 + 20; y = p.y - NODE_H / 2 - 6; }
 
   const changed = !hidden && host.arp.some((r) => r.changed);
@@ -154,11 +154,14 @@ function ArpCard({ host, isYou, p, lit }) {
               <rect x={x} y={ry - 1} width={BADGE_W} height={ROW_H + 1} className="row-changed" />
             )}
             <text x={x + 6} y={ry + 15} className="badge-row">
-              <tspan>{`${row.ip} → ${shortMacs(row.mac)} `}</tspan>
+              <tspan>{`${row.ip} ${shortMacs(row.mac)} `}</tspan>
               <tspan className={wrong ? "owner-bad" : "owner"}>{wrong ? `${owner}!` : owner}</tspan>
             </text>
-            {/* The entry's type: a lock for a static one, nothing for a dynamic one. */}
-            {row.locked && <Use id="icon-lock" x={x + BADGE_W - 22} y={ry} w={18} className="lock-icon" />}
+            {/* The entry's type, with a lock for a static one. */}
+            <text x={x + BADGE_W - 6} y={ry + 15} textAnchor="end" className={row.locked ? "badge-static" : "badge-row"}>
+              {row.locked ? "static" : "dynamic"}
+            </text>
+            {row.locked && <Use id="icon-lock" x={x + BADGE_W - 6 - 6 * CH - 22} y={ry} w={18} className="lock-icon" />}
           </g>
         );
       })}

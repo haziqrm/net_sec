@@ -28,7 +28,7 @@ function ArpList({ host }) {
         return (
           <div key={i} className={"tip-row" + (row.wrong ? " tip-wrong" : "")}>
             {`${row.ip} → ${row.mac}${owner}`}
-            {row.locked && <span className="tip-lock"> locked</span>}
+            <span className={row.locked ? "tip-lock" : "tip-type"}>{row.locked ? " static (locked)" : " dynamic"}</span>
           </div>
         );
       })}
@@ -56,14 +56,14 @@ function TipContent({ snap, name }) {
       {title}
       <Field label="role" value={host.role} />
       <Field label="IP" value={host.ip} />
-      <Field label="MAC" value={host.mac} />
+      {host.mac && <Field label="MAC" value={host.mac} />}
       {isYou ? (
         <>
           <div className="tip-head">your ARP table</div>
           <ArpList host={host} />
           <Field label="captured" value={`${count} packet${count === 1 ? "" : "s"}`} />
         </>
-      ) : (
+      ) : host.mac && (
         <>
           <div className="tip-head">ARP table [teaching view]</div>
           <ArpList host={host} />

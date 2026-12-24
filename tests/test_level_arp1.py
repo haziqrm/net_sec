@@ -1,38 +1,68 @@
-"""Tests for the ARP Level 1 data."""
+"""ARP Level 1, "Who's the Router?", played through the server's view of it."""
 
-from playground.engine.goals import check_goal
-from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC
-from tests.classic import CLASSIC as LEVEL
+import pytest
 
+from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, SERVER_IP, VICTIM_IP
+from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL, LOGIN
+from playground.server.view import build_example
+from tests.course import met, play, victim_row
 
-def test_new_session_uses_level_scenario_and_allowed_commands():
-    s = LEVEL.new_session()
-    assert set(s.network.hosts) == set(LEVEL.layout) == set(LEVEL.roles)
-    assert s.attacker == "attacker"
-    assert s.allowed == LEVEL.allowed
-    assert s.scheduled == LEVEL.scheduled
-    assert s.network.host("victim").static_entries == {}
+ATTACK = f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}"
+SWAPPED = f"arp-reply --to {GATEWAY_IP} --claim {VICTIM_IP}"
 
 
-def test_allowed_commands_are_all_registered():
-    from playground.shell.registry import COMMANDS
-
-    assert set(LEVEL.allowed) <= set(COMMANDS)
-
-
-def test_goal_not_met_at_start():
-    net = LEVEL.new_session().network
-    assert not any(check_goal(net, step.spec) for step in LEVEL.goal_steps)
+def test_the_recorded_solution_meets_the_steps_one_by_one():
+    rs = play(LEVEL, *LEVEL.solution)
+    assert [met(r) for r in rs] == [[False, False]] * 3 + [[True, False], [True, True]]
+    assert victim_row(rs[-1])["mac"] == ATTACKER_MAC
+    login = rs[-1]["snapshot"]["frames"][-1]
+    assert (login["src"], login["dst"], login["payload"], login["fate"]) == (
+        VICTIM_IP, SERVER_IP, LOGIN, "forwarded")
 
 
-def test_recorded_solution_meets_every_goal_step():
-    s = LEVEL.new_session()
-    for line in LEVEL.solution:
-        s.execute(line)
-    assert all(check_goal(s.network, step.spec) for step in LEVEL.goal_steps)
+def test_the_victim_notices_nothing():
+    r = play(LEVEL, *LEVEL.solution)[-1]
+    assert [e["kind"] for e in r["events"]] == ["intercepted", "forwarded", "delivered"]
+    assert r["feedback"]["message"] == "You captured the victim's login and passed it on. Goal complete!"
+    assert r["feedback"]["hint"] == "The server's reply went past you, straight to the victim."
 
 
-def test_sessions_are_independent():
-    a, b = LEVEL.new_session(), LEVEL.new_session()
-    a.execute(LEVEL.solution[2])
-    assert b.network.host("victim").arp_table[GATEWAY_IP] == GATEWAY_MAC
+def test_the_worked_example_is_the_solution_and_wins():
+    example = build_example(LEVEL)
+    assert example["lines"] == list(LEVEL.solution) and example["goal_met"] is True
+
+
+@pytest.mark.parametrize("lines, message", [
+    ([SWAPPED], "The gateway now sends replies for the victim to you, but the victim's own traffic still goes "
+                "straight to the gateway. Whose traffic do you want to see?"),
+    ([f"arp-reply --to {VICTIM_IP} --claim 10.0.0.9"],
+     "10.0.0.9 is your own address. To intercept the victim you have to claim someone else's, the machine "
+     "it sends its traffic to."),
+    (["wait"], "The victim's traffic went to the real gateway. You captured nothing. Redirect it first."),
+    (["ping 10.0.0.77"], "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
+    (["traceroute 10.0.0.77"], "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
+    (["arp-reply --to 10.0.0.77 --claim 10.0.0.1"],
+     "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
+    (["forward off"], "forward is not available in this level. You can use: help, ping, arp, traceroute, "
+                      "arp-reply, wait, explain."),
+    (["arpspoof"], "arpspoof is not available in this level. You can use: help, ping, arp, traceroute, "
+                   "arp-reply, wait, explain."),
+    (["arp-reply 10.0.0.5 10.0.0.1"], "arp-reply is written like this: arp-reply --to <ip> --claim <ip>"),
+])
+def test_a_wrong_try_says_what_is_wrong(lines, message):
+    r = play(LEVEL, *lines)[-1]
+    assert r["feedback"]["message"] == message
+    assert not any(met(r))
+
+
+def test_the_swapped_direction_captures_the_reply_but_not_the_goal():
+    r = play(LEVEL, SWAPPED, "wait")[-1]
+    assert r["feedback"]["message"] == "You captured the server's reply and passed it on."
+    assert r["feedback"]["hint"] == "The victim's login went past you, straight to the server."
+    assert met(r) == [False, False]
+
+
+def test_claiming_the_server_is_ignored_and_says_why():
+    r = play(LEVEL, f"arp-reply --to {VICTIM_IP} --claim {SERVER_IP}")[-1]
+    assert r["feedback"]["message"].startswith(f"The victim has no entry for {SERVER_IP}")
+    assert "not on this network" in r["feedback"]["hint"]

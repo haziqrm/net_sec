@@ -1,7 +1,7 @@
 """Every module and level the playground knows about, playable or not.
 
-The menus are built from this list (``GET /api/levels``). Only ARP Level 1 can be
-played so far; the rest are shown as "Coming soon". Titles and descriptions that are
+The menus are built from this list (``GET /api/levels``). The ones that
+cannot be played yet are shown as "Coming soon". Titles and descriptions that are
 not written yet are ``PLACEHOLDER``: the API sends them as null, so the page has
 nothing to show by mistake.
 
@@ -70,8 +70,8 @@ def _soon(module: str, number: int) -> LevelEntry:
 
 MODULES: Tuple[Module, ...] = (
     Module("arp", "ARP", "Who owns which address on a local network.", 1, (
-        LevelEntry("arp-1", 1, "Man in the middle",
-                   "Get between the victim and its gateway and capture a login.", ARP_LEVEL_1),
+        LevelEntry("arp-1", 1, "Who's the Router?",
+                   "Answer for the gateway and read what the victim sends.", ARP_LEVEL_1),
         _soon("arp", 2),
         _soon("arp", 3),
     )),

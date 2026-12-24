@@ -5,12 +5,13 @@ from fastapi.testclient import TestClient
 
 from playground.server.app import create_app
 from playground.server.sessions import IDLE_SECONDS, Sessions, valid_token
+from tests.classic import CLASSIC
 from tests.client import new_client
 
 
 @pytest.fixture
 def two():
-    app = create_app()
+    app = create_app(CLASSIC)
     return new_client(app), new_client(app)
 
 
@@ -42,7 +43,7 @@ def test_resetting_one_session_leaves_the_other(two):
 
 
 def test_a_stale_page_of_the_same_session_gets_409():
-    app = create_app()
+    app = create_app(CLASSIC)
     page, copy = new_client(app, "t" * 20), new_client(app, "t" * 20)
     old = page.post("/api/reset").json()["game"]
     copy.post("/api/reset")
@@ -51,7 +52,7 @@ def test_a_stale_page_of_the_same_session_gets_409():
 
 @pytest.mark.parametrize("token", [None, "", "short", "x" * 65, "has spaces in the token", "semi;colon-in-the-token"])
 def test_a_request_without_a_proper_token_is_refused(token):
-    client = TestClient(create_app(), headers={} if token is None else {"X-Session": token})
+    client = TestClient(create_app(CLASSIC), headers={} if token is None else {"X-Session": token})
     assert client.get("/api/state").status_code == 400
     assert run(client, "ip addr").status_code == 400
     assert client.get("/api/levels").status_code == 200  # the menus need no session
@@ -83,7 +84,7 @@ def test_the_number_of_sessions_is_capped():
 
 
 def test_a_page_whose_session_was_dropped_is_told():
-    app = create_app()
+    app = create_app(CLASSIC)
     client = new_client(app)
     mine = client.post("/api/reset").json()["game"]
     app.state.sessions._games.clear()
