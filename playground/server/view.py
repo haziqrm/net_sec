@@ -209,7 +209,16 @@ def link_states(net: Network, level: Level) -> List[Json]:
 
 
 def status_json(net: Network, level: Level, goal_met: bool) -> Json:
-    """The line under the map. ``state`` is goal, poisoned, defended or normal."""
+    """The line under the map, saying so if a monitor has raised an alarm."""
+    status = _flow_status(net, level, goal_met)
+    if level.defence and level.defence.alarmed and check_goal(net, {"type": "monitor_alarm_raised"}):
+        text = status["text"]
+        status["text"] = f"{level.defence.alarmed}: {text[:1].lower()}{text[1:]}"
+    return status
+
+
+def _flow_status(net: Network, level: Level, goal_met: bool) -> Json:
+    """What the traffic is doing. ``state`` is goal, poisoned, defended or normal."""
     flows = flow_states(net, level)
     taken = [f for f in flows if f["state"] == "intercepted"]
     fooled = next((f for f in flows if f["state"] == "poisoned"), None)
@@ -256,6 +265,16 @@ def frames_json(net: Network, player: str) -> List[Json]:
     return [{"n": n, "src": f.src, "dst": f.dst, "type": f.kind, "payload": f.payload,
              "broadcast": f.dst == BROADCAST, "encrypted": f.encrypted, "fate": f.fate or None}
             for n, f in enumerate(seen, start=1)]
+
+
+def monitor_json(net: Network) -> Optional[Json]:
+    """The address monitor's records, by address, and its alarms, newest last; None without one."""
+    m = net.monitor
+    if m is None:
+        return None
+    return {"records": [{"ip": ip, "mac": m.records[ip]} for ip in sorted(m.records, key=ip_key)],
+            "alarms": [{"n": a.index, "kind": a.kind, "ip": a.ip, "old_mac": a.old_mac, "new_mac": a.new_mac}
+                       for a in m.alarms]}
 
 
 def commands_json(level: Level) -> List[Json]:
@@ -319,6 +338,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "topology": topology(net, level),
         "player": level.attacker,
         "hosts": hosts,
+        "monitor": monitor_json(net),
         "links": link_states(net, level),
         "forwarding": net.host(level.attacker).forwarding,
         "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
@@ -329,7 +349,9 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "teaching_view": True,
         "clock": net.clock,
     }, undiscovered(session))
-    # A frame may repeat an address the player typed; the map does not show it for that.
+    # A frame or an alarm may repeat an address the player typed; the map does not show it for that.
+    if snap["monitor"]:
+        snap["monitor"]["alarms"] = redact(monitor_json(net)["alarms"], undiscovered(session, typed=True))
     snap["frames"] = redact(frames_json(net, session.attacker), undiscovered(session, typed=True))
     return snap
 
@@ -351,6 +373,8 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 def event_json(event: Event, level: Level) -> Json:
     why = WHY.get(event.kind, "")
     if event.kind == "rejected" and level.defence and level.defence.rejected:
+        why = level.defence.why
+    elif event.kind == "alarm" and level.defence:
         why = level.defence.why
     elif event.kind == "intercepted" and event.encrypted and level.defence:
         why = f"{why} {level.defence.why}"
@@ -585,15 +609,17 @@ def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
     changes = arp_changes(session.network, new.network)
 
     events = new_events(session, new)
-    last = events[-1] if events else None
+    # A monitor's alarm is a report beside what happened: the feedback is about the rest.
+    acted = tuple(e for e in events if e.kind != "alarm")
+    last = acted[-1] if acted else None
     if status != STATUS_OK:
         feedback = error_feedback(status, name, output, new.network, level)
     elif last and last.kind in ARP_VERDICTS:
         feedback = arp_feedback(new, level, last, changes)
     elif last and last.kind in TRAFFIC:
-        feedback = traffic_feedback(new, level, events)
+        feedback = traffic_feedback(new, level, acted)
     elif last and last.kind in ECHOES:
-        feedback = echo_feedback(events)
+        feedback = echo_feedback(acted)
     elif last and last.kind == "forwarding":
         feedback = _fb("info", output[0], changed=True)
     elif name == "exit":

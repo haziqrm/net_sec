@@ -59,11 +59,11 @@ def test_levels_are_numbered_in_order_within_a_module(client):
         assert all(lv["id"] == f"{m['id']}-{lv['number']}" for lv in m["levels"])
 
 
-def test_the_arp_levels_run_from_1_to_5_with_the_fourth_still_to_come(client):
+def test_the_arp_levels_run_from_1_to_5(client):
     arp = client.get("/api/levels").json()["modules"][0]["levels"]
     assert [(lv["number"], lv["status"]) for lv in arp] == [
-        (1, "available"), (2, "available"), (3, "available"), (4, "coming_soon"), (5, "available")]
-    assert arp[3]["title"] is None and arp[4]["title"] == "Can't Read It"
+        (1, "available"), (2, "available"), (3, "available"), (4, "available"), (5, "available")]
+    assert arp[3]["title"] == "Stored Records" and arp[4]["title"] == "Can't Read It"
     assert arp[4]["blurb"] == "Intercept encrypted traffic. What can you still do?"
 
 

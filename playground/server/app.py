@@ -180,6 +180,7 @@ class Game:
     def command(self, line: str, game: Optional[int] = None) -> Dict[str, Any]:
         with self.lock:
             self.check(game)
+            before = self.session.network.monitor
             self.session, response = run_line(self.level, self.session, line)
             if response["status"] != "empty":
                 self.commands += 1
@@ -187,6 +188,9 @@ class Game:
                             outcome=[e["kind"] for e in response["events"]])
                 if any(e["kind"] == "forwarding" for e in response["events"]):
                     self.record("forward_toggle", value="on" if response["snapshot"]["forwarding"] else "off")
+                if before is not None:
+                    for alarm in self.session.network.monitor.alarms[len(before.alarms):]:
+                        self.record("monitor_alarm", ip=alarm.ip, kind=alarm.kind)
                 self.record_progress(response["snapshot"]["goal"])
             return response
 

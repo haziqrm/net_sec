@@ -68,4 +68,4 @@ def test_the_real_levels_in_both_profiles():
     study = listed(new_client(create_app(profile="study")))
     assert study == {"arp-1": "available", "arp-2": "available", "arp-3": "available"}
     full = listed(new_client(create_app(profile="full")))
-    assert full == {**study, "arp-4": "coming_soon", "arp-5": "available", "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}
+    assert full == {**study, "arp-4": "available", "arp-5": "available", "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}

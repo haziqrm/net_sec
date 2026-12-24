@@ -7,12 +7,12 @@ hosts are wired from ``links``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, FrozenSet, Mapping, Optional, Tuple
 
 from playground.engine.actions import Action, SendTraffic
 from playground.engine.protocols.icmp import next_hop
-from playground.engine.state import Network
+from playground.engine.state import Monitor, Network
 from playground.shell.session import Session
 
 
@@ -99,7 +99,8 @@ class Defence:
     nothing is attacked. ``why`` is the reason in an event's details, for the events the defence
     decides: a forged reply it stopped, or traffic it kept you from reading. ``rejected`` is
     the message when it stops a forged reply, with ``{host}`` and ``{ip}`` filled in; a
-    defence that never does leaves it empty.
+    defence that never does leaves it empty. ``alarmed`` goes in front of the line under the
+    map once a monitor has raised an alarm.
     """
 
     name: str
@@ -108,6 +109,7 @@ class Defence:
     status: str
     why: str
     rejected: str = ""
+    alarmed: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,8 @@ class Level:
     ``solution`` is a recorded set of shell lines that wins the level. ``defence``
     describes what the player is up against, if anything.
     ``static_entries`` are ARP entries locked from the start, as (host, ip, mac).
+    ``monitor_records`` are the (ip, mac) pairs an address monitor has on record at the start;
+    without any, the network has no monitor.
     ``briefing`` introduces something new (such as a defence) on a card of its own, once,
     before the level; most levels have none. ``summary`` is the card at the end.
     ``allowed`` are the commands, in the order the page lists them.
@@ -166,6 +170,7 @@ class Level:
     solution: Tuple[str, ...]
     defence: Optional[Defence] = None
     static_entries: Tuple[Tuple[str, str, str], ...] = ()
+    monitor_records: Tuple[Tuple[str, str], ...] = ()
     links: Tuple[Tuple[str, str, str], ...] = ()
     junctions: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
     traffic: Mapping[str, str] = field(default_factory=dict)
@@ -185,6 +190,8 @@ class Level:
         network = self.scenario()
         for host, ip, mac in self.static_entries:
             network = network.with_host(network.host(host).with_static(ip, mac))
+        if self.monitor_records:
+            network = replace(network, monitor=Monitor(dict(self.monitor_records)))
         return Session(
             network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed,
             discovered=self.known | {self.attacker},
