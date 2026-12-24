@@ -15,11 +15,11 @@
 // (Slow, Normal, Step-by-step). With reduced motion it does not type or pulse and waits
 // for Next.
 //
-// On a first visit a scenario card comes before the level, and from it an optional tour
+// On a first visit the briefing card (if the level has one) and a scenario card come before the level, and from it an optional tour
 // of the interface (tour/). Leaving either resets the level, so the log clock and the
 // terminal start clean.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getExample, getHint, getState, noteTour, resetGame, sendCommand } from "../api.js";
+import { getExample, getHint, getState, noteEvent, resetGame, sendCommand } from "../api.js";
 import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
 import { useTheme } from "../hooks/useTheme.js";
@@ -31,6 +31,7 @@ import CommandPanel, { fillIn } from "../components/CommandPanel.jsx";
 import DefencePanel from "../components/DefencePanel.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import BriefingCard from "../components/BriefingCard.jsx";
 import IntroCard from "../components/IntroCard.jsx";
 import { introWanted, markIntroSeen, takeTourRequest, tourOffered } from "../tour/firstRun.js";
 import { markCompleted } from "../progress.js";
@@ -101,6 +102,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // once the level is loaded) or null. The automatic tour is interactive and starts the
   // level afresh at the end; the "?" button's and the briefing's tour is read-only.
   const [intro, setIntro] = useState(() => (takeTourRequest() ? "asked" : introWanted(levelId) ? "card" : null));
+  const [briefed, setBriefed] = useState(false); // the briefing card has been read
   const [offerTour] = useState(tourOffered); // decided before this level is marked seen
   const tourKind = useRef(/** @type {{readOnly: boolean, briefing: boolean, returnTo: string}} */ (null));
   const [tourSteps, setTourSteps] = useState([]);
@@ -515,7 +517,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     if (intro === "asked" && level && gameSnap) startTour();
   }, [intro, level, gameSnap]); // eslint-disable-line react-hooks/exhaustive-deps
   // The tour also reports its steps and how it ended; only its opening is recorded.
-  const tourEvent = useCallback((e) => { if (e.type === "tour_started") noteTour(); }, []);
+  const tourEvent = useCallback((e) => { if (e.type === "tour_started") noteEvent("tour_open"); }, []);
 
   // Leaving the introduction starts the level afresh (the clock restarts at T+00:00).
   // The read-only tour changes nothing: the briefing is as it was, focus goes back.
@@ -538,6 +540,10 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     markIntroSeen(levelId);
     enqueue(() => reset(true, "begin"));
   };
+
+  // Before the level: the briefing card if it has one, then the scenario card.
+  const briefing = intro === "card" && !!level && !!level.briefing && !briefed;
+  useEffect(() => { if (briefing) noteEvent("briefing_open"); }, [briefing]);
 
   const closeBriefing = useCallback(() => {
     setBriefingOpen(false);
@@ -603,7 +609,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onConfirm={startExample}
         onClose={() => setConfirmExample(false)}
       />
-      <IntroCard open={intro === "card" && !!level} level={level} snap={gameSnap} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
+      <BriefingCard open={briefing} text={level && level.briefing} onContinue={() => setBriefed(true)} />
+      <IntroCard open={intro === "card" && !!level && !briefing} level={level} snap={gameSnap} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
       {intro === "tour" && tourSteps.length > 0 && (
         <Tour steps={tourSteps} lastCommand={lastCommand} tipHost={tip.host} onEnd={endIntro} onEvent={tourEvent}
           doneLabel={tourKind.current && tourKind.current.readOnly ? "Done" : "Start level"} />

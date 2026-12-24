@@ -40,8 +40,11 @@ export async function api(method, path, body) {
 /** Check a participant code and attach it to this session. @param {string} code */
 export const joinStudy = (code) => api("POST", "/api/session", { participant: code });
 
-/** Note that the interface tour was opened. It is only for the log, so a failure is ignored. */
-export const noteTour = () => api("POST", "/api/event", { type: "tour_open" }).catch(() => {});
+/**
+ * Note something only the page knows about. It is only for the log, so a failure is ignored.
+ * @param {"tour_open"|"briefing_open"|"summary_open"} type
+ */
+export const noteEvent = (type) => api("POST", "/api/event", { type }).catch(() => {});
 
 /**
  * Start the level again.
