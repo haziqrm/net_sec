@@ -54,6 +54,7 @@ READ_ONLY: Dict[str, str] = {
     "ip": "You looked up your own IP and MAC address.",
     "arp-scan": "You listed the other hosts on the network.",
     "tcpdump": "You checked for traffic you have intercepted.",
+    "arp": "You looked at your own ARP table.",
     "show-arp": "Teaching view: you looked inside a host's ARP table.",
     "explain": "Teaching view: the checks behind the last event.",
     "wait": "Time passed.",

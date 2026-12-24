@@ -1,4 +1,4 @@
-"""Commands of the ARP course: ping.
+"""Commands of the ARP course: ping, arp -a.
 
 They act on the simulated network only, and their output is short and plain. Lines that
 start with "[sim]" tell what happened on the network rather than what a tool printed.
@@ -14,7 +14,7 @@ from playground.engine.actions import Ping
 from playground.engine.engine import apply
 from playground.engine.protocols.arp import require_host
 from playground.engine.state import Host
-from playground.shell.commands.arp import SIM
+from playground.shell.commands.arp import SIM, ip_key
 from playground.shell.registry import Command, CommandError, UsageError, register
 
 if TYPE_CHECKING:
@@ -52,4 +52,19 @@ def run_ping(session: Session, args: List[str]) -> Output:
             [*asked, f"64 bytes from {host.ip}: icmp_seq=1 time=1 ms"])
 
 
+def run_arp(session: Session, args: List[str]) -> Output:
+    """``arp -a``: your own ARP table, with the type of each entry."""
+    if args != ["-a"]:
+        raise UsageError
+    me = require_host(session.network, session.attacker)
+    if not me.arp_table:
+        return session, ["Your ARP table is empty: you have not sent to any host yet."]
+    lines = [f"{'ADDRESS':<16}{'MAC':<19}TYPE"]
+    for ip in sorted(me.arp_table, key=ip_key):
+        kind = "static" if me.static_entries.get(ip) == me.arp_table[ip] else "dynamic"
+        lines.append(f"{ip:<16}{me.arp_table[ip]:<19}{kind}")
+    return session, lines
+
+
 register(Command("ping", "ping <ip>", "See if a host answers.", run_ping))
+register(Command("arp", "arp -a", "Show your own ARP table.", run_arp))

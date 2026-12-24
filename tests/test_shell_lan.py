@@ -69,3 +69,23 @@ def test_ping_that_cannot_work_says_why(shell, line, message):
 @pytest.mark.parametrize("line", ["ping", f"ping {VICTIM_IP} {GATEWAY_IP}"])
 def test_ping_needs_one_address(shell, line):
     assert shell.execute(line) == [f"usage: {COMMANDS['ping'].usage}"]
+
+
+# ----- arp -a ----------------------------------------------------------------
+
+def test_your_arp_table_starts_empty(shell):
+    assert ran(shell, "arp -a") == ["Your ARP table is empty: you have not sent to any host yet."]
+
+
+def test_arp_a_lists_your_own_entries_with_their_type(shell):
+    ran(shell, f"ping {VICTIM_IP}")
+    me = shell.network.host("attacker").with_static(GATEWAY_IP, GATEWAY_MAC)
+    shell.network = shell.network.with_host(me)
+    rows = [line.split() for line in ran(shell, "arp -a")]
+    assert rows == [["ADDRESS", "MAC", "TYPE"],
+                    [GATEWAY_IP, GATEWAY_MAC, "static"], [VICTIM_IP, "aa:aa:aa:aa:aa:05", "dynamic"]]
+
+
+@pytest.mark.parametrize("line", ["arp", "arp -d", "arp -a victim"])
+def test_arp_only_lists(shell, line):
+    assert shell.execute(line) == ["usage: arp -a"]

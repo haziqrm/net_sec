@@ -149,7 +149,7 @@ def test_explain_before_any_event():
         (f"arpspoof -i {SPOOF[len('arpspoof '):]}", "no interface named -t (this machine has only eth0)"),
         ("wait now", "usage: wait"),
         ("explain this", "usage: explain"),
-        ("arp -a", "unknown command: arp. Type help"),
+        ("arp -a", "arp: not available in this level"),
         ("nmap -sn 10.0.0.0/24", "unknown command: nmap. Type help"),
     ],
 )
