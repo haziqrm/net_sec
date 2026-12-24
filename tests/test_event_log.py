@@ -65,23 +65,44 @@ def test_events_are_written_in_order_with_a_code(app, log):
         ("session_start", None, {}),
         ("level_start", "arp-1", {}),
         ("tour_open", "arp-1", {}),
-        ("command", "arp-1", {"line": "nmap", "status": "unknown"}),
-        ("command", "arp-1", {"line": SPOOF, "status": "ok"}),
+        ("command", "arp-1", {"line": "nmap", "status": "unknown", "outcome": []}),
+        ("command", "arp-1", {"line": SPOOF, "status": "ok", "outcome": ["sent", "accepted"]}),
         ("goal_step_met", "arp-1", {"step": 1}),
         ("hint_open", "arp-1", {"step": 2, "hint": 1}),
         ("example_open", "arp-1", {}),
         ("level_reset", "arp-1", {}),
-        ("command", "arp-1", {"line": SPOOF, "status": "ok"}),
+        ("command", "arp-1", {"line": SPOOF, "status": "ok", "outcome": ["sent", "accepted"]}),
         ("goal_step_met", "arp-1", {"step": 1}),
-        ("command", "arp-1", {"line": "wait", "status": "ok"}),
+        ("command", "arp-1", {"line": "wait", "status": "ok", "outcome": ["intercepted"]}),
         ("goal_step_met", "arp-1", {"step": 2}),
         # Counted since the level was started, across the reset.
         ("level_complete", "arp-1", {"commands": 4, "hints": 1}),
-        ("command", "arp-1", {"line": "wait", "status": "ok"}),
+        ("command", "arp-1", {"line": "wait", "status": "ok", "outcome": ["intercepted"]}),
     ]
     for timestamp, participant, session, *_ in log.rows():
         assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", timestamp)
         assert (participant, session) == ("P001", TOKEN)
+
+
+def test_the_course_events_are_written(log):
+    client = with_code(create_app(log=log))
+    client.post("/api/reset", json={"level": "arp-3"})
+    client.post("/api/event", json={"type": "briefing_open"})
+    for line in ("arp-reply --to 10.0.0.5 --claim 10.0.0.1", "forward off", "forward", "forward on"):
+        client.post("/api/command", json={"line": line})
+    client.post("/api/event", json={"type": "summary_open"})
+    assert events(log)[1:] == [
+        ("level_start", "arp-3", {}),
+        ("briefing_open", "arp-3", {}),
+        ("command", "arp-3", {"line": "arp-reply --to 10.0.0.5 --claim 10.0.0.1", "status": "ok",
+                              "outcome": ["sent", "rejected"]}),
+        ("command", "arp-3", {"line": "forward off", "status": "ok", "outcome": ["forwarding"]}),
+        ("forward_toggle", "arp-3", {"value": "off"}),
+        ("command", "arp-3", {"line": "forward", "status": "usage", "outcome": []}),
+        ("command", "arp-3", {"line": "forward on", "status": "ok", "outcome": ["forwarding"]}),
+        ("forward_toggle", "arp-3", {"value": "on"}),
+        ("summary_open", "arp-3", {}),
+    ]
 
 
 def test_seconds_run_from_the_start_of_the_level(log):
@@ -161,7 +182,7 @@ def test_export_has_the_expected_columns_and_rows(app, log, tmp_path):
     main(["export", "--out", str(out), "--db", str(log.path)])
     header, *rows = read_csv(out)
     assert header == list(COLUMNS) == ["timestamp", "participant", "session", "level", "event", "payload"]
-    assert len(rows) == 15 and json.loads(rows[4][5]) == {"line": SPOOF, "status": "ok"}
+    assert len(rows) == 15 and json.loads(rows[4][5]) == {"line": SPOOF, "status": "ok", "outcome": ["sent", "accepted"]}
 
 
 def test_export_can_be_limited_to_one_participant(log, tmp_path):

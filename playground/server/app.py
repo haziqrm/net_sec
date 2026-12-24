@@ -87,7 +87,7 @@ class SessionIn(BaseModel):
 class EventIn(BaseModel):
     """Something only the page knows about, for the event log."""
 
-    type: Literal["tour_open"]
+    type: Literal["tour_open", "briefing_open", "summary_open"]
 
 
 class Game:
@@ -179,7 +179,10 @@ class Game:
             self.session, response = run_line(self.level, self.session, line)
             if response["status"] != "empty":
                 self.commands += 1
-                self.record("command", line=line, status=response["status"])
+                self.record("command", line=line, status=response["status"],
+                            outcome=[e["kind"] for e in response["events"]])
+                if any(e["kind"] == "forwarding" for e in response["events"]):
+                    self.record("forward_toggle", value="on" if response["snapshot"]["forwarding"] else "off")
                 self.record_progress(response["snapshot"]["goal"])
             return response
 
