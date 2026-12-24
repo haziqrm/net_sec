@@ -1,20 +1,28 @@
-"""Immutable network state: Host, Captured, Network."""
+"""Immutable network state: Host, Captured, Frame, Network."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Mapping, Optional
+from typing import FrozenSet, Mapping, Optional
 
 
 @dataclass(frozen=True)
 class Host:
-    """A machine on the simulated LAN with its own ARP cache."""
+    """A machine with its own ARP cache.
+
+    ``gateway`` is the IP it sends to for addresses outside the LAN. ``on_lan`` is False
+    for a machine beyond the gateway, which ARP never reaches. ``forwarding`` says whether
+    it passes on traffic it receives that was meant for another host.
+    """
 
     name: str
     ip: str
     mac: str
     arp_table: Mapping[str, str] = field(default_factory=dict)
     static_entries: Mapping[str, str] = field(default_factory=dict)
+    gateway: Optional[str] = None
+    on_lan: bool = True
+    forwarding: bool = False
 
     def with_arp(self, ip: str, mac: str) -> Host:
         """Return a copy with ``ip -> mac`` set in the ARP table."""
@@ -39,6 +47,26 @@ class Captured:
     payload: str
 
 
+BROADCAST = "broadcast"
+
+
+@dataclass(frozen=True)
+class Frame:
+    """One frame on the wire and the hosts whose network card saw it.
+
+    ``src`` and ``dst`` are addresses (``dst`` may be ``BROADCAST``) and ``kind`` the
+    protocol. ``fate`` says what a host that intercepted it did: forwarded or dropped.
+    """
+
+    src: str
+    dst: str
+    kind: str
+    payload: str
+    seen_by: FrozenSet[str]
+    encrypted: bool = False
+    fate: str = ""
+
+
 @dataclass(frozen=True)
 class Network:
     """The whole simulated network at one moment in time."""
@@ -47,6 +75,7 @@ class Network:
     captured: tuple[Captured, ...] = ()
     clock: int = 0
     seed: int = 0
+    frames: tuple[Frame, ...] = ()
 
     def host(self, name: str) -> Optional[Host]:
         """Look up a host by name."""
@@ -67,3 +96,11 @@ class Network:
     def with_captured(self, item: Captured) -> Network:
         """Return a copy with ``item`` appended to the captured log."""
         return replace(self, captured=(*self.captured, item))
+
+    def with_frame(self, frame: Frame) -> Network:
+        """Return a copy with ``frame`` appended to the frames sent so far."""
+        return replace(self, frames=(*self.frames, frame))
+
+    def lan(self) -> tuple[Host, ...]:
+        """The hosts on the local network: those a broadcast reaches."""
+        return tuple(h for h in self.hosts.values() if h.on_lan)
