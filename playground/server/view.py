@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from playground.engine.actions import SetStaticEntry
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
-from playground.engine.state import Host, Network
+from playground.engine.state import BROADCAST, Host, Network
 from playground.levels.level import Level
 from playground.shell.commands.arp import ip_key
 from playground.shell.registry import EXIT_MARKER
@@ -257,6 +257,18 @@ def topology(net: Network, level: Level) -> Json:
     }
 
 
+def frames_json(net: Network, player: str) -> List[Json]:
+    """Every frame the player's network card saw, oldest first, numbered from 1.
+
+    That is broadcasts, frames delivered to it (also those meant for someone else) and
+    frames it sent. A frame passed on is listed once, with what happened to it.
+    """
+    seen = [f for f in net.frames if player in f.seen_by]
+    return [{"n": n, "src": f.src, "dst": f.dst, "type": f.kind, "payload": f.payload,
+             "broadcast": f.dst == BROADCAST, "encrypted": f.encrypted, "fate": f.fate or None}
+            for n, f in enumerate(seen, start=1)]
+
+
 def snapshot(
     session: Session, level: Level, prev: Optional[Network] = None, defence: bool = False
 ) -> Json:
@@ -286,7 +298,7 @@ def snapshot(
             "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac,
             "arp": rows, "known": name in session.discovered,
         })
-    return redact({
+    snap = redact({
         "level": {
             "id": level.id, "title": level.title, "briefing": list(level.briefing),
             "goal_text": level.goal_text, "allowed": sorted(level.allowed),
@@ -309,6 +321,9 @@ def snapshot(
         "defence": defence,
         "clock": net.clock,
     }, undiscovered(session))
+    # A frame may repeat an address the player typed; the map does not show it for that.
+    snap["frames"] = redact(frames_json(net, session.attacker), undiscovered(session, typed=True))
+    return snap
 
 
 def arp_changes(before: Network, after: Network) -> List[Json]:

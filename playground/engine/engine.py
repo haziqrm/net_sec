@@ -13,7 +13,7 @@ from playground.engine.packets import forge_reply
 from playground.engine.protocols.arp import receive_arp, require_host
 from playground.engine.protocols.icmp import ping, traceroute
 from playground.engine.protocols.traffic import send_traffic
-from playground.engine.state import Network
+from playground.engine.state import Frame, Network
 
 
 def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
@@ -28,6 +28,8 @@ def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
             sender.name,
             src=sender.name, dst=target.name, ip=pkt.psrc, mac=pkt.hwsrc,
         )
+        net = net.with_frame(Frame(sender.ip, target.ip, "ARP", f"{pkt.psrc} is at {pkt.hwsrc}",
+                                   frozenset({sender.name, target.name})))
         new_net, events = receive_arp(net, target.name, pkt)
         return new_net, (sent, *(replace(e, src=sender.name) for e in events))
 

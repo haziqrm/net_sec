@@ -69,9 +69,31 @@ def test_a_failed_ping_finds_nothing():
 def test_guessing_the_address_repeats_it_but_does_not_discover_it():
     _, r = play(f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}")
     assert GATEWAY_IP in r["output"][0]
-    assert host(r["snapshot"])["ip"] == "?" and hides_the_gateway(r["snapshot"])
+    snap = {k: v for k, v in r["snapshot"].items() if k != "frames"}
+    assert host(snap)["ip"] == "?" and hides_the_gateway(snap)
 
 
 def test_redact_only_replaces_whole_addresses():
     text = "10.0.0.1 10.0.0.10 110.0.0.1 10.0.0.1. (10.0.0.1)"
     assert redact([text], ["10.0.0.1"]) == ["? 10.0.0.10 110.0.0.1 ?. (?)"]
+
+
+# ----- the frames your network card saw -------------------------------------
+
+def test_frames_are_what_your_card_saw_in_order():
+    _, r = play("wait", f"traceroute {SERVER_IP}", f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}", "wait")
+    frames = r["snapshot"]["frames"]
+    assert [f["n"] for f in frames] == list(range(1, len(frames) + 1))
+    # Nothing from the first wait: that traffic never came past you.
+    assert frames[0] == {"n": 1, "src": "10.0.0.9", "dst": "broadcast", "type": "ARP",
+                         "payload": f"who has {GATEWAY_IP}? tell 10.0.0.9", "broadcast": True,
+                         "encrypted": False, "fate": None}
+    assert frames[-2]["payload"] == f"{GATEWAY_IP} is at aa:aa:aa:aa:aa:09"
+    assert frames[-1] == {"n": len(frames), "src": VICTIM_IP, "dst": SERVER_IP, "type": "HTTP",
+                          "payload": "GET /", "broadcast": False, "encrypted": False, "fate": "forwarded"}
+
+
+def test_frames_do_not_give_an_undiscovered_address_away():
+    session, r = play(f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}")
+    assert r["snapshot"]["frames"][-1]["payload"].startswith(GATEWAY_IP)  # you typed it
+    assert GATEWAY_MAC not in json.dumps(r["snapshot"]["frames"])
