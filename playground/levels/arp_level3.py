@@ -47,6 +47,9 @@ ARP_LEVEL_3 = office_level(
     ),
     scheduled=(SendTraffic("victim", SERVER_IP, DOWNLOAD, FILE),),
     traffic={"victim": "request", "server": "reply"},
+    tour_notes={  # these levels have no worked example
+        "keys": "Hint gives a nudge when you are stuck, a little more each time. Reset starts the level again.",
+    },
     summary=Summary(
         attack="You poisoned the gateway's entry for the victim, the return path.",
         defence="Static entries (prevent).",

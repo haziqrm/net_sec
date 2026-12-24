@@ -21,7 +21,7 @@ export const INTERFACE_TOUR = [
     id: "goal",
     target: "#goal-line",
     title: "Your goal",
-    body: "What you need to do in this level. It gets a tick when you have done it.",
+    body: "What to do now. Each step gets a tick when you have done it.",
   },
   {
     id: "map",
@@ -33,11 +33,11 @@ export const INTERFACE_TOUR = [
     id: "hosts",
     target: "#layer-nodes .node",
     title: "The machines",
-    body: "YOU, the victim and the gateway. Their addresses show ? until you discover them. "
+    body: "YOU and the other machines. An address shows ? until you discover it. "
       + "Hover over one (or tab to it, or tap it) to see its details.",
     wait: { kind: "hover" },
     done: "Those are its details. They fill in as you discover more.",
-    readOnly: "YOU, the victim and the gateway. Their addresses show ? until you discover them. "
+    readOnly: "YOU and the other machines. An address shows ? until you discover it. "
       + "Hover over one (or tab to it, or tap it) to see its details.",
   },
   {
@@ -59,7 +59,7 @@ export const INTERFACE_TOUR = [
   {
     id: "keys",
     target: "#hint-btn, #example-btn, #reset-btn",
-    title: "Hint, Worked Example, Reset",
+    title: "When you are stuck",
     body: "Hint gives a nudge when you are stuck, a little more each time. Worked Example shows "
       + "the whole solution step by step. Reset starts the level again.",
   },

@@ -42,6 +42,9 @@ ARP_LEVEL_2 = office_level(
     allowed=COMMANDS_WITH_FORWARD,
     scheduled=(SendTraffic("victim", SERVER_IP, ORDERS, ORDER_LIST),),
     traffic={"victim": "request", "server": "reply"},
+    tour_notes={  # these levels have no worked example
+        "keys": "Hint gives a nudge when you are stuck, a little more each time. Reset starts the level again.",
+    },
     summary=Summary(
         attack="Man in the middle, both directions.",
         extra=(("Passive (forwarding on)", "The victim notices nothing."),
