@@ -37,18 +37,11 @@
 .tip-wrap:hover .tip-bubble, .help-btn:focus-visible + .tip-bubble { display: block; }
 .fx-btn { grid-area: fx; }
 .fx-btn[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
-.goal-line {
-  grid-area: goal;
-  justify-self: end;
-  color: var(--green);
-  font-size: 0.27rem;
-  line-height: 1.1;
-  text-transform: uppercase;
-  text-shadow: var(--glow-green);
-  white-space: nowrap;
-}
-.goal-line.met { font-size: 0.21rem; }
-.goal-line .goal-mark { width: 0.22rem; height: 0.22rem; margin-right: 0.1rem; vertical-align: -0.02rem; }
+.goal-line { grid-area: goal; justify-self: end; color: var(--green); text-align: right; }
+.goal-line p { font-size: 0.21rem; line-height: 1.15; text-transform: uppercase; text-shadow: var(--glow-green); }
+.goal-ticks { display: flex; justify-content: flex-end; gap: 0.2rem; margin: 0.06rem 0 0; padding: 0; list-style: none; color: var(--chrome); font-size: 0.16rem; text-transform: uppercase; }
+.goal-ticks li { display: inline-flex; align-items: center; gap: 0.06rem; }
+.goal-ticks .met { color: var(--green); }
 
 /* ----- stage: map, defence and commands | terminal, packets and event log ----- */
 .stage {

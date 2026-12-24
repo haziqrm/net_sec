@@ -1,5 +1,6 @@
 // Top bar: the Home icon and the breadcrumb "ARP › Level 1" on the left (the icon is
-// the way home, so the breadcrumb does not repeat it); the goal, Briefing, "?" (How this works: the interface tour, read-only) and FX
+// the way home, so the breadcrumb does not repeat it); the goal step to do now with a
+// mark for each step (and, once the level is won, its summary), Briefing, "?" (How this works: the interface tour, read-only) and FX
 // (the screen effects) on the right. The theme switch is kept but hidden.
 import { useState } from "react";
 import { levelSubtitle } from "../format.js";
@@ -27,10 +28,22 @@ export default function TopBar({ route, level, goal, briefingOpen, onBriefing, t
         </nav>
       </div>
       <div className="topbar-right">
-        <p id="goal-line" className={"goal-line" + (goal && goal.met ? " met" : "")} aria-live="polite">
-          {goal && goal.met && <Mark name="tick" className="goal-mark" />}
-          {!goal ? "Goal: …" : goal.met ? `Goal reached: ${goal.text}` : `Goal: ${goal.text}`}
-        </p>
+        <div id="goal-line" className={"goal-line" + (goal && goal.met ? " met" : "")}>
+          <p id="goal-now" aria-live="polite">
+            {!goal ? "Goal: …" : goal.met ? "Goal reached" : `Goal: ${goal.steps.find((s) => !s.met)?.text || goal.text}`}
+          </p>
+          {goal && (
+            <ol id="goal-ticks" className="goal-ticks" aria-label="Goal steps">
+              {goal.steps.map((s, i) => (
+                <li key={i} className={s.met ? "met" : ""} title={s.text}>
+                  <Mark name={s.met ? "tick" : "open"} className="goal-mark" />
+                  <span aria-hidden="true">Step {i + 1}</span>
+                  <span className="sr-only">{s.text}: {s.met ? "done" : "to do"}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
         <button
           id="briefing-btn"
           type="button"
