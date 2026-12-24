@@ -69,3 +69,11 @@ def test_the_real_levels_in_both_profiles():
     assert study == {"arp-1": "available", "arp-2": "available", "arp-3": "available"}
     full = listed(new_client(create_app(profile="full")))
     assert full == {**study, "arp-4": "available", "arp-5": "available", "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}
+
+
+def test_the_study_refuses_level_4_the_way_it_refuses_level_5():
+    client = new_client(create_app(profile="study"))
+    four, five = (client.post("/api/reset", json={"level": level}) for level in ("arp-4", "arp-5"))
+    assert four.status_code == five.status_code != 200
+    assert four.text.replace("arp-4", "arp-5") == five.text
+    assert can_play(new_client(create_app(profile="full")), "arp-4")
