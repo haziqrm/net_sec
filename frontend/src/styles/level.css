@@ -25,8 +25,8 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: auto auto auto 1fr;
-  grid-template-areas: "brief help fx goal";
+  grid-template-columns: auto auto auto 1fr auto;
+  grid-template-areas: "brief help fx goal summary";
   align-items: center;
   gap: 0 0.12rem;
 }
@@ -37,6 +37,7 @@
 .tip-wrap:hover .tip-bubble, .help-btn:focus-visible + .tip-bubble { display: block; }
 .fx-btn { grid-area: fx; }
 .fx-btn[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
+.summary-btn { grid-area: summary; }
 .goal-line { grid-area: goal; justify-self: end; color: var(--green); text-align: right; }
 .goal-line p { font-size: 0.21rem; line-height: 1.15; text-transform: uppercase; text-shadow: var(--glow-green); }
 .goal-ticks { display: flex; justify-content: flex-end; gap: 0.2rem; margin: 0.06rem 0 0; padding: 0; list-style: none; color: var(--chrome); font-size: 0.16rem; text-transform: uppercase; }

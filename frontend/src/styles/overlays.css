@@ -28,6 +28,16 @@ dialog.intro > p.intro-ask { margin: 0 0.24rem 0.2rem; color: var(--green); }
 /* ----- briefing card and end-of-level summary ----- */
 .briefing-card strong { display: block; margin-bottom: 0.08rem; color: var(--green); font-size: 0.24rem; }
 
+dialog.summary-card { width: 8.2rem; }
+dialog.confirm > p.summary-done { margin: 0.2rem 0.24rem 0; color: var(--green); font-size: 0.24rem; text-transform: uppercase; text-shadow: var(--glow-green); }
+.summary-rows { display: grid; gap: 0.1rem; margin: 0.18rem 0.24rem; }
+.summary-rows > div { display: grid; grid-template-columns: 2.3rem 1fr; gap: 0.2rem; }
+.summary-rows dt { color: var(--chrome); text-transform: uppercase; }
+.summary-rows dd { margin: 0; }
+.summary-rows code { color: var(--green); }
+dialog.confirm > p.summary-next { margin: 0 0.24rem 0.2rem; padding-top: 0.16rem; border-top: var(--line-nested) solid var(--chrome); }
+.summary-next span { color: var(--green); text-transform: uppercase; }
+
 /* ----- interface tour ----- */
 .tour { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
 .tour-dim { position: absolute; inset: 0; display: block; }

@@ -8,7 +8,7 @@ import { fxOn, setFx } from "../prefs.js";
 import HomeLink from "./HomeLink.jsx";
 import Mark from "./Mark.jsx";
 
-export default function TopBar({ route, level, goal, briefingOpen, onBriefing, theme, onTheme, onHelp, helpDisabled }) {
+export default function TopBar({ route, level, goal, onSummary, briefingOpen, onBriefing, theme, onTheme, onHelp, helpDisabled }) {
   const module = route && route.module ? route.module : "arp";
   const n = route && route.n ? route.n : 1;
   const target = theme === "light" ? "dark" : "light";
@@ -44,6 +44,9 @@ export default function TopBar({ route, level, goal, briefingOpen, onBriefing, t
             </ol>
           )}
         </div>
+        {onSummary && (
+          <button id="summary-btn" type="button" className="summary-btn primary" onClick={onSummary}>Summary</button>
+        )}
         <button
           id="briefing-btn"
           type="button"

@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getExample, getHint, getState, noteEvent, resetGame, sendCommand } from "../api.js";
 import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
+import { useLevels } from "../hooks/useLevels.js";
 import { useTheme } from "../hooks/useTheme.js";
 import TopBar from "../components/TopBar.jsx";
 import Drawer from "../components/Drawer.jsx";
@@ -33,6 +34,7 @@ import PacketPanel from "../components/PacketPanel.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import BriefingCard from "../components/BriefingCard.jsx";
+import SummaryCard from "../components/SummaryCard.jsx";
 import IntroCard from "../components/IntroCard.jsx";
 import { introWanted, markIntroSeen, takeTourRequest, tourOffered } from "../tour/firstRun.js";
 import { markCompleted } from "../progress.js";
@@ -58,6 +60,7 @@ PACE.step = PACE.slow;
 const STILL_PACE = { hold: 0, type: 0, pause: 0, line: 0, speed: 1, after: 2500 };
 // (Settings can override the system's setting; prefs.js resolves it.)
 
+const SUMMARY_DELAY_MS = 1200;
 const NO_FRAMES = [];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Waits ``ms``, in short slices, giving up early once ``alive()`` turns false. */
@@ -112,6 +115,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   const [lastCommand, setLastCommand] = useState(null);
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
   const [coach, setCoach] = useState(null); // the coach slot under the terminal
+  const [summaryOpen, setSummaryOpen] = useState(false); // the end-of-level card
   const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog
 
   const nextId = useRef(0);
@@ -199,7 +203,13 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         scrollTerminal(); // the output is in; show it while the packets travel
         // Packets travel on the old map; the new state is drawn once they land.
         await animate(resp.animations);
+        const justWon = resp.snapshot.goal.met && !goalMet.current;
         render(resp.snapshot);
+        if (justWon && resp.snapshot.summary) {
+          // A moment to see the result on the map first.
+          await wait(SUMMARY_DELAY_MS);
+          setSummaryOpen(true);
+        }
       }
     } catch (err) {
       termWrite(err.message, "term-dim");
@@ -547,6 +557,16 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   const briefing = intro === "card" && !!level && !!level.briefing && !briefed;
   useEffect(() => { if (briefing) noteEvent("briefing_open"); }, [briefing]);
 
+  useEffect(() => { if (summaryOpen) noteEvent("summary_open"); }, [summaryOpen]);
+  // Continue goes to the module's next level that can be played, or else to its level list.
+  const { modules } = useLevels();
+  const goOn = () => {
+    const levels = (modules || []).flatMap((m) => (m.id === route.module ? m.levels : []));
+    const next = levels.find((l) => l.number > Number(route.n) && l.status === "available");
+    setSummaryOpen(false);
+    window.location.hash = next ? `#/${route.module}/${next.number}` : `#/${route.module}`;
+  };
+
   const closeBriefing = useCallback(() => {
     setBriefingOpen(false);
     document.getElementById("briefing-btn")?.focus();
@@ -558,6 +578,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         route={route}
         level={level}
         goal={gameSnap && gameSnap.goal}
+        onSummary={gameSnap && gameSnap.summary && !walk ? () => setSummaryOpen(true) : null}
         briefingOpen={briefingOpen}
         onBriefing={() => setBriefingOpen((o) => !o)}
         theme={theme}
@@ -612,6 +633,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onConfirm={startExample}
         onClose={() => setConfirmExample(false)}
       />
+      <SummaryCard open={summaryOpen} title={level ? level.title : ""} summary={gameSnap && gameSnap.summary}
+        onContinue={goOn} onClose={() => setSummaryOpen(false)} />
       <BriefingCard open={briefing} text={level && level.briefing} onContinue={() => setBriefed(true)} />
       <IntroCard open={intro === "card" && !!level && !briefing} level={level} snap={gameSnap} offerTour={offerTour} onTour={() => startTour()} onSkip={endIntro} />
       {intro === "tour" && tourSteps.length > 0 && (
