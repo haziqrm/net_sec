@@ -4,6 +4,7 @@
 // its commands, so if a copy of this tab restarts the game, the server says so instead of
 // this page silently showing the other one's game.
 // @ts-check
+import { participant } from "./participant.js";
 import { sessionToken } from "./session.js";
 
 /** @type {?number} the game this page is showing */
@@ -17,6 +18,8 @@ let game = null;
 export async function api(method, path, body) {
   /** @type {RequestInit} */
   const opts = { method, headers: { "X-Session": sessionToken() } };
+  const code = participant();
+  if (code) opts.headers = { ...opts.headers, "X-Participant": code };
   if (body !== undefined) {
     opts.headers = { ...opts.headers, "Content-Type": "application/json" };
     opts.body = JSON.stringify(body);
@@ -34,13 +37,21 @@ export async function api(method, path, body) {
   return res.json();
 }
 
+/** Check a participant code and attach it to this session. @param {string} code */
+export const joinStudy = (code) => api("POST", "/api/session", { participant: code });
+
+/** Note that the interface tour was opened. It is only for the log, so a failure is ignored. */
+export const noteTour = () => api("POST", "/api/event", { type: "tour_open" }).catch(() => {});
+
 /**
  * Start the level again, with the defence (a static ARP entry) on or off.
  * @param {boolean} [defence]
+ * @param {string} [level]
+ * @param {"open"|"begin"|"restart"} [reason]  the level was opened, its introduction ended, or a restart
  * @returns {Promise<{snapshot: import("./types").Snapshot}>}
  */
-export const resetGame = async (defence = false, level = "arp-1") => {
-  const r = await api("POST", "/api/reset", { defence, level });
+export const resetGame = async (defence = false, level = "arp-1", reason = "open") => {
+  const r = await api("POST", "/api/reset", { defence, level, reason });
   game = r.game;
   return r;
 };

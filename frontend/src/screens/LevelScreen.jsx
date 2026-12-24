@@ -20,7 +20,7 @@
 // of the interface (tour/). Leaving either resets the level, so the log clock and the
 // terminal start clean.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getHint, getReplay, getState, resetGame, sendCommand } from "../api.js";
+import { getHint, getReplay, getState, noteTour, resetGame, sendCommand } from "../api.js";
 import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
 import { useTheme } from "../hooks/useTheme.js";
@@ -223,9 +223,10 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     scrollTerminal();
   };
 
-  const reset = async (withDefence = defence.current, focusTerminal = true) => {
+  /** ``reason`` tells the server's log why: "open", "begin" (the introduction ended) or "restart". */
+  const reset = async (withDefence = defence.current, focusTerminal = true, reason = "restart") => {
     try {
-      const { snapshot } = await resetGame(withDefence, levelId);
+      const { snapshot } = await resetGame(withDefence, levelId, reason);
       defence.current = snapshot.defence;
       clearWalk();
       setCoach(null);
@@ -548,7 +549,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    enqueue(() => reset(defence.current, !arrived));
+    enqueue(() => reset(defence.current, !arrived, "open"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -614,9 +615,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   useEffect(() => {
     if (intro === "asked" && level && gameSnap) startTour();
   }, [intro, level, gameSnap]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Hook for logging the tour later (tour_started, tour_step with ms, tour_completed,
-  // tour_skipped). Nothing is recorded yet.
-  const tourEvent = useCallback(() => {}, []);
+  // The tour also reports its steps and how it ended; only its opening is recorded.
+  const tourEvent = useCallback((e) => { if (e.type === "tour_started") noteTour(); }, []);
 
   // Leaving the introduction starts the level afresh (the clock restarts at T+00:00).
   // The read-only tour changes nothing: the briefing is as it was, focus goes back.
@@ -637,7 +637,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       return;
     }
     markIntroSeen(levelId);
-    enqueue(() => reset());
+    enqueue(() => reset(defence.current, true, "begin"));
   };
 
   const closeBriefing = useCallback(() => {

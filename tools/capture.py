@@ -25,7 +25,7 @@ Options:
                        checks: they reset its game over and over, so do not play on it)
     --browser PATH     browser executable (default: find Edge or Chrome)
 
-``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour``, ``navigation``, ``menu`` and ``screens`` exit with status 1 if any check fails.
+``details``, ``layout``, ``hints``, ``example``, ``packets``, ``defence``, ``terminal``, ``coach``, ``marks``, ``tour``, ``navigation``, ``menu``, ``screens`` and ``start`` exit with status 1 if any check fails.
 """
 
 import argparse
@@ -57,6 +57,8 @@ SOLUTION = ["ip addr", "arp-scan -l", "arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa
 
 # For the checks' own requests: the page's session, so they see the page's game.
 SESSION = "{headers: {'X-Session': sessionStorage.getItem('session.token')}}"
+# Answers the start screen: practice, without a participant code.
+PRACTICE = "sessionStorage.setItem('participant', ''); "
 
 
 class DevTools:
@@ -149,13 +151,14 @@ class Page:
         return self.eval(f"""(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect();
             return {{x: r.x, y: r.y, width: r.width, height: r.height}}; }})()""")
 
-    def open(self, theme, width, height, briefing=True, intro=False, at="#/arp/1"):
+    def open(self, theme, width, height, briefing=True, intro=False, at="#/arp/1", start=False):
         """Load the page fresh in a theme and size; the game resets on load.
 
         The page starts with the briefing closed; ``briefing`` opens it, as most checks
         expect. ``intro`` keeps the first-run scenario card (only the tour checks want it);
         otherwise the page is loaded with ?tour=0, which skips it. ``at`` is the screen
-        (the level by default); the briefing is only opened on a level.
+        (the level by default); the briefing is only opened on a level. The start screen
+        is answered with "practice", so nothing is logged; ``start`` leaves it to be shown.
         """
         url = self.at(at, "" if intro else "tour=0")
         briefing = briefing and at.count("/") == 2
@@ -167,7 +170,7 @@ class Page:
         self.dt.call("Page.navigate", url=self.at("", "setup=1"))
         time.sleep(1.2)
         self.eval(f"localStorage.setItem('theme', '{theme}'); ['motion', 'example-speed', 'fx']"
-                  ".forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); 1")
+                  ".forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); " + ("" if start else PRACTICE) + "1")
         self.dt.call("Page.navigate", url=url)
         time.sleep(1.5)
         if briefing:
@@ -1416,7 +1419,7 @@ def run_tour(page, out):
         check(not card_open(), "seen in this session: no card when the level is opened again")
         # A new session (a new tab, or the next student): the card and the guide again.
         # The old localStorage flag, which kept the card away for good, is removed and ignored.
-        page.eval("sessionStorage.clear(); localStorage.setItem('intro.v1', 'seen'); 1")
+        page.eval("sessionStorage.clear(); " + PRACTICE + "localStorage.setItem('intro.v1', 'seen'); 1")
         page.reload()
         check(card_open() and page.eval("!!document.getElementById('intro-tour')")
               and page.eval("localStorage.getItem('intro.v1')") is None,
@@ -1984,6 +1987,45 @@ def run_screens(page, out):
     return 1 if failures else 0
 
 
+# ----- start: the participant code ------------------------------------------------
+
+def run_start(page, out):
+    """The start screen. No valid code is ever sent, so the checks leave the log alone."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    shown = "!!document.getElementById('screen-start')"
+    error = "document.getElementById('start-error').textContent"
+    for w, h in ((1280, 720), (1920, 1080)):
+        page.open("dark", w, h, briefing=False, at="#/arp", start=True)
+        check(page.eval(shown) and page.eval("document.title.startsWith('Start')"), f"{w}x{h}: a new tab asks for the code first")
+        check(page.eval("document.activeElement.id") == "participant-code", "focus is in the code field")
+        check(page.eval("[...document.querySelectorAll('#screen-start *')].every(e => { const r = e.getBoundingClientRect();"
+                        " return r.right <= innerWidth && r.bottom <= innerHeight; })"), "everything fits")
+        page.shot(os.path.join(out, f"dark-{w}x{h}-start.png"))
+        page.text("ab1")
+        check(page.eval("document.getElementById('participant-code').value") == "AB1", "letters are made capitals")
+        page.key("Enter")
+        check(page.eval(shown) and "4 to 10" in page.eval(error), "a code that is too short is refused, and says why")
+        page.text("-!")
+        check(page.eval(error) == "", "typing clears the message")
+        page.key("Enter")
+        check(page.eval(shown) and "4 to 10" in page.eval(error), "other characters are refused")
+        page.shot(os.path.join(out, f"dark-{w}x{h}-refused.png"))
+        page.click("start-practice", 0.8)
+        r = page.eval("({levels: !!document.getElementById('screen-levels'), focus: document.activeElement.id,"
+                      " kept: sessionStorage.getItem('participant')})")
+        check(r == {"levels": True, "focus": "page-title", "kept": ""}, f"practice goes on to the address that was opened ({r})")
+        page.reload()
+        check(not page.eval(shown), "it is asked once per tab")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 # ----- menu: the main menu ------------------------------------------------------
 
 def run_menu(page, out):
@@ -2068,7 +2110,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -2079,7 +2121,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

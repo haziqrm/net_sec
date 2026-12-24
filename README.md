@@ -49,7 +49,7 @@ The browser demo opens on a main menu; ARP Level 1 is the level you can play. St
 python -m playground.server
 ```
 
-Then open <http://127.0.0.1:8000>. **Play** leads to module selection, then level selection, then the level (see [Screens](#screens)). The first time you open a level in a session, a scenario card sets out what is going on; on the first level of the session it also asks whether you want a quick guide to the screen. Add `?tour=1` to the address to show the card again. There is no login. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
+Then open <http://127.0.0.1:8000>. **Play** leads to module selection, then level selection, then the level (see [Screens](#screens)). The first time you open a level in a session, a scenario card sets out what is going on; on the first level of the session it also asks whether you want a quick guide to the screen. Add `?tour=1` to the address to show the card again. There is no login: the start screen asks for a participant code, and **Practice without a code** skips it. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
 
 The server runs one game at a time. If you open the page in a second tab (or run the UI checks against the same server), that starts a new game; the first page then says its game was restarted elsewhere instead of carrying on in the new one, and **Reset** starts again there.
 
@@ -98,6 +98,7 @@ python -m tools.capture tour captures/tour
 python -m tools.capture navigation captures/navigation
 python -m tools.capture menu captures/menu
 python -m tools.capture screens captures/screens
+python -m tools.capture start captures/start
 ```
 
 - `states` saves screenshots of the start, mid-attack, goal-reached and defended-replay states at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
@@ -114,6 +115,7 @@ python -m tools.capture screens captures/screens
 - `navigation` checks moving between screens: the level's top bar (Home, the breadcrumb "ARP › Level 1", then the goal, Briefing and **?**, fitting at 1280x720 with the goal on one line); leaving a level asks first only when commands have been typed and the goal is not met (Home, the breadcrumb and the browser's Back), and Cancel keeps the game; Play, ARP and the play button lead menu → modules → levels → level and Back retraces them; every screen's address sets its page title, arriving from another screen moves focus to its heading, and Home reaches the menu from every screen; progress is kept in sessionStorage only; and addresses that cannot be played lead somewhere that can.
 - `menu` checks the main menu: only the window title, the logo (with the page's name as its heading for screen readers) and the Play, Instructor Mode and Settings choices, centred in a row, with no other text or pictures and no Home or Back; Instructor Mode is disabled and says "Coming soon" only as a tooltip on hover or focus (and as its description for screen readers); the Tab order and focus rings; and that it fits at both sizes.
 - `screens` checks module selection (four tiles in a row: ARP leads on, DNS, TCP and Firewall are disabled with a "Coming soon" tooltip), level selection (two cards above one centred card, a square play button for Level 1, a green border and a drawn tick once it is won in this session, Levels 2 and 3 disabled and showing only "Level N") and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
+- `start` checks the start screen: it comes first in a new tab whatever address is opened, a code of the wrong form is refused with a message, **Practice without a code** goes on to that address, and it is asked once per tab. The other checks all run as practice, and no check sends a valid code, so none of them writes to the event log.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
 
@@ -130,6 +132,8 @@ It prints the share of pixels that changed in each pair and where, and writes a 
 ### Screens
 
 Every screen has its own address, so a level can be linked to and the browser's Back button works:
+
+A new tab starts with the **start screen**, which asks for a participant code or lets you practise without one (see [Running a study](#running-a-study)); the address you opened follows.
 
 - `#/` **Main menu**: the logo and three choices, **Play**, **Instructor Mode** (not built yet: dimmed, with "Coming soon" on hover or focus) and **Settings**.
 - `#/modules` **Module selection**: ARP, DNS, TCP and Firewall. Only ARP is built; the others say "Coming soon" on hover or focus.
@@ -197,6 +201,39 @@ The reveal is done in the browser, so the Python tests do not cover it. To check
 6. Press **Reset**: every tooltip is back to the step 1 text.
 7. Win the level and start the defended replay: every tooltip shows full details, and the victim's gateway entry is marked locked.
 8. In the browser's developer tools, search the page (Elements) for `aa:aa:` and `10.0.0.9` before step 3: neither appears anywhere.
+
+## Running a study
+
+Each participant gets a code of 4 to 10 capital letters and digits, and types it on the start screen. The code is kept for that browser tab only, so **open a new tab for each participant** (or close the browser between them). With **Practice without a code**, nothing is recorded.
+
+With a code, events are written to a SQLite file, `data/events.db`, made on first use. Set the `PLAYGROUND_DATA` environment variable to keep it in another folder. If an event cannot be written, the game carries on and the server prints a line starting `EVENT LOG:`, so watch the server's terminal during a session.
+
+Each row has a UTC timestamp, the participant code, the session token (random, one per tab), the level, the event and a JSON payload:
+
+| Event | When | Payload |
+| --- | --- | --- |
+| `session_start` | a code is entered (again if the server restarts or drops the session) | |
+| `level_start` | a level is opened | `defence` |
+| `level_reset` | the participant restarts it: Reset, the defence switch, or after the worked example | `defence` |
+| `command` | a line is typed (empty lines are left out) | `line`, `status` |
+| `hint_open` | a hint is opened for the first time in a game | `step`, `hint`, from 1 |
+| `example_open` | the worked example is started | |
+| `tour_open` | the interface tour is opened | |
+| `goal_step_met` | a goal step is met, once per game | `step`, from 1 |
+| `level_complete` | the last goal step is met, once per game | `seconds`, `commands`, `hints` |
+
+The three totals in `level_complete` count from when the level was opened, or from the end of its scenario card and tour if they were shown, and keep counting across resets. Reloading the page or opening the level again starts them afresh, with a new `level_start`.
+
+**Privacy.** Only the participant code identifies anyone: no IP address, browser, host name or other identifier is stored. The addresses in `command` rows are the simulated network's. Whatever is typed in the terminal is stored as it is, so ask participants not to type personal details there. The server must also run with access logging of client addresses off: `python -m playground.server` does this, and if you start uvicorn yourself, pass `--no-access-log`.
+
+To export the log as CSV, all of it or one participant's:
+
+```bash
+python -m playground.logging export --out exports/events.csv
+python -m playground.logging export --out exports/P001.csv --participant P001
+```
+
+`data/` and `exports/` are ignored by git.
 
 ## Known limitations
 

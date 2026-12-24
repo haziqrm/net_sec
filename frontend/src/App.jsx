@@ -1,4 +1,4 @@
-// The app shell: picks the screen from the address (see hooks/useRoute.js) and asks
+// The app shell: asks for the participant code first (screens/Start.jsx), then picks the screen from the address (see hooks/useRoute.js) and asks
 // before leaving a level that is under way (commands typed, goal not met), because the
 // game is lost on leaving.
 //
@@ -15,11 +15,13 @@ import Menu from "./screens/Menu.jsx";
 import Modules from "./screens/Modules.jsx";
 import Levels from "./screens/Levels.jsx";
 import Settings from "./screens/Settings.jsx";
+import Start from "./screens/Start.jsx";
+import { participant } from "./participant.js";
 
 const PRODUCT = "Network Security Playground";
 // The page title of each screen outside a level (a level sets its own).
 const TITLES = { menu: PRODUCT, modules: `Choose your module · ${PRODUCT}`, levels: `Level Selection · ${PRODUCT}`,
-  settings: `Settings · ${PRODUCT}` };
+  start: `Start · ${PRODUCT}`, settings: `Settings · ${PRODUCT}` };
 
 export default function App() {
   const guard = useRef(null); // set by the level screen while a game is under way
@@ -32,7 +34,8 @@ export default function App() {
   const waiting = !!levelId && !modules && !error;
   const playable = !!levelId && (!!error || !!(modules && modules.some((m) =>
     m.levels.some((l) => l.id === levelId && l.status === "available"))));
-  const screen = route.name === "home" ? "menu" : route.name === "modules" ? "modules"
+  const [asked, setAsked] = useState(() => participant() !== null); // the start screen is done
+  const screen = !asked ? "start" : route.name === "home" ? "menu" : route.name === "modules" ? "modules"
     : route.name === "levels" ? "levels" : route.name === "settings" ? "settings" : playable ? "level" : null;
 
   // Not built yet (or not playable): go somewhere that is.
@@ -54,6 +57,7 @@ export default function App() {
 
   return (
     <>
+      {screen === "start" && <Start onDone={() => setAsked(true)} />}
       {screen === "menu" && <Menu />}
       {screen === "modules" && <Modules />}
       {screen === "levels" && <Levels key={route.module} module={route.module} />}

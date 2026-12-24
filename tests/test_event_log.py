@@ -1,0 +1,179 @@
+"""The event log: written only with a participant code, private, and exported as CSV."""
+
+import csv
+import json
+import re
+
+import pytest
+
+from playground.logging.__main__ import main
+from playground.logging.store import COLUMNS, EventLog
+from playground.server.app import Game, create_app
+from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
+from tests.client import new_client
+
+SPOOF = "arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa:09 10.0.0.1"
+TOKEN = "session-token-for-tests"
+
+
+@pytest.fixture
+def log(tmp_path):
+    return EventLog(tmp_path / "data" / "events.db")
+
+
+@pytest.fixture
+def app(log):
+    return create_app(log=log)
+
+
+def with_code(app, code="P001", **kwargs):
+    client = new_client(app, TOKEN, **kwargs)
+    client.headers["X-Participant"] = code
+    return client
+
+
+def events(log, **kwargs):
+    """[(event, level, payload)] in the order they were written."""
+    return [(row[4], row[3], json.loads(row[5])) for row in log.rows(**kwargs)]
+
+
+def play(client):
+    """Everything that is logged, once."""
+    client.post("/api/reset", json={"level": "arp-1"})
+    client.post("/api/event", json={"type": "tour_open"})
+    client.post("/api/reset", json={"level": "arp-1", "reason": "begin"})
+    for line in ("nmap", "   ", SPOOF):
+        client.post("/api/command", json={"line": line})
+    client.post("/api/hint", json={"step": 2})
+    client.post("/api/replay", json={"mode": "example"})
+    client.post("/api/reset", json={"level": "arp-1", "reason": "restart"})
+    for line in (SPOOF, "wait", "wait"):
+        client.post("/api/command", json={"line": line})
+
+
+def test_nothing_is_written_without_a_code(app, log):
+    play(new_client(app))
+    assert not log.path.exists()
+
+
+def test_events_are_written_in_order_with_a_code(app, log):
+    play(with_code(app))
+    rows = events(log)
+    seconds = rows[-2][2].pop("seconds")
+    assert isinstance(seconds, float) and 0 <= seconds < 60
+    assert rows == [
+        ("session_start", None, {}),
+        ("level_start", "arp-1", {"defence": False}),
+        ("tour_open", "arp-1", {}),
+        ("command", "arp-1", {"line": "nmap", "status": "unknown"}),
+        ("command", "arp-1", {"line": SPOOF, "status": "ok"}),
+        ("goal_step_met", "arp-1", {"step": 1}),
+        ("hint_open", "arp-1", {"step": 2, "hint": 1}),
+        ("example_open", "arp-1", {}),
+        ("level_reset", "arp-1", {"defence": False}),
+        ("command", "arp-1", {"line": SPOOF, "status": "ok"}),
+        ("goal_step_met", "arp-1", {"step": 1}),
+        ("command", "arp-1", {"line": "wait", "status": "ok"}),
+        ("goal_step_met", "arp-1", {"step": 2}),
+        # Counted since the level was started, across the reset.
+        ("level_complete", "arp-1", {"commands": 4, "hints": 1}),
+        ("command", "arp-1", {"line": "wait", "status": "ok"}),
+    ]
+    for timestamp, participant, session, *_ in log.rows():
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", timestamp)
+        assert (participant, session) == ("P001", TOKEN)
+
+
+def test_seconds_run_from_the_start_of_the_level(log):
+    clock = [100.0]
+    game = Game(LEVEL, token=TOKEN, log=log, now=lambda: clock[0])
+    game.join("P001")
+    game.reset(reason="open")
+    clock[0] += 50  # reading the scenario card
+    game.reset(reason="begin")
+    clock[0] += 30
+    game.reset(reason="restart")
+    clock[0] += 12.5
+    game.command(SPOOF)
+    game.command("wait")
+    assert events(log)[-1] == ("level_complete", "arp-1", {"seconds": 42.5, "commands": 2, "hints": 0})
+
+
+def test_no_row_says_anything_about_the_person_or_their_machine(app, log):
+    client = with_code(app, client=("203.0.113.77", 50000))
+    client.headers.update({"User-Agent": "Tell-Tale/1.0", "X-Forwarded-For": "198.51.100.23",
+                           "Referer": "http://lab-pc-14.example/", "Host": "lab-pc-14.example"})
+    play(client)
+    stored = log.path.read_bytes()
+    for private in (b"203.0.113.77", b"198.51.100.23", b"Tell-Tale", b"lab-pc-14"):
+        assert private not in stored
+    # The only addresses are the simulated network's, in the commands the player typed.
+    for row in log.rows():
+        if row[4] == "command":
+            row = (*row[:5], "")
+        assert not re.search(r"\d+\.\d+\.\d+\.\d+", " ".join(map(str, row)))
+
+
+@pytest.mark.parametrize("code", ["", "ABC", "ABCDEFGHIJK", "p001", "P 01", "P-001", "P001\n", "PÉ01", "٣٣٣٣"])
+def test_an_invalid_code_is_rejected(app, log, code):
+    client = new_client(app)
+    assert client.post("/api/session", json={"participant": code}).status_code == 422
+    with pytest.raises(ValueError):
+        log.write(code, TOKEN, None, "session_start", {})
+    assert not log.path.exists()
+
+
+def test_an_invalid_code_in_the_header_is_refused_too(app, log):
+    assert with_code(app, "p001").get("/api/state").status_code == 422
+    assert not log.path.exists()
+
+
+@pytest.mark.parametrize("code", ["P001", "ABCDEFGHIJ", "2026"])
+def test_a_valid_code_starts_a_session_once(app, log, code):
+    client = new_client(app, TOKEN)
+    assert client.post("/api/session", json={"participant": code}).json() == {"participant": code}
+    client.headers["X-Participant"] = code
+    client.get("/api/state")
+    assert events(log) == [("session_start", None, {})]
+
+
+def test_only_known_page_events_are_accepted(app, log):
+    assert with_code(app).post("/api/event", json={"type": "level_complete"}).status_code == 422
+
+
+def test_a_log_that_cannot_be_written_does_not_stop_the_game(tmp_path, capsys):
+    (tmp_path / "data").write_text("a file where the folder should be")
+    client = with_code(create_app(log=EventLog(tmp_path / "data" / "events.db")))
+    assert client.post("/api/command", json={"line": "help"}).status_code == 200
+    assert "could not record a command event" in capsys.readouterr().err
+
+
+# ----- export --------------------------------------------------------------
+
+def read_csv(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.reader(f))
+
+
+def test_export_has_the_expected_columns_and_rows(app, log, tmp_path):
+    play(with_code(app))
+    out = tmp_path / "exports" / "events.csv"
+    main(["export", "--out", str(out), "--db", str(log.path)])
+    header, *rows = read_csv(out)
+    assert header == list(COLUMNS) == ["timestamp", "participant", "session", "level", "event", "payload"]
+    assert len(rows) == 15 and json.loads(rows[4][5]) == {"line": SPOOF, "status": "ok"}
+
+
+def test_export_can_be_limited_to_one_participant(log, tmp_path):
+    for code in ("P001", "P002", "P001"):
+        log.write(code, TOKEN, "arp-1", "tour_open", {})
+    out = tmp_path / "one.csv"
+    main(["export", "--out", str(out), "--participant", "P001", "--db", str(log.path)])
+    assert [row[1] for row in read_csv(out)[1:]] == ["P001", "P001"]
+
+
+def test_export_without_a_log_says_so_and_makes_nothing(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        main(["export", "--out", str(tmp_path / "x.csv"), "--db", str(tmp_path / "none.db")])
+    assert "no event log" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []

@@ -45,6 +45,24 @@
 .screen-title { margin: 0; font-size: 1.02rem; line-height: 1; text-align: center; text-transform: uppercase; text-shadow: var(--glow-white); white-space: nowrap; }
 .title-display { font-family: var(--display); color: var(--green); text-shadow: var(--glow-green); }
 
+/* ----- start: the participant code ----- */
+#screen-start .screen-body { padding-top: 2.1rem; }
+#screen-start .title-display { font-size: 0.68rem; }
+.start-form { display: flex; flex-direction: column; align-items: center; width: 9rem; margin-top: 0.7rem; font-size: 0.24rem; }
+.start-form input {
+  width: 4.6rem;
+  margin-top: 0.2rem;
+  padding: 0.14rem;
+  border: var(--line) solid var(--fg);
+  background: var(--bg);
+  color: var(--green);
+  font: inherit;
+  font-size: 0.36rem;
+  text-align: center;
+}
+.start-error { min-height: 1.3em; margin: 0.14rem 0; }
+.start-note { margin: 0.4rem 0 0; color: var(--chrome); font-size: 0.2rem; line-height: 1.4; text-align: center; }
+
 /* ----- main menu ----- */
 #screen-menu { inset: 0.53rem 0.65rem 0.52rem; border-width: 0 0.13rem 0.13rem 0.12rem; }
 #screen-menu .window-bar { gap: 0.145rem; }
