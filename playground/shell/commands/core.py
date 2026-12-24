@@ -16,11 +16,10 @@ def run_help(session: Session, args: List[str]) -> Tuple[Session, List[str]]:
         raise UsageError
     if args:
         name = args[0]
-        command = COMMANDS.get(name)
-        if command is None:
-            return session, [f"unknown command: {name}. Type help"]
-        if not session.is_allowed(name):
-            return session, [f"{name}: not available in this level"]
+        refused, _ = session.refusal(name)
+        if refused:
+            return session, [refused]
+        command = COMMANDS[name]
         return session, [f"usage: {command.usage}", f"  {command.help_text}"]
     names = [name for name in sorted(COMMANDS) if session.is_allowed(name)]
     width = max(len(name) for name in names)

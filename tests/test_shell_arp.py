@@ -17,6 +17,9 @@ SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 USAGE = "usage: arpspoof -t <target-ip> --mac <mac> <host-ip>"
 
 
+OFFERS = CLASSIC.new_session().offers()
+
+
 def build_session(level=CLASSIC):
     return level.new_session()
 
@@ -150,8 +153,8 @@ def test_explain_before_any_event():
         (f"arpspoof -i {SPOOF[len('arpspoof '):]}", "no interface named -t (this machine has only eth0)"),
         ("wait now", "usage: wait"),
         ("explain this", "usage: explain"),
-        ("arp -a", "arp: not available in this level"),
-        ("nmap -sn 10.0.0.0/24", "unknown command: nmap. Type help"),
+        ("arp -a", f"arp is not available in this level. {OFFERS}"),
+        ("nmap -sn 10.0.0.0/24", f"nmap is not a command. {OFFERS}"),
     ],
 )
 def test_bad_input_prints_one_line_and_does_not_raise(line, expected):
@@ -172,7 +175,7 @@ def test_dash_i_eth0_is_accepted_and_changes_nothing():
 def test_level_can_restrict_commands():
     s = build_session()
     s.allowed = frozenset({"arp-scan", "arpspoof"})
-    assert s.execute("show-arp victim") == ["show-arp: not available in this level"]
+    assert s.execute("show-arp victim") == [f"show-arp is not available in this level. {s.offers()}"]
     assert s.execute(SPOOF)[0].startswith("sent:")
 
 

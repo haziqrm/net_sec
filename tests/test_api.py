@@ -81,11 +81,11 @@ def test_bad_input_gets_message_not_error(client, line, status):
 
 
 def test_not_allowed_command():
-    level = replace(LEVEL, allowed=frozenset({"ip", "help"}))
+    level = replace(LEVEL, allowed=("help", "ip"))
     client = new_client(create_app(level))
     r = cmd(client, "arp-scan -l")
     assert r["status"] == "not_allowed"
-    assert r["output"] == ["arp-scan: not available in this level"]
+    assert r["output"] == ["arp-scan is not available in this level. You can use: help, ip."]
 
 
 def test_exit_does_not_end_anything(client):

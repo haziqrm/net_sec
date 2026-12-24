@@ -34,7 +34,7 @@ def test_not_allowed_status():
     s = Session(simple_lan(), allowed=frozenset({"ip"}))
     _, out, status = s.step_with_status("arp-scan -l")
     assert status == "not_allowed"
-    assert out == ["arp-scan: not available in this level"]
+    assert out == ["arp-scan is not available in this level. You can use: help, ip."]
 
 
 def test_step_matches_step_with_status():

@@ -172,7 +172,7 @@ def test_read_only_commands_say_nothing_changed(line):
 @pytest.mark.parametrize(
     "line, status, hint_part",
     [
-        ("nmap 10.0.0.1", "unknown", "help"),
+        ("nmap 10.0.0.1", "unknown", "Nothing changed"),
         ("ip", "usage", "Nothing changed"),
         (f"arpspoof -t {VICTIM_IP} --mac zz:zz {GATEWAY_IP}", "error", "six pairs"),
         (f"arpspoof -t 10.0.0.77 --mac {ATTACKER_MAC} {GATEWAY_IP}", "error", "arp-scan -l"),
@@ -186,6 +186,13 @@ def test_error_feedback(line, status, hint_part):
     assert r["feedback"]["level"] == "error"
     assert hint_part in r["feedback"]["hint"]
     assert r["changes"] == [] and r["animations"] == [] and r["events"] == []
+
+
+def test_a_refused_command_names_the_ones_there_are_and_a_wrong_shape_shows_the_template():
+    for line in ("nmap", "arp-reply --to a --claim b"):
+        message = play(line)[1]["feedback"]["message"]
+        assert "You can use: help, " in message and "arpspoof" in message and "tcpdump" in message
+    assert play("ip")[1]["feedback"]["message"] == "ip is written like this: ip addr"
 
 
 def test_empty_line():

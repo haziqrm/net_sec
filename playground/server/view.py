@@ -16,7 +16,7 @@ from playground.engine.goals import check_goal
 from playground.engine.state import BROADCAST, Host, Network
 from playground.levels.level import Level
 from playground.shell.commands.arp import ip_key
-from playground.shell.registry import EXIT_MARKER
+from playground.shell.registry import COMMANDS, EXIT_MARKER
 from playground.shell.session import STATUS_OK, Session
 
 Json = Dict[str, Any]
@@ -399,14 +399,10 @@ def error_feedback(status: str, name: str, output: List[str], net: Network, leve
         return _fb("info", "Type a command. Try help.")
     if status == "parse":
         return _fb("error", "Could not read that line. Check your quotes.", NOTHING_CHANGED)
-    if status == "unknown":
-        return _fb("error", f"'{name}' is not a command here.",
-                   "Type help to see the commands for this level.")
-    if status == "not_allowed":
-        return _fb("error", f"'{name}' exists but is not available in this level.",
-                   "Type help to see the commands for this level.")
+    if status in ("unknown", "not_allowed"):
+        return _fb("error", first, NOTHING_CHANGED)
     if status == "usage":
-        return _fb("error", f"{name} needs different arguments. {first}", NOTHING_CHANGED)
+        return _fb("error", f"{name} is written like this: {COMMANDS[name].usage}", NOTHING_CHANGED)
     if first.startswith("invalid mac"):
         hint = "A MAC is six pairs of hex digits, like aa:bb:cc:dd:ee:ff." \
             + _tip(level, "ip", " ip addr shows yours.")

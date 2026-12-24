@@ -172,14 +172,16 @@ def run_show_arp(session: Session, args: List[str]) -> Output:
 
 
 def run_explain(session: Session, args: List[str]) -> Output:
-    """The checks behind the last engine event, as numbered steps."""
+    """The checks behind what the last command caused, event by event, as numbered steps."""
     if args:
         raise UsageError
     if not session.last_events:
         return session, ["nothing to explain yet"]
-    event = session.last_events[-1]
-    lines = [TEACHING, event.text]
-    lines += [f"{i}. {step.check}: {yes_no(step)}" for i, step in enumerate(event.trace, start=1)]
+    lines = [TEACHING]
+    for event in session.last_events:
+        if event.trace:
+            lines.append(event.text)
+            lines += [f"{i}. {step.check}: {yes_no(step)}" for i, step in enumerate(event.trace, start=1)]
     return session, lines
 
 
@@ -195,5 +197,5 @@ register(Command(
     "show-arp", "show-arp <host-name>", f"{TEACHING} Show a host's ARP table.", run_show_arp,
 ))
 register(Command(
-    "explain", "explain", f"{TEACHING} Show the checks behind the last event.", run_explain,
+    "explain", "explain", "See the checks behind the last event.", run_explain,
 ))

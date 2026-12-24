@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shlex
 from dataclasses import dataclass, fields, replace
-from typing import FrozenSet, List, Optional, Tuple
+from typing import Collection, FrozenSet, List, Optional, Tuple
 
 import playground.shell.commands  # noqa: F401  (registers the commands)
 from playground.engine.actions import Action
@@ -35,7 +35,8 @@ class Session:
     ``last_events`` holds the events from the most recent command that caused any,
     so ``explain`` still works after another command in between.
     ``discovered`` names the hosts whose addresses the player has found out.
-    ``allowed`` limits the commands a level offers (None means all of them).
+    ``allowed`` limits the commands a level offers, in the order to list them (None means
+    all of them).
     """
 
     network: Network
@@ -43,7 +44,7 @@ class Session:
     scheduled: Tuple[Action, ...] = ()
     history: Tuple[str, ...] = ()
     last_events: Tuple[Event, ...] = ()
-    allowed: Optional[FrozenSet[str]] = None
+    allowed: Optional[Collection[str]] = None
     discovered: FrozenSet[str] = frozenset()
 
     def discover(self, *names: str) -> Session:
@@ -53,6 +54,19 @@ class Session:
     def is_allowed(self, name: str) -> bool:
         """True if command ``name`` may be used in this level."""
         return self.allowed is None or name in self.allowed or name in ALWAYS_ALLOWED
+
+    def offers(self) -> str:
+        """The commands there are, for a message: "You can use: help, ping, ..."."""
+        names = sorted(set(COMMANDS) - {"exit"}) if self.allowed is None else list(self.allowed)
+        return "You can use: " + ", ".join(dict.fromkeys(["help", *names])) + "."
+
+    def refusal(self, name: str) -> Tuple[str, str]:
+        """Why ``name`` cannot be run, and the status for it; ("", ok) if it can."""
+        if name not in COMMANDS:
+            return f"{name} is not a command. {self.offers()}", STATUS_UNKNOWN
+        if not self.is_allowed(name):
+            return f"{name} is not available in this level. {self.offers()}", STATUS_NOT_ALLOWED
+        return "", STATUS_OK
 
     def step(self, line: str) -> Tuple[Session, List[str]]:
         """Run one typed line and return the new session and output, without mutating."""
@@ -76,11 +90,10 @@ class Session:
 
         base = replace(self, history=(*self.history, line))
         name, args = words[0], words[1:]
-        command = COMMANDS.get(name)
-        if command is None:
-            return base, [f"unknown command: {name}. Type help"], STATUS_UNKNOWN
-        if not base.is_allowed(name):
-            return base, [f"{name}: not available in this level"], STATUS_NOT_ALLOWED
+        refused, status = base.refusal(name)
+        if refused:
+            return base, [refused], status
+        command = COMMANDS[name]
         try:
             new, output = command.run(base, args)
         except UsageError:

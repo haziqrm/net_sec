@@ -18,13 +18,13 @@ def test_empty_line_returns_nothing():
 
 def test_unknown_command_message():
     s = new_session()
-    assert s.execute("nmap 10.0.0.1") == ["unknown command: nmap. Type help"]
+    assert s.execute("nmap 10.0.0.1") == [f"nmap is not a command. {s.offers()}"]
     assert s.history == ("nmap 10.0.0.1",)
 
 
 def test_hosts_command_is_gone():
     assert "hosts" not in COMMANDS
-    assert new_session().execute("hosts") == ["unknown command: hosts. Type help"]
+    assert new_session().execute("hosts")[0].startswith("hosts is not a command. You can use: help, ")
 
 
 def test_help_lists_every_command():
@@ -59,7 +59,7 @@ def test_quoted_arguments_parse_correctly(monkeypatch):
 
 
 def test_quoted_argument_stays_one_word_for_help():
-    assert new_session().execute('help "no such"') == ["unknown command: no such. Type help"]
+    assert new_session().execute('help "no such"')[0].startswith("no such is not a command.")
 
 
 def test_exit_returns_marker():
@@ -68,8 +68,8 @@ def test_exit_returns_marker():
 
 def test_allowed_restricts_commands_and_help():
     s = new_session(allowed=frozenset({"ip"}))
-    assert s.execute("arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa:09 10.0.0.1") == ["arpspoof: not available in this level"]
-    assert s.execute("help arp-scan") == ["arp-scan: not available in this level"]
+    assert s.execute("arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa:09 10.0.0.1") == ["arpspoof is not available in this level. You can use: help, ip."]
+    assert s.execute("help arp-scan") == ["arp-scan is not available in this level. You can use: help, ip."]
     listed = "\n".join(s.execute("help"))
     assert "  ip " in listed and "arp-scan" not in listed
     assert s.execute("exit") == [EXIT_MARKER]  # help and exit are always available
