@@ -62,3 +62,10 @@ def test_a_misspelt_profile_stops_the_server_from_starting(monkeypatch):
 def test_the_registry_itself_is_not_changed():
     offered("study", FAKE)
     assert len(FAKE[0].levels) == 5
+
+
+def test_the_real_levels_in_both_profiles():
+    study = listed(new_client(create_app(profile="study")))
+    assert study == {"arp-1": "available", "arp-2": "available", "arp-3": "available"}
+    full = listed(new_client(create_app(profile="full")))
+    assert full == {**study, "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}

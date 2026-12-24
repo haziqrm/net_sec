@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.arp_level2 import ARP_LEVEL_2
+from playground.levels.arp_level3 import ARP_LEVEL_3
 from playground.levels.level import COURSE, Level
 
 AVAILABLE = "available"
@@ -75,7 +76,8 @@ MODULES: Tuple[Module, ...] = (
                    "Answer for the gateway and read what the victim sends.", ARP_LEVEL_1),
         LevelEntry("arp-2", 2, "In the Middle",
                    "Intercept both directions, then cut the connection.", ARP_LEVEL_2),
-        _soon("arp", 3),
+        LevelEntry("arp-3", 3, "Around the Lock",
+                   "The victim's entry is locked. Get a reply anyway.", ARP_LEVEL_3),
     )),
     Module("dns", "DNS", PLACEHOLDER, 2, (_soon("dns", 1),)),
     Module("tcp", "TCP", PLACEHOLDER, 3, (_soon("tcp", 1),)),
