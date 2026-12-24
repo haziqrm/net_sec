@@ -13,11 +13,11 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Dict, List, Tuple
 
-from playground.engine.protocols.traffic import ENCRYPTED_DATA
 from playground.engine.actions import ForgeArpReply
 from playground.engine.engine import apply
 from playground.engine.events import Step
 from playground.engine.protocols.arp import require_host
+from playground.engine.protocols.traffic import ENCRYPTED_DATA
 from playground.engine.state import Host, Network
 from playground.shell.registry import Command, CommandError, UsageError, register
 
