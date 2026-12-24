@@ -26,7 +26,7 @@ INTERCEPT_LABEL = "intercepted (not forwarded)"
 
 # Events that are a host's answer to an ARP packet, and those that are traffic.
 ARP_VERDICTS = ("accepted", "rejected", "ignored")
-ECHOES = ("echo", "echo_reply")
+ECHOES = ("echo", "echo_reply", "hop", "hop_reply")
 TRAFFIC = ("delivered", "intercepted", "dropped", "no_entry")
 
 WHY: Dict[str, str] = {
@@ -34,6 +34,8 @@ WHY: Dict[str, str] = {
     "answered": "The owner of the address answers, and the host that asked keeps the answer in its table.",
     "unanswered": "No host on this network owns that address.",
     "echo": "A ping asks a host to answer.",
+    "hop": "A probe with a short life dies on the way, and the machine where it dies answers.",
+    "hop_reply": "That machine is on the way to the address.",
     "echo_reply": "The host is there: it answered.",
     "sent": "Anyone on the LAN can send an ARP reply; nothing checks who sent it.",
     "accepted": "ARP has no authentication, so the host believed the reply and updated its table.",
@@ -401,8 +403,15 @@ def traffic_feedback(new: Session, level: Level, event: Event) -> Json:
                NOTHING_CHANGED)
 
 
-def echo_feedback(event: Event) -> Json:
-    """A ping that was answered."""
+def echo_feedback(events: Tuple[Event, ...]) -> Json:
+    """A ping or a traceroute that was answered."""
+    event = events[-1]
+    if event.kind == "hop_reply":
+        hops = [e.ip for e in events if e.kind == "hop_reply"]
+        if len(hops) == 1:
+            return _fb("info", f"{event.ip} is one hop away: it is on your own network.")
+        return _fb("info", f"Traffic to {event.ip} goes through {hops[0]} first.",
+                   f"{hops[0]} is this network's router, also called its gateway.")
     return _fb("info", f"{event.ip} answered your ping.",
                "Your machine now knows the MAC it needs to reach it.")
 
@@ -530,7 +539,7 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
     elif last and last.kind in TRAFFIC:
         feedback = traffic_feedback(new, level, last)
     elif last and last.kind in ECHOES:
-        feedback = echo_feedback(last)
+        feedback = echo_feedback(events)
     elif name == "exit":
         feedback = _fb("info", "There is no exit here. Use Reset to start again.", NOTHING_CHANGED)
     else:

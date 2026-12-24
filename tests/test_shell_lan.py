@@ -3,7 +3,7 @@
 import pytest
 
 from playground.engine.scenarios import (
-    ATTACKER_IP, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
+    ATTACKER_IP, GATEWAY_IP, GATEWAY_MAC, SERVER_IP, VICTIM_IP, office_lan, simple_lan,
 )
 from playground.shell.registry import COMMANDS
 from playground.shell.session import Session
@@ -12,6 +12,11 @@ from playground.shell.session import Session
 @pytest.fixture
 def shell():
     return Session(simple_lan())
+
+
+@pytest.fixture
+def office():
+    return Session(office_lan())
 
 
 def kinds(session):
@@ -60,7 +65,7 @@ def test_second_ping_uses_the_cached_mac(shell):
     ("ping 10.0.0.77", "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
     ("ping gateway", "gateway is not an IP address. An address looks like 10.0.0.5."),
     ("ping <ip>", "<ip> is not an IP address. An address looks like 10.0.0.5."),
-    (f"ping {ATTACKER_IP}", f"{ATTACKER_IP} is your own address. Ping another host."),
+    (f"ping {ATTACKER_IP}", f"{ATTACKER_IP} is your own address. Try another host."),
 ])
 def test_ping_that_cannot_work_says_why(shell, line, message):
     assert refused(shell, line) == message
@@ -89,3 +94,31 @@ def test_arp_a_lists_your_own_entries_with_their_type(shell):
 @pytest.mark.parametrize("line", ["arp", "arp -d", "arp -a victim"])
 def test_arp_only_lists(shell, line):
     assert shell.execute(line) == ["usage: arp -a"]
+
+
+# ----- traceroute ------------------------------------------------------------
+
+def test_traceroute_to_the_server_goes_through_the_gateway(office):
+    out = ran(office, f"traceroute {SERVER_IP}")
+    assert out[-3:] == [f"traceroute to {SERVER_IP}", f" 1  {GATEWAY_IP}", f" 2  {SERVER_IP}"]
+    assert kinds(office) == ["asked", "answered", "hop", "hop_reply", "hop", "hop_reply"]
+    assert set(office.network.host("attacker").arp_table) == {GATEWAY_IP}
+
+
+def test_traceroute_on_the_lan_is_one_hop(office):
+    assert ran(office, f"traceroute {VICTIM_IP}")[-2:] == [f"traceroute to {VICTIM_IP}", f" 1  {VICTIM_IP}"]
+
+
+def test_traceroute_to_an_unknown_address_says_so(office):
+    assert refused(office, "traceroute 198.51.100.1").startswith("No host answers at 198.51.100.1.")
+
+
+def test_ping_to_the_server_asks_for_the_gateways_mac(office):
+    ran(office, f"ping {SERVER_IP}")
+    assert office.last_events[0].ip == GATEWAY_IP
+    assert office.network.host("attacker").arp_table == {GATEWAY_IP: GATEWAY_MAC}
+
+
+def test_arp_does_not_reach_the_server(office):
+    ran(office, f"ping {VICTIM_IP}")
+    assert "server" not in office.network.frames[0].seen_by

@@ -1,4 +1,4 @@
-"""Commands of the ARP course: ping, arp -a.
+"""Commands of the ARP course: ping, arp -a, traceroute.
 
 They act on the simulated network only, and their output is short and plain. Lines that
 start with "[sim]" tell what happened on the network rather than what a tool printed.
@@ -10,8 +10,9 @@ import ipaddress
 from dataclasses import replace
 from typing import TYPE_CHECKING, List, Tuple
 
-from playground.engine.actions import Ping
+from playground.engine.actions import Ping, Traceroute
 from playground.engine.engine import apply
+from playground.engine.events import Event
 from playground.engine.protocols.arp import require_host
 from playground.engine.state import Host
 from playground.shell.commands.arp import SIM, ip_key
@@ -37,19 +38,39 @@ def find_host(session: Session, ip: str) -> Host:
     return host
 
 
+def other_host(session: Session, ip: str) -> Host:
+    """Like ``find_host``, but not your own machine."""
+    if ip == require_host(session.network, session.attacker).ip:
+        raise CommandError(f"{ip} is your own address. Try another host.")
+    return find_host(session, ip)
+
+
+def asked(events: Tuple[Event, ...]) -> List[str]:
+    """What an ARP lookup did, if the command needed one."""
+    return [f"{SIM} {e.text}" for e in events if e.kind in ("asked", "answered")]
+
+
 # ----- commands ------------------------------------------------------------
 
 def run_ping(session: Session, args: List[str]) -> Output:
     """``ping <ip>``: see whether a host answers. Finds its MAC with ARP first."""
     if len(args) != 1:
         raise UsageError
-    if args[0] == require_host(session.network, session.attacker).ip:
-        raise CommandError(f"{args[0]} is your own address. Ping another host.")
-    host = find_host(session, args[0])
+    host = other_host(session, args[0])
     net, events = apply(session.network, Ping(session.attacker, host.ip))
-    asked = [f"{SIM} {e.text}" for e in events if e.kind in ("asked", "answered")]
     return (replace(session, network=net, last_events=events),
-            [*asked, f"64 bytes from {host.ip}: icmp_seq=1 time=1 ms"])
+            [*asked(events), f"64 bytes from {host.ip}: icmp_seq=1 time=1 ms"])
+
+
+def run_traceroute(session: Session, args: List[str]) -> Output:
+    """``traceroute <ip>``: the machines traffic to an address passes."""
+    if len(args) != 1:
+        raise UsageError
+    host = other_host(session, args[0])
+    net, events = apply(session.network, Traceroute(session.attacker, host.ip))
+    hops = [e.ip for e in events if e.kind == "hop_reply"]
+    return (replace(session, network=net, last_events=events),
+            [*asked(events), f"traceroute to {host.ip}", *(f" {n}  {ip}" for n, ip in enumerate(hops, start=1))])
 
 
 def run_arp(session: Session, args: List[str]) -> Output:
@@ -68,3 +89,4 @@ def run_arp(session: Session, args: List[str]) -> Output:
 
 register(Command("ping", "ping <ip>", "See if a host answers.", run_ping))
 register(Command("arp", "arp -a", "Show your own ARP table.", run_arp))
+register(Command("traceroute", "traceroute <ip>", "List the hops to an address.", run_traceroute))

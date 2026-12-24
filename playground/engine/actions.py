@@ -25,6 +25,14 @@ class Ping:
 
 
 @dataclass(frozen=True)
+class Traceroute:
+    """List the machines on the way to ``dest_ip``."""
+
+    sender: str
+    dest_ip: str
+
+
+@dataclass(frozen=True)
 class SendTraffic:
     """Send a payload from ``sender`` to ``dest_ip``."""
 
@@ -42,4 +50,4 @@ class SetStaticEntry:
     mac: str
 
 
-Action = Union[ForgeArpReply, Ping, SendTraffic, SetStaticEntry]
+Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry]
