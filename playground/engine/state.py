@@ -45,6 +45,7 @@ class Captured:
     src: str
     dest_ip: str
     payload: str
+    encrypted: bool = False
 
 
 BROADCAST = "broadcast"

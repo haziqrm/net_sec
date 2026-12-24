@@ -22,7 +22,8 @@ class Event:
     ``src`` and ``dst`` are the hosts a packet left and reached, ``ip`` and ``mac`` the
     address pair an ARP reply claims (or the address traffic was sent to, and the MAC
     used for it), and ``payload`` the traffic itself. ``hop`` is the host that should have
-    received traffic next: its destination, or the gateway on the way there.
+    received traffic next: its destination, or the gateway on the way there. ``encrypted``
+    marks events about encrypted traffic, whose ``payload`` is only ciphertext.
     """
 
     kind: str
@@ -35,3 +36,4 @@ class Event:
     mac: Optional[str] = None
     payload: Optional[str] = None
     hop: Optional[str] = None
+    encrypted: bool = False

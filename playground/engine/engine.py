@@ -40,7 +40,8 @@ def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
         return traceroute(net, action.sender, action.dest_ip)
 
     if isinstance(action, SendTraffic):
-        return send_traffic(net, action.sender, action.dest_ip, action.payload, action.reply)
+        return send_traffic(net, action.sender, action.dest_ip, action.payload, action.reply,
+                            action.encrypted)
 
     if isinstance(action, SetStaticEntry):
         host = require_host(net, action.host)

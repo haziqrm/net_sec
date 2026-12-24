@@ -13,6 +13,7 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Dict, List, Tuple
 
+from playground.engine.protocols.traffic import ENCRYPTED_DATA
 from playground.engine.actions import ForgeArpReply
 from playground.engine.engine import apply
 from playground.engine.events import Step
@@ -150,7 +151,7 @@ def run_tcpdump(session: Session, args: List[str]) -> Output:
     lines = []
     for c in mine:
         src = net.host(c.src)
-        lines.append(f"{src.ip if src else c.src} -> {c.dest_ip}: {c.payload}")
+        lines.append(f"{src.ip if src else c.src} -> {c.dest_ip}: {ENCRYPTED_DATA if c.encrypted else c.payload}")
     return session, lines
 
 
