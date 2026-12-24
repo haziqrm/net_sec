@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import Iterable
 
 from playground.engine.actions import (
-    Action, ForgeArpReply, Ping, SendTraffic, SetStaticEntry, Traceroute,
+    Action, ForgeArpReply, Ping, SendTraffic, SetForwarding, SetStaticEntry, Traceroute,
 )
 from playground.engine.events import Event
 from playground.engine.packets import forge_reply
@@ -48,6 +48,11 @@ def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
             host.name,
         )
         return net.with_host(host.with_static(action.ip, action.mac)), (defence,)
+
+    if isinstance(action, SetForwarding):
+        host = require_host(net, action.host)
+        text = f"{host.name} " + ("passes on" if action.on else "drops") + " the traffic it intercepts"
+        return net.with_host(replace(host, forwarding=action.on)), (Event("forwarding", text, host.name),)
 
     raise TypeError(f"unknown action: {action!r}")
 

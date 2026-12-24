@@ -55,4 +55,12 @@ class SetStaticEntry:
     mac: str
 
 
-Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry]
+@dataclass(frozen=True)
+class SetForwarding:
+    """Have ``host`` pass on traffic it intercepts, or drop it."""
+
+    host: str
+    on: bool
+
+
+Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry, SetForwarding]

@@ -1,4 +1,4 @@
-"""Commands of the ARP course: ping, arp -a, traceroute, arp-reply.
+"""Commands of the ARP course: ping, arp -a, traceroute, arp-reply, forward.
 
 They act on the simulated network only, and their output is short and plain. Lines that
 start with "[sim]" tell what happened on the network rather than what a tool printed.
@@ -10,7 +10,7 @@ import ipaddress
 from dataclasses import replace
 from typing import TYPE_CHECKING, Dict, List, Tuple
 
-from playground.engine.actions import ForgeArpReply, Ping, Traceroute
+from playground.engine.actions import ForgeArpReply, Ping, SetForwarding, Traceroute
 from playground.engine.engine import apply
 from playground.engine.events import Event
 from playground.engine.protocols.arp import require_host
@@ -119,9 +119,20 @@ def run_arp_reply(session: Session, args: List[str]) -> Output:
              *(f"{SIM} {e.text}" for e in events if e.kind != "sent")])
 
 
+def run_forward(session: Session, args: List[str]) -> Output:
+    """``forward on`` or ``forward off``: what happens to the traffic you intercept."""
+    if args not in (["on"], ["off"]):
+        raise UsageError
+    on = args == ["on"]
+    net, events = apply(session.network, SetForwarding(session.attacker, on))
+    return (replace(session, network=net, last_events=events),
+            [f"Forwarding is {args[0]}: traffic you intercept is {'passed on' if on else 'dropped'}."])
+
+
 register(Command("ping", "ping <ip>", "See if a host answers.", run_ping))
 register(Command("arp", "arp -a", "Show your own ARP table.", run_arp))
 register(Command("traceroute", "traceroute <ip>", "List the hops to an address.", run_traceroute))
 register(Command(
     "arp-reply", "arp-reply --to <ip> --claim <ip>", "Claim an address as yours.", run_arp_reply,
 ))
+register(Command("forward", "forward on|off", "Pass on what you intercept?", run_forward))

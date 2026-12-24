@@ -164,3 +164,18 @@ def test_arp_reply_that_cannot_work_says_why(office, to, claim, message):
                                   f"--to {VICTIM_IP} --claim {GATEWAY_IP} now"])
 def test_arp_reply_with_the_wrong_shape_shows_the_template(office, args):
     assert office.execute(f"arp-reply {args}") == ["usage: arp-reply --to <ip> --claim <ip>"]
+
+
+# ----- forward ---------------------------------------------------------------
+
+def test_forwarding_starts_on_and_can_be_switched(office):
+    assert office.network.host("attacker").forwarding is True
+    assert ran(office, "forward off") == ["Forwarding is off: traffic you intercept is dropped."]
+    assert office.network.host("attacker").forwarding is False
+    assert ran(office, "forward on") == ["Forwarding is on: traffic you intercept is passed on."]
+    assert office.network.host("attacker").forwarding is True
+
+
+@pytest.mark.parametrize("line", ["forward", "forward maybe", "forward on off"])
+def test_forward_takes_on_or_off(office, line):
+    assert office.execute(line) == ["usage: forward on|off"]

@@ -47,6 +47,7 @@ WHY: Dict[str, str] = {
         "instead."
     ),
     "forwarded": "Forwarding is on, so your machine passed the frame on. Both ends notice nothing.",
+    "forwarding": "Your machine decides whether traffic it intercepts reaches the host it was meant for.",
     "timeout": "No answer came back, so the host gave up.",
     "dropped": "No host owns that MAC, so the frame went nowhere.",
     "no_entry": "Without an ARP entry the sender does not know which MAC to send to.",
@@ -259,6 +260,7 @@ def snapshot(
         "player": level.attacker,
         "hosts": hosts,
         "links": link_states(net, level),
+        "forwarding": net.host(level.attacker).forwarding,
         "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
         "goal": goal,
         "status": status_json(net, level, goal["met"], defence),
@@ -579,6 +581,8 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         feedback = traffic_feedback(new, level, events)
     elif last and last.kind in ECHOES:
         feedback = echo_feedback(events)
+    elif last and last.kind == "forwarding":
+        feedback = _fb("info", output[0], changed=True)
     elif name == "exit":
         feedback = _fb("info", "There is no exit here. Use Reset to start again.", NOTHING_CHANGED)
     else:
