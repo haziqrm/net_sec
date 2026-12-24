@@ -210,7 +210,7 @@ def test_terminal_version_plays_a_level_from_the_registry(monkeypatch, capsys):
     assert playable()["arp-1"].title in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("level", ["arp-2", "nope"])
+@pytest.mark.parametrize("level", ["dns-1", "nope"])
 def test_terminal_version_refuses_a_level_that_cannot_be_played(level, capsys):
     with pytest.raises(SystemExit):
         main([level])

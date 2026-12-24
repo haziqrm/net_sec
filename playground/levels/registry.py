@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Dict, Optional, Tuple
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
+from playground.levels.arp_level2 import ARP_LEVEL_2
 from playground.levels.level import COURSE, Level
 
 AVAILABLE = "available"
@@ -72,7 +73,8 @@ MODULES: Tuple[Module, ...] = (
     Module("arp", "ARP", "Who owns which address on a local network.", 1, (
         LevelEntry("arp-1", 1, "Who's the Router?",
                    "Answer for the gateway and read what the victim sends.", ARP_LEVEL_1),
-        _soon("arp", 2),
+        LevelEntry("arp-2", 2, "In the Middle",
+                   "Intercept both directions, then cut the connection.", ARP_LEVEL_2),
         _soon("arp", 3),
     )),
     Module("dns", "DNS", PLACEHOLDER, 2, (_soon("dns", 1),)),
