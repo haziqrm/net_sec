@@ -45,6 +45,26 @@ export function redirect(hash) {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
+const MODULE = "module.last"; // the module last played, for this browser tab's session
+
+/** @param {string} id */
+export function rememberModule(id) {
+  try {
+    window.sessionStorage.setItem(MODULE, id);
+  } catch {
+    // storage blocked: Settings falls back to the first module
+  }
+}
+
+/** The module last played in this session, or null. @returns {?string} */
+export function lastModule() {
+  try {
+    return window.sessionStorage.getItem(MODULE);
+  } catch {
+    return null;
+  }
+}
+
 const here = () => window.location.hash || "#/";
 
 /**

@@ -11,7 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
-from playground.levels.arp_level1 import ARP_LEVEL_1, Level
+from playground.levels.arp_level1 import ARP_LEVEL_1
+from playground.levels.level import Level
 
 AVAILABLE = "available"
 COMING_SOON = "coming_soon"

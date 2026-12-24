@@ -23,7 +23,7 @@ def play(*lines, defence=False):
 
 
 def links(snap):
-    return {(l["a"], l["b"]): l for l in snap["links"]}
+    return {l["id"]: l for l in snap["links"]}
 
 
 def victim_row(snap, ip=GATEWAY_IP):
@@ -93,8 +93,7 @@ def test_start_snapshot():
         "ip": GATEWAY_IP, "mac": GATEWAY_MAC, "owner": "gateway", "locked": False, "changed": False,
     }
     assert {k: l["state"] for k, l in links(snap).items()} == {
-        ("victim", "gateway"): "normal", ("victim", "attacker"): "idle",
-        ("attacker", "gateway"): "idle",
+        "victim-junction": "normal", "junction-gateway": "normal", "junction-attacker": "idle",
     }
     assert snap["goal"] == {
         "text": LEVEL.goal_text, "met": False,
@@ -112,8 +111,10 @@ def test_spoof_marks_changed_row_and_poisoned_link():
     assert r["changes"] == [
         {"host": "victim", "ip": GATEWAY_IP, "from": GATEWAY_MAC, "to": ATTACKER_MAC},
     ]
-    assert links(snap)[("victim", "gateway")]["state"] == "bypassed"
-    assert links(snap)[("victim", "attacker")]["state"] == "poisoned"
+    assert {k: l["state"] for k, l in links(snap).items()} == {
+        "victim-junction": "poisoned", "junction-gateway": "bypassed", "junction-attacker": "poisoned",
+    }
+    assert snap["status"] == {"state": "poisoned", "text": "Victim poisoned, its gateway traffic now comes to you"}
     assert [s["met"] for s in snap["goal"]["steps"]] == [True, False]
 
 
@@ -125,8 +126,12 @@ def test_changed_flag_only_lasts_one_command():
 def test_intercept_snapshot():
     _, r = play(SPOOF, "wait")
     snap = r["snapshot"]
-    link = links(snap)[("victim", "attacker")]
-    assert link == {"a": "victim", "b": "attacker", "state": "intercepted", "label": INTERCEPT_LABEL}
+    assert links(snap) == {
+        "victim-junction": {"id": "victim-junction", "state": "intercepted", "label": None},
+        "junction-gateway": {"id": "junction-gateway", "state": "bypassed", "label": "bypassed"},
+        "junction-attacker": {"id": "junction-attacker", "state": "intercepted", "label": INTERCEPT_LABEL},
+    }
+    assert snap["status"] == {"state": "goal", "text": "Goal reached, victim's traffic captured (not forwarded)"}
     assert snap["captured_count"] == 1 and snap["goal"]["met"] is True
     assert r["feedback"]["level"] == "success" and "Goal complete" in r["feedback"]["message"]
 
@@ -134,6 +139,8 @@ def test_intercept_snapshot():
 def test_defence_shows_locked_row():
     snap = snapshot(LEVEL.new_session(defence=True), LEVEL, defence=True)
     assert victim_row(snap)["locked"] is True and snap["defence"] is True
+    assert snap["status"] == {"state": "defended", "text": "Defended, victim's gateway entry is locked"}
+    assert snap["level"]["defence_locks"] == {"host": "victim", "of": "gateway"}
 
 
 # ----- feedback ------------------------------------------------------------

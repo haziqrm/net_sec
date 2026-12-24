@@ -7,7 +7,8 @@
 // A level that cannot be played sends you to its module's level selection; anything
 // else unknown goes home.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { redirect, useRoute } from "./hooks/useRoute.js";
+import { useLevels } from "./hooks/useLevels.js";
+import { redirect, rememberModule, useRoute } from "./hooks/useRoute.js";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import LevelScreen from "./screens/LevelScreen.jsx";
 import Menu from "./screens/Menu.jsx";
@@ -15,7 +16,6 @@ import Modules from "./screens/Modules.jsx";
 import Levels from "./screens/Levels.jsx";
 import Settings from "./screens/Settings.jsx";
 
-const PLAYABLE = { "arp-1": true };
 const PRODUCT = "Network Security Playground";
 // The page title of each screen outside a level (a level sets its own).
 const TITLES = { menu: PRODUCT, modules: `Choose your module · ${PRODUCT}`, levels: `Level Selection · ${PRODUCT}`,
@@ -26,15 +26,21 @@ export default function App() {
   const [leaving, setLeaving] = useState(null); // the address held for the confirm
   const { route, go } = useRoute(guard, setLeaving);
   const levelId = route.name === "level" ? `${route.module}-${route.n}` : null;
-  const playable = !!(levelId && PLAYABLE[levelId]);
+  const { modules, error } = useLevels();
+  // The server's list says what can be played. If it cannot be fetched, the level screen
+  // opens anyway: it shows the error.
+  const waiting = !!levelId && !modules && !error;
+  const playable = !!levelId && (!!error || !!(modules && modules.some((m) =>
+    m.levels.some((l) => l.id === levelId && l.status === "available"))));
   const screen = route.name === "home" ? "menu" : route.name === "modules" ? "modules"
     : route.name === "levels" ? "levels" : route.name === "settings" ? "settings" : playable ? "level" : null;
 
   // Not built yet (or not playable): go somewhere that is.
   useEffect(() => {
-    if (screen) return;
+    if (screen || waiting) return;
     redirect(route.name === "level" ? `#/${route.module}` : "#/");
-  }, [screen, route]);
+  }, [screen, waiting, route]);
+  useEffect(() => { if (playable) rememberModule(route.module); }, [playable, route]);
 
   // A change of screen (not the first load): title, then focus on the heading.
   const first = useRef(true);

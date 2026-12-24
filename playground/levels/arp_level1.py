@@ -1,107 +1,14 @@
-"""ARP Level 1 as plain data, shaped like the YAML level files to come."""
+"""ARP Level 1 as plain data."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Callable, FrozenSet, Mapping, Tuple
-
-from playground.engine.actions import Action, SendTraffic, SetStaticEntry
-from playground.engine.engine import run
+from playground.engine.actions import SendTraffic, SetStaticEntry
 from playground.engine.scenarios import (
     ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
 )
-from playground.engine.state import Network
-from playground.shell.session import Session
+from playground.levels.level import GoalStep, Intro, Level, WalkStep
 
 LOGIN_PAYLOAD = "POST /login user=alice"
-
-
-@dataclass(frozen=True)
-class GoalStep:
-    """One part of the goal: text for the student and a spec for ``check_goal``.
-
-    ``hints`` are graded, most general first: a nudge, a pointer, then the shape of
-    the command with no values filled in. They never contain the student's own
-    addresses. Text between backticks is shown as code.
-    """
-
-    text: str
-    spec: Mapping[str, Any]
-    hints: Tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class WalkStep:
-    """One step of the worked example.
-
-    ``line`` is the shell line and ``title`` a short name for the step; ``caption``
-    says why it matters and ``result`` (optional) what you know once it has run.
-    ``notes`` explain parts of the typed command, as (part, meaning) pairs.
-    ``packet_label`` replaces the label on the step's moving packets, and ``spot``
-    names what the map outlines: host names, ``arp:victim`` (the victim's ARP card)
-    or ``counter`` (your captured counter).
-    """
-
-    line: str
-    caption: str
-    result: str = ""
-    title: str = ""
-    notes: Tuple[Tuple[str, str], ...] = ()
-    packet_label: str = ""
-    spot: Tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Intro:
-    """The scenario card shown before the level.
-
-    ``beats`` are three short lines: who you are, what is happening, what the goal
-    is. ``scene`` names the hosts the card draws, as icons only (no addresses).
-    """
-
-    beats: Tuple[str, str, str]
-    scene: Tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Level:
-    """Everything needed to play one level.
-
-    ``goal_steps`` are checked in order; the level is done when the last one is met.
-    ``solution`` is a recorded set of shell lines that wins the level, used as a
-    fallback for the defended replay. ``defence`` is applied before the replay.
-    ``layout`` places each host on the map; ``roles`` labels them.
-    ``walkthrough`` is the worked example: the full solution, one captioned line at
-    a time, run on its own undefended copy of the network.
-    ``intro`` is the scenario card; ``tour_notes`` replace the text of interface-tour
-    steps by step id, for things only this level has.
-    """
-
-    id: str
-    title: str
-    briefing: Tuple[str, ...]
-    goal_text: str
-    goal_steps: Tuple[GoalStep, ...]
-    allowed: FrozenSet[str]
-    scenario: Callable[[], Network]
-    scheduled: Tuple[Action, ...]
-    attacker: str
-    roles: Mapping[str, str]
-    layout: Mapping[str, Tuple[int, int]]
-    solution: Tuple[str, ...]
-    defence: Tuple[Action, ...]
-    walkthrough: Tuple[WalkStep, ...] = ()
-    intro: Intro = Intro(("", "", ""))
-    tour_notes: Mapping[str, str] = field(default_factory=dict)
-
-    def new_session(self, defence: bool = False) -> Session:
-        """A fresh shell session for this level, optionally with the defence applied."""
-        network = self.scenario()
-        if defence:
-            network, _ = run(network, self.defence)
-        return Session(
-            network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed
-        )
 
 
 ARP_LEVEL_1 = Level(
@@ -158,7 +65,15 @@ ARP_LEVEL_1 = Level(
     scheduled=(SendTraffic(sender="victim", dest_ip=GATEWAY_IP, payload=LOGIN_PAYLOAD),),
     attacker="attacker",
     roles={"victim": "victim", "gateway": "gateway", "attacker": "attacker (you)"},
-    layout={"victim": (160, 130), "gateway": (540, 130), "attacker": (350, 300)},
+    layout={"victim": (158, 130), "gateway": (619, 130), "attacker": (386, 297)},
+    # One shared cable from the victim to the gateway; yours joins it at the junction.
+    junctions={"junction": (386, 105)},
+    links=(
+        ("victim-junction", "victim", "junction"),
+        ("junction-gateway", "junction", "gateway"),
+        ("junction-attacker", "junction", "attacker"),
+    ),
+    traffic={"victim": "login"},
     solution=(
         "ip addr",
         "arp-scan -l",

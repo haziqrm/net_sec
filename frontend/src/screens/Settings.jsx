@@ -3,7 +3,8 @@
 // a note that everything here is a simulation.
 import { useState } from "react";
 import ScreenFrame from "../components/ScreenFrame.jsx";
-import { navigate } from "../hooks/useRoute.js";
+import { useLevels } from "../hooks/useLevels.js";
+import { lastModule, navigate } from "../hooks/useRoute.js";
 import {
   exampleSpeed, motionChoice, setExampleSpeed, setMotion, setTheme, systemReducesMotion, themeChoice,
 } from "../prefs.js";
@@ -37,6 +38,13 @@ export default function Settings() {
   const [speed, setSpeedState] = useState(exampleSpeed);
   const [status, setStatus] = useState("");
 
+  // The introduction plays on the first level of the module you were last in (or of the
+  // first module that has one).
+  const { modules } = useLevels();
+  const open = (modules || []).filter((m) => m.status === "available");
+  const mod = open.find((m) => m.id === lastModule()) || open[0];
+  const first = mod && mod.levels.find((l) => l.status === "available");
+
   const motionNote = motion === "system"
     ? `Following your system's setting (${systemReducesMotion() ? "reduced" : "full"} motion).`
     : "Your choice here is used instead of your system's setting.";
@@ -57,7 +65,8 @@ export default function Settings() {
           options={[["slow", "Slow"], ["normal", "Normal"], ["step", "Step by step"]]}
           onChange={(v) => { setExampleSpeed(/** @type {any} */ (v)); setSpeedState(v); }} />
         <div className="setting-actions">
-          <button id="replay-intro" type="button" onClick={() => { requestTour(); navigate("#/arp/1"); }}>
+          <button id="replay-intro" type="button" disabled={!first}
+            onClick={() => { requestTour(); navigate(`#/${mod.id}/${first.number}`); }}>
             Replay the introduction
           </button>
           <button id="reset-progress" type="button" onClick={() => { resetProgress(); setStatus("Progress reset: no levels are marked completed."); }}>

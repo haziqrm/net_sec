@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from playground.levels.registry import MODULES, PLACEHOLDER, levels_json, playable
 from playground.server.app import create_app
+from playground.server.view import goal_json
 
 
 @pytest.fixture
@@ -22,14 +23,24 @@ def test_levels_endpoint_lists_the_modules_in_order(client):
     assert [m["order"] for m in modules] == [1, 2, 3, 4]
 
 
-def test_only_arp_level_1_is_available(client):
+def test_a_level_is_available_exactly_when_it_can_be_played(client):
     modules = client.get("/api/levels").json()["modules"]
     status = {lv["id"]: lv["status"] for m in modules for lv in m["levels"]}
-    assert status == {"arp-1": "available", "arp-2": "coming_soon", "arp-3": "coming_soon",
-                      "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}
-    assert {m["id"]: m["status"] for m in modules} == {
-        "arp": "available", "dns": "coming_soon", "tcp": "coming_soon", "firewall": "coming_soon"}
-    assert list(playable()) == ["arp-1"]
+    assert {i for i, s in status.items() if s == "available"} == set(playable())
+    assert set(status.values()) <= {"available", "coming_soon"}
+    for m in modules:
+        some = any(lv["status"] == "available" for lv in m["levels"])
+        assert m["status"] == ("available" if some else "coming_soon")
+
+
+def test_every_playable_level_matches_its_entry_and_can_be_won():
+    assert "arp-1" in playable()
+    for level_id, level in playable().items():
+        assert level.id == level_id and level.solution
+        session = level.new_session()
+        for line in level.solution:
+            session.execute(line)
+        assert goal_json(session.network, level)["met"], level_id
 
 
 def test_levels_are_numbered_in_order_within_a_module(client):
@@ -58,7 +69,10 @@ def test_reset_takes_an_available_level_id(client):
     assert r.status_code == 200 and r.json()["level"] == "arp-1"
 
 
-@pytest.mark.parametrize("level", ["arp-2", "arp-3", "dns-1", "tcp-1", "firewall-1", "nope", ""])
+NOT_PLAYABLE = [e.id for m in MODULES for e in m.levels if e.level is None]
+
+
+@pytest.mark.parametrize("level", [*NOT_PLAYABLE, "nope", ""])
 def test_reset_refuses_unknown_or_coming_soon_levels(client, level):
     before = client.get("/api/state").json()["game"]
     r = client.post("/api/reset", json={"level": level})

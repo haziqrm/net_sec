@@ -21,7 +21,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from playground.levels.arp_level1 import ARP_LEVEL_1, Level
+from playground.levels.arp_level1 import ARP_LEVEL_1
+from playground.levels.level import Level
 from playground.levels.registry import levels_json, playable
 from playground.server.view import build_example, build_replay, run_line, snapshot
 from playground.shell.session import Session

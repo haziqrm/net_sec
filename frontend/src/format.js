@@ -33,23 +33,7 @@ export function stamp(start) {
  * @param {import("./types").Snapshot} snap
  */
 export function statusOf(snap) {
-  /** @type {Record<string, string>} */
-  const state = {};
-  for (const l of snap.links) state[`${l.a}-${l.b}`] = l.state;
-  const toAttacker = state["victim-attacker"];
-  if (toAttacker === "intercepted") {
-    return {
-      text: snap.goal.met
-        ? "Status: Goal reached, victim's traffic captured (not forwarded)"
-        : "Status: Victim's traffic captured (not forwarded)",
-      cls: "state-goal",
-    };
-  }
-  if (toAttacker === "poisoned") {
-    return { text: "Status: Victim poisoned, its gateway traffic now comes to you", cls: "state-poisoned" };
-  }
-  if (snap.defence) return { text: "Status: Defended, victim's gateway entry is locked", cls: "state-defended" };
-  return { text: "Status: Normal, victim talking to gateway", cls: "state-normal" };
+  return { text: `Status: ${snap.status.text}`, cls: `state-${snap.status.state}` };
 }
 
 // "aa:aa:aa:aa:aa:09" -> "..:09", also inside longer text. The map only ever shows short MACs.
@@ -79,11 +63,10 @@ export function shortMacs(text) {
 export function linkStates(snap) {
   /** @type {Record<string, string>} */
   const state = {};
-  for (const l of snap.links) state[`${l.a}-${l.b}`] = l.state;
-  const toGateway = state["victim-gateway"] || "normal";
-  const toAttacker = state["victim-attacker"] || "idle";
-  // The victim's side of the bus carries its traffic wherever that traffic now goes.
-  const victimSide = toAttacker === "idle" ? toGateway : toAttacker;
+  for (const l of snap.links) state[l.id] = l.state;
+  const toGateway = state["junction-gateway"] || "normal";
+  const toAttacker = state["junction-attacker"] || "idle";
+  const victimSide = state["victim-junction"] || "normal";
   return { toGateway, toAttacker, victimSide };
 }
 

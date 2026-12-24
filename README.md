@@ -214,7 +214,7 @@ Start the simulated shell from the project folder:
 python -m playground.shell
 ```
 
-You play the attacker on a LAN with a victim and a gateway. Everything happens in memory: no packets are sent and your real network is never touched. Lines starting with `[sim]` report what the simulation did. `show-arp` and `explain` start with `[teaching view]`, because a real attacker could not see that information. `wait` lets time pass, and the victim logs in to the gateway. Type `help` for the commands and `exit` to leave.
+This plays ARP Level 1. To play another level, give its id (`python -m playground.shell arp-1`); `--help` lists the levels that can be played. You play the attacker on a LAN with a victim and a gateway. Everything happens in memory: no packets are sent and your real network is never touched. Lines starting with `[sim]` report what the simulation did. `show-arp` and `explain` start with `[teaching view]`, because a real attacker could not see that information. `wait` lets time pass, and the victim logs in to the gateway. Type `help` for the commands and `exit` to leave.
 
 ### The attack
 

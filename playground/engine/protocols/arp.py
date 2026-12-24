@@ -19,10 +19,11 @@ def receive_arp(net: Network, host_name: str, pkt: ArpPacket) -> tuple[Network, 
     """Have ``host_name`` process ``pkt``, updating its ARP table unless an entry is locked."""
     host = require_host(net, host_name)
     is_reply = pkt.op == ARP_REPLY
+    about = {"dst": host_name, "ip": pkt.psrc, "mac": pkt.hwsrc}
     trace: tuple[Step, ...] = (Step("packet is an ARP reply (op=2)", is_reply),)
     if not is_reply:
         trace += (Step("decision", "IGNORE"),)
-        event = Event("ignored", f"{host_name} ignores ARP packet with op={pkt.op}", host_name, trace)
+        event = Event("ignored", f"{host_name} ignores ARP packet with op={pkt.op}", host_name, trace, **about)
         return net, (event,)
 
     locked = host.static_entries.get(pkt.psrc)
@@ -36,12 +37,12 @@ def receive_arp(net: Network, host_name: str, pkt: ArpPacket) -> tuple[Network, 
                 f"{host_name} rejects reply: {pkt.psrc} is locked to {locked}, "
                 f"refusing {pkt.hwsrc}"
             )
-            return net, (Event("rejected", text, host_name, trace),)
+            return net, (Event("rejected", text, host_name, trace, **about),)
 
     trace += (Step("decision", "ACCEPT: update ARP table"),)
     new_net = net.with_host(host.with_arp(pkt.psrc, pkt.hwsrc))
     text = f"{host_name} accepts reply: {pkt.psrc} is now at {pkt.hwsrc}"
-    return new_net, (Event("accepted", text, host_name, trace),)
+    return new_net, (Event("accepted", text, host_name, trace, **about),)
 
 
 def deliver(
@@ -50,24 +51,25 @@ def deliver(
     """Send ``payload`` to ``dest_ip`` using the sender's ARP table to pick the MAC."""
     sender = require_host(net, sender_name)
     mac = sender.arp_table.get(dest_ip)
+    about = {"src": sender_name, "ip": dest_ip, "mac": mac, "payload": payload}
     trace: tuple[Step, ...] = (Step(f"{sender_name} has an ARP entry for {dest_ip}", mac is not None),)
     if mac is None:
         text = f"{sender_name} has no ARP entry for {dest_ip}; nothing sent"
-        return net, (Event("no_entry", text, sender_name, trace),)
+        return net, (Event("no_entry", text, sender_name, trace, **about),)
 
     receiver = net.host_by_mac(mac)
     trace += (Step(f"MAC {sender_name} uses for {dest_ip}", mac),)
     trace += (Step(f"MAC {mac} belongs to a host", receiver.name if receiver else False),)
     if receiver is None:
         text = f"frame from {sender_name} to {mac} reached no host; dropped"
-        return net, (Event("dropped", text, sender_name, trace),)
+        return net, (Event("dropped", text, sender_name, trace, **about),)
 
     is_owner = receiver.ip == dest_ip
     trace += (Step(f"{receiver.name} owns {dest_ip}", is_owner),)
     if is_owner:
         text = f"{sender_name} -> {receiver.name}: {payload!r} delivered"
-        return net, (Event("delivered", text, receiver.name, trace),)
+        return net, (Event("delivered", text, receiver.name, trace, dst=receiver.name, **about),)
 
     captured = Captured(by=receiver.name, src=sender_name, dest_ip=dest_ip, payload=payload)
     text = f"{receiver.name} intercepted {payload!r} from {sender_name} meant for {dest_ip}"
-    return net.with_captured(captured), (Event("intercepted", text, receiver.name, trace),)
+    return net.with_captured(captured), (Event("intercepted", text, receiver.name, trace, dst=receiver.name, **about),)

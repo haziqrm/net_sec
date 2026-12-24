@@ -16,9 +16,20 @@ class Step:
 
 @dataclass(frozen=True)
 class Event:
-    """Something that happened, with the checks that led to it."""
+    """Something that happened, with the checks that led to it.
+
+    ``host`` is where it happened. The rest says what it was about, when that applies:
+    ``src`` and ``dst`` are the hosts a packet left and reached, ``ip`` and ``mac`` the
+    address pair an ARP reply claims (or the address traffic was sent to, and the MAC
+    used for it), and ``payload`` the traffic itself.
+    """
 
     kind: str
     text: str
     host: Optional[str] = None
     trace: tuple[Step, ...] = ()
+    src: Optional[str] = None
+    dst: Optional[str] = None
+    ip: Optional[str] = None
+    mac: Optional[str] = None
+    payload: Optional[str] = None

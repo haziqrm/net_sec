@@ -241,7 +241,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       termWrite("Type help for commands.", "term-dim");
       logNote("New game started. Read the briefing, then use the terminal.", "info");
       if (snapshot.defence) {
-        logNote("The defence is on: the victim has a locked (static) ARP entry for the gateway.", "info");
+        const lock = snapshot.level.defence_locks;
+        logNote("The defence is on" + (lock ? `: the ${lock.host} has a locked (static) ARP entry for the ${lock.of}.` : "."), "info");
       }
     } catch (err) {
       termWrite(err.message, "term-dim");
@@ -328,7 +329,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     let intro, header, note;
     if (mode === "defended") {
       const whose = data.source === "yours" ? "your winning commands" : "the recorded solution";
-      intro = `The victim now has a locked entry for the gateway. Re-running ${whose}…`;
+      const lock = data.start.level.defence_locks;
+      intro = (lock ? `The ${lock.host} now has a locked entry for the ${lock.of}. ` : "") + `Re-running ${whose}…`;
       header = "--- replay with a static ARP entry (your game is unchanged) ---";
       note = `Replay started: ${whose} against the defended network.`;
     } else {
@@ -580,6 +582,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     enqueue(() => reset(!defence.current));
   };
   const defenceOn = !!(gameSnap && gameSnap.defence);
+  const lock = (level && level.defence_locks) || { host: "victim", of: "gateway" };
   const startExample = () => {
     setConfirmExample(false);
     enqueue(() => startWalk("example"));
@@ -702,8 +705,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         open={confirmDefence}
         title={defenceOn ? "Turn the defence off?" : "Turn the defence on?"}
         text={defenceOn
-          ? "This restarts the level without the static ARP entry, so the victim believes forged replies again. Your progress in this game is lost."
-          : "This restarts the level with a static (locked) ARP entry for the gateway on the victim, so it rejects forged replies. Your progress in this game is lost."}
+          ? "This restarts the level without the static ARP entry, so the " + lock.host + " believes forged replies again. Your progress in this game is lost."
+          : `This restarts the level with a static (locked) ARP entry for the ${lock.of} on the ${lock.host}, so it rejects forged replies. Your progress in this game is lost.`}
         confirmLabel={defenceOn ? "Restart with defence off" : "Restart with defence on"}
         onConfirm={switchDefence}
         onClose={() => setConfirmDefence(false)}

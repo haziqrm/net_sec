@@ -1,15 +1,23 @@
 """Tests for the ARP Level 1 shell commands and the terminal loop."""
 
+import io
+
 import pytest
 
 from playground.engine.scenarios import (
     ATTACKER_IP, ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, VICTIM_MAC,
 )
-from playground.shell.cli import LOGIN_PAYLOAD, PROMPT, build_session, repl
+from playground.levels.arp_level1 import ARP_LEVEL_1, LOGIN_PAYLOAD
+from playground.shell.__main__ import main
+from playground.shell.cli import PROMPT, repl
 from playground.shell.registry import EXIT_MARKER
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 USAGE = "usage: arpspoof -t <target-ip> --mac <mac> <host-ip>"
+
+
+def build_session(defence=False):
+    return ARP_LEVEL_1.new_session(defence=defence)
 
 
 def test_ip_addr_shows_attacker_ip_and_mac():
@@ -190,3 +198,16 @@ def test_repl_stops_on_ctrl_d_and_ctrl_c(error):
     written = []
     repl(build_session(), read=read, write=written.append)
     assert written == [""]
+
+
+def test_terminal_version_plays_a_level_from_the_registry(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("exit\n"))
+    main(["arp-1"])
+    assert ARP_LEVEL_1.title in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("level", ["arp-2", "nope"])
+def test_terminal_version_refuses_a_level_that_cannot_be_played(level, capsys):
+    with pytest.raises(SystemExit):
+        main([level])
+    assert "arp-1" in capsys.readouterr().err

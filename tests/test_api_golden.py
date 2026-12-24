@@ -16,10 +16,10 @@ from playground.server.app import create_app
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 
-# (victim-gateway, victim-attacker, attacker-gateway)
-START_LINKS = ("normal", "idle", "idle")
-POISONED_LINKS = ("bypassed", "poisoned", "idle")
-CAPTURED_LINKS = ("bypassed", "intercepted", "idle")
+# (victim-junction, junction-gateway, junction-attacker)
+START_LINKS = ("normal", "normal", "idle")
+POISONED_LINKS = ("poisoned", "bypassed", "poisoned")
+CAPTURED_LINKS = ("intercepted", "bypassed", "intercepted")
 
 GOLDEN = [
     {
