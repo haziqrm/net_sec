@@ -235,6 +235,39 @@ python -m playground.logging export --out exports/P001.csv --participant P001
 
 `data/` and `exports/` are ignored by git.
 
+### Which levels are offered
+
+`PLAYGROUND_PROFILE` is read when the server starts. `full` (the default) offers every level; `study` lists and plays only ARP Levels 1, 2 and 3 (those not built yet show as "Coming soon"), and other modules are left out. Any other value stops the server with an error.
+
+```bash
+PLAYGROUND_PROFILE=study python -m playground.server
+```
+
+In PowerShell: `$env:PLAYGROUND_PROFILE = "study"; python -m playground.server`.
+
+### Hosting it behind a reverse proxy
+
+The server listens on 127.0.0.1 only and has no TLS, so put a reverse proxy (nginx, Caddy) on the same machine in front of it, and serve the page over HTTPS at the root of a host name of its own. For example, with nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name playground.example.org;
+    # ssl_certificate and ssl_certificate_key go here
+    access_log off;
+    error_log /dev/null crit;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+    }
+}
+```
+
+- **Logs.** The proxy sees every visitor's address, so turn its access log off as well as the server's. nginx also writes client addresses in its error log, which is why that is discarded here. Check that nothing else in front of it (a load balancer, a hosting platform) keeps request logs.
+- **One process.** Games are kept in memory, so run a single server process (no `--workers`). Restarting it ends every game; the event log is kept.
+- **Access.** There are no accounts: anyone with the address can play, and anyone can type any code of the right form. Limit who can reach it (for example with the proxy's `auth_basic` or `limit_req`) if that matters.
+- **Back up** the data folder; it holds the only copy of the event log.
+
 ## Known limitations
 
 - **Captured traffic is not forwarded.** When the victim's traffic reaches you, it stops there. The map labels this as "captured (not forwarded)". A real man-in-the-middle would pass the traffic on to the gateway so the victim does not notice; the engine does not model forwarding yet.

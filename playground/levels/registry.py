@@ -4,11 +4,14 @@ The menus are built from this list (``GET /api/levels``). Only ARP Level 1 can b
 played so far; the rest are shown as "Coming soon". Titles and descriptions that are
 not written yet are ``PLACEHOLDER``: the API sends them as null, so the page has
 nothing to show by mistake.
+
+A profile limits what is offered. ``full`` is everything; ``study`` is only the levels
+the study uses, whatever else has been built.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Optional, Tuple
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
@@ -16,6 +19,10 @@ from playground.levels.level import COURSE, Level
 
 AVAILABLE = "available"
 COMING_SOON = "coming_soon"
+FULL = "full"
+STUDY = "study"
+PROFILES = (FULL, STUDY)
+STUDY_LEVELS = frozenset({"arp-1", "arp-2", "arp-3"})
 PLACEHOLDER = "[placeholder: from the level design doc]"
 
 
@@ -74,20 +81,30 @@ MODULES: Tuple[Module, ...] = (
 )
 
 
-def playable() -> Dict[str, Level]:
+def offered(profile: str = FULL, modules: Tuple[Module, ...] = MODULES) -> Tuple[Module, ...]:
+    """The modules and levels a profile offers; a module left with no levels is dropped."""
+    if profile not in PROFILES:
+        raise ValueError(f"unknown profile {profile!r}: use one of {', '.join(PROFILES)}")
+    if profile == FULL:
+        return modules
+    kept = (replace(m, levels=tuple(e for e in m.levels if e.id in STUDY_LEVELS)) for m in modules)
+    return tuple(m for m in kept if m.levels)
+
+
+def playable(modules: Tuple[Module, ...] = MODULES) -> Dict[str, Level]:
     """The levels that can be played, by id."""
-    return {e.id: e.level for m in MODULES for e in m.levels if e.level is not None}
+    return {e.id: e.level for m in modules for e in m.levels if e.level is not None}
 
 
 def _text(s: str) -> Optional[str]:
     return None if s == PLACEHOLDER else s
 
 
-def levels_json() -> Dict[str, Any]:
+def levels_json(modules: Tuple[Module, ...] = MODULES) -> Dict[str, Any]:
     """The list for the menus. Placeholder text is sent as null."""
     return {"modules": [
         {"id": m.id, "title": m.title, "blurb": _text(m.blurb), "order": m.order, "status": m.status,
          "levels": [{"id": e.id, "number": e.number, "title": _text(e.title), "blurb": _text(e.blurb),
                      "status": e.status, "tier": e.tier} for e in m.levels]}
-        for m in sorted(MODULES, key=lambda m: m.order)
+        for m in sorted(modules, key=lambda m: m.order)
     ]}

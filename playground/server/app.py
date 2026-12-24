@@ -17,10 +17,11 @@ The page itself is the React app in ``frontend/``. Build it once with
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Set
+from typing import Any, Callable, Dict, List, Literal, Optional, Set, Tuple
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
@@ -29,7 +30,7 @@ from pydantic import BaseModel, Field
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import Level
-from playground.levels.registry import levels_json, playable
+from playground.levels.registry import FULL, MODULES, Module, levels_json, offered, playable
 from playground.logging.store import EventLog, valid_participant
 from playground.server.sessions import Sessions, valid_token
 from playground.server.view import build_example, build_replay, goal_json, run_line, snapshot
@@ -234,10 +235,13 @@ class Game:
 
 
 def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
-               log: Optional[EventLog] = None) -> FastAPI:
+               log: Optional[EventLog] = None, profile: Optional[str] = None,
+               modules: Tuple[Module, ...] = MODULES) -> FastAPI:
+    """The app. ``profile`` (default: the PLAYGROUND_PROFILE setting) limits the levels offered."""
+    modules = offered(profile or os.environ.get("PLAYGROUND_PROFILE") or FULL, modules)
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
     log = log or EventLog()
-    sessions = Sessions(lambda token: Game(level, playable(), token, log))
+    sessions = Sessions(lambda token: Game(level, playable(modules), token, log))
     app.state.sessions = sessions
 
     def checked(participant: str) -> str:
@@ -268,7 +272,7 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
 
     @app.get("/api/levels")
     def levels() -> Dict[str, Any]:
-        return levels_json()
+        return levels_json(modules)
 
     @app.post("/api/reset")
     def reset(body: Optional[ResetIn] = None, game: Game = Depends(game_for)) -> Dict[str, Any]:
