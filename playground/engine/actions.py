@@ -17,6 +17,14 @@ class ForgeArpReply:
 
 
 @dataclass(frozen=True)
+class Ping:
+    """Ask the host at ``dest_ip`` to answer."""
+
+    sender: str
+    dest_ip: str
+
+
+@dataclass(frozen=True)
 class SendTraffic:
     """Send a payload from ``sender`` to ``dest_ip``."""
 
@@ -34,4 +42,4 @@ class SetStaticEntry:
     mac: str
 
 
-Action = Union[ForgeArpReply, SendTraffic, SetStaticEntry]
+Action = Union[ForgeArpReply, Ping, SendTraffic, SetStaticEntry]

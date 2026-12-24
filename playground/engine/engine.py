@@ -5,10 +5,11 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Iterable
 
-from playground.engine.actions import Action, ForgeArpReply, SendTraffic, SetStaticEntry
+from playground.engine.actions import Action, ForgeArpReply, Ping, SendTraffic, SetStaticEntry
 from playground.engine.events import Event
 from playground.engine.packets import forge_reply
 from playground.engine.protocols.arp import deliver, receive_arp, require_host
+from playground.engine.protocols.icmp import ping
 from playground.engine.state import Network
 
 
@@ -26,6 +27,9 @@ def apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
         )
         new_net, events = receive_arp(net, target.name, pkt)
         return new_net, (sent, *(replace(e, src=sender.name) for e in events))
+
+    if isinstance(action, Ping):
+        return ping(net, action.sender, action.dest_ip)
 
     if isinstance(action, SendTraffic):
         return deliver(net, action.sender, action.dest_ip, action.payload)

@@ -15,6 +15,7 @@ import { NODE_H, NODE_W, low } from "./geometry.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TRAVEL_MS = 1000;
+const QUICK_MS = 600; // pings and ARP questions and answers: several in a row
 const MARK_MS = 700;
 const STILL_MS = 450; // reduced motion: how long the dot is shown at its destination
 const RING_MS = 420;
@@ -34,6 +35,8 @@ const OUTCOME_MARK = {
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured (not forwarded)", cls: "mark-captured" },
 };
+/** What a forged reply can come to, and traffic that ended up with the attacker. */
+const ATTACK = new Set(["accepted", "rejected", "ignored", "intercepted"]);
 const GLYPH = 18; // size of the drawn tick or cross, in map units
 const GLYPH_GAP = 6;
 
@@ -148,7 +151,8 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   };
 
   // The forged reply, and traffic that ends up with the attacker, are the attack.
-  const attack = anim.kind === "arp" || anim.outcome === "intercepted";
+  const attack = ATTACK.has(anim.outcome);
+  const travel = anim.kind === "echo" || anim.outcome === "asked" || anim.outcome === "answered" ? QUICK_MS : TRAVEL_MS;
   const g = svg("g", { class: `packet ${attack ? "packet-attack" : "packet-normal"}` });
   const ghosts = [];
   if (!still) {
@@ -183,7 +187,7 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   if (still) {
     await wait(STILL_MS * slow);
   } else {
-    await tween(TRAVEL_MS * slow, (t) => {
+    await tween(travel * slow, (t) => {
       const k = ease(t);
       place(along(path, k));
       // Each ghost trails a little further behind; they all catch up on arrival.
@@ -251,9 +255,20 @@ function arrivalRing(layer, p, attack, slow = 1) {
 }
 
 /**
- * Play animations one after another; resolves when the last one has finished.
+ * Play animations one after another (a broadcast's packets at the same time); resolves
+ * when the last one has finished.
  * @param {AnimateOptions} [opts]
  */
 export async function animatePackets(layer, geo, animations, opts = {}) {
-  for (const anim of animations || []) await animatePacket(layer, geo, anim, opts);
+  let together = [];
+  for (const anim of animations || []) {
+    if (anim.together) {
+      together.push(animatePacket(layer, geo, anim, opts));
+      continue;
+    }
+    await Promise.all(together);
+    together = [];
+    await animatePacket(layer, geo, anim, opts);
+  }
+  await Promise.all(together);
 }

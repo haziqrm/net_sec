@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from playground.engine.actions import SetStaticEntry
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
-from playground.engine.state import Network
+from playground.engine.state import Host, Network
 from playground.levels.level import Level
 from playground.shell.commands.arp import ip_key
 from playground.shell.registry import EXIT_MARKER
@@ -26,9 +26,15 @@ INTERCEPT_LABEL = "intercepted (not forwarded)"
 
 # Events that are a host's answer to an ARP packet, and those that are traffic.
 ARP_VERDICTS = ("accepted", "rejected", "ignored")
+ECHOES = ("echo", "echo_reply")
 TRAFFIC = ("delivered", "intercepted", "dropped", "no_entry")
 
 WHY: Dict[str, str] = {
+    "asked": "To send to an IP on its own network a host needs the MAC, so it asks everyone.",
+    "answered": "The owner of the address answers, and the host that asked keeps the answer in its table.",
+    "unanswered": "No host on this network owns that address.",
+    "echo": "A ping asks a host to answer.",
+    "echo_reply": "The host is there: it answered.",
     "sent": "Anyone on the LAN can send an ARP reply; nothing checks who sent it.",
     "accepted": "ARP has no authentication, so the host believed the reply and updated its table.",
     "rejected": "The entry is static (locked), so the host ignores replies that disagree with it.",
@@ -264,17 +270,25 @@ def event_json(event: Event) -> Json:
     }
 
 
-def animations_for(events: Tuple[Event, ...], level: Level) -> List[Json]:
+def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...] = ()) -> List[Json]:
     """The packets to move on the map: one per ARP verdict or arrival, from the events.
 
-    ``path`` is every point the packet passes, hosts and junctions, ends included.
+    ``lan`` are the hosts a broadcast reaches. ``path`` is every point the packet passes, hosts and junctions, ends included.
     """
     out = []
     for e in events:
+        if e.kind == "asked":
+            # A broadcast: one packet to every other host on the LAN, all at the same time.
+            out += [{"from": e.src, "to": h.name, "kind": "arp", "outcome": "asked",
+                     "label": f"who has {e.ip}?", "path": route(level, e.src, h.name), "together": True}
+                    for h in lan if h.name != e.src]
+            continue
         if e.src is None or e.dst is None:
             continue
-        if e.kind in ARP_VERDICTS:
+        if e.kind in ARP_VERDICTS or e.kind == "answered":
             kind, label = "arp", f"{e.ip} is at {e.mac}"
+        elif e.kind in ECHOES:
+            kind, label = "echo", e.payload
         elif e.kind in TRAFFIC:
             kind, label = "traffic", e.payload
         else:
@@ -384,6 +398,12 @@ def traffic_feedback(new: Session, level: Level, event: Event) -> Json:
                    _tip(level, "ip", "Use your own MAC from ip addr. ") + NOTHING_CHANGED)
     return _fb("warn", f"The {event.src} has no ARP entry for {dest}, so nothing was sent.",
                NOTHING_CHANGED)
+
+
+def echo_feedback(event: Event) -> Json:
+    """A ping that was answered."""
+    return _fb("info", f"{event.ip} answered your ping.",
+               "Your machine now knows the MAC it needs to reach it.")
 
 
 # ----- defended replay -----------------------------------------------------
@@ -508,6 +528,8 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         feedback = arp_feedback(new, level, last, changes)
     elif last and last.kind in TRAFFIC:
         feedback = traffic_feedback(new, level, last)
+    elif last and last.kind in ECHOES:
+        feedback = echo_feedback(last)
     elif name == "exit":
         feedback = _fb("info", "There is no exit here. Use Reset to start again.", NOTHING_CHANGED)
     else:
@@ -524,7 +546,7 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         "events": [event_json(e) for e in events],
         "feedback": feedback,
         "changes": changes,
-        "animations": animations_for(events, level),
+        "animations": animations_for(events, level, new.network.lan()),
         "snapshot": snap,
     }
 

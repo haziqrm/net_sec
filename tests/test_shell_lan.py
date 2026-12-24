@@ -1,0 +1,71 @@
+"""Tests for the ARP course's commands, on the usual small network."""
+
+import pytest
+
+from playground.engine.scenarios import (
+    ATTACKER_IP, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
+)
+from playground.shell.registry import COMMANDS
+from playground.shell.session import Session
+
+
+@pytest.fixture
+def shell():
+    return Session(simple_lan())
+
+
+def kinds(session):
+    return [e.kind for e in session.last_events]
+
+
+def ran(session, line):
+    """Run a line that must work; returns its output."""
+    new, output, status = session.step_with_status(line)
+    assert status == "ok", output
+    session.execute(line)
+    return output
+
+
+def refused(session, line):
+    """Run a line that must fail and change nothing; returns its one-line message."""
+    before = session.network
+    _, output, status = session.step_with_status(line)
+    session.execute(line)
+    assert status == "error" and session.network == before
+    (message,) = output
+    return message
+
+
+# ----- ping ------------------------------------------------------------------
+
+def test_ping_asks_for_the_mac_first_then_pings(shell):
+    out = ran(shell, f"ping {GATEWAY_IP}")
+    assert kinds(shell) == ["asked", "answered", "echo", "echo_reply"]
+    assert out == [
+        f"[sim] attacker asks everyone: who has {GATEWAY_IP}?",
+        f"[sim] gateway answers attacker: {GATEWAY_IP} is at {GATEWAY_MAC}",
+        f"64 bytes from {GATEWAY_IP}: icmp_seq=1 time=1 ms",
+    ]
+    assert shell.network.host("attacker").arp_table == {GATEWAY_IP: GATEWAY_MAC}
+    assert [f.payload for f in shell.network.frames[2:]] == ["echo request", "echo reply"]
+
+
+def test_second_ping_uses_the_cached_mac(shell):
+    ran(shell, f"ping {GATEWAY_IP}")
+    ran(shell, f"ping {GATEWAY_IP}")
+    assert kinds(shell) == ["echo", "echo_reply"]
+
+
+@pytest.mark.parametrize("line, message", [
+    ("ping 10.0.0.77", "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
+    ("ping gateway", "gateway is not an IP address. An address looks like 10.0.0.5."),
+    ("ping <ip>", "<ip> is not an IP address. An address looks like 10.0.0.5."),
+    (f"ping {ATTACKER_IP}", f"{ATTACKER_IP} is your own address. Ping another host."),
+])
+def test_ping_that_cannot_work_says_why(shell, line, message):
+    assert refused(shell, line) == message
+
+
+@pytest.mark.parametrize("line", ["ping", f"ping {VICTIM_IP} {GATEWAY_IP}"])
+def test_ping_needs_one_address(shell, line):
+    assert shell.execute(line) == [f"usage: {COMMANDS['ping'].usage}"]
