@@ -15,7 +15,7 @@ function Row({ frame: f }) {
       <td>{f.type}</td>
       <td className="packet-payload">
         {f.encrypted ? <span className="packet-locked"><Mark name="lock" />encrypted</span> : f.payload}
-        {f.fate && <span className={`packet-fate fate-${f.fate}`}>{f.fate}</span>}
+        {f.fate && <> <span className={`packet-fate fate-${f.fate}`}>{f.fate}</span></>}
       </td>
     </tr>
   );

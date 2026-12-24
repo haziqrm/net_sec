@@ -40,7 +40,7 @@
 .summary-btn { grid-area: summary; }
 .goal-line { grid-area: goal; justify-self: end; color: var(--green); text-align: right; }
 .goal-line p { font-size: 0.2rem; line-height: 1.15; text-transform: uppercase; text-shadow: var(--glow-green); }
-.goal-ticks { display: flex; justify-content: flex-end; gap: 0.2rem; margin: 0.06rem 0 0; padding: 0; list-style: none; color: var(--chrome); font-size: 0.16rem; text-transform: uppercase; }
+.goal-ticks { display: flex; justify-content: flex-end; gap: 0.2rem; margin: 0.06rem 0 0; padding: 0; list-style: none; color: var(--chrome); font-size: 0.175rem; text-transform: uppercase; }
 .goal-ticks li { display: inline-flex; align-items: center; gap: 0.06rem; }
 .goal-ticks .met { color: var(--green); }
 
@@ -152,10 +152,11 @@
 .defence-body p { flex: 1 0 100%; color: var(--chrome); font-size: 0.175rem; line-height: 1.25; }
 /* ----- command list: click one to put it in the terminal ----- */
 .command-panel { flex: none; }
-.command-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0.02rem 0.1rem; margin: 0; padding: 0.07rem 0.08rem; list-style: none; }
-.command { display: block; width: 100%; padding: 0.04rem 0.1rem; border: 0; text-align: left; text-transform: none; font-size: 0.17rem; line-height: 1.15; }
-.command code { display: block; color: var(--green); white-space: nowrap; }
-.command span { display: block; color: var(--chrome); font-size: 0.155rem; }
+/* As tall as eight commands on every level, so the map keeps its size. */
+.command-list { display: grid; align-content: space-between; min-height: 1.97rem; margin: 0; padding: 0.06rem 0.08rem; list-style: none; }
+.command { display: flex; gap: 0.2rem; width: 100%; padding: 0.012rem 0.1rem; border: 0; text-align: left; text-transform: none; font-size: 0.185rem; line-height: 1.12; white-space: nowrap; }
+.command code { min-width: 1.75rem; color: var(--green); }
+.command span { color: var(--chrome); }
 .command:focus-visible { outline-offset: -2px; }
 
 .chip { padding: 0.02rem 0.08rem; border: var(--line-nested) solid var(--green); color: var(--green); font-size: 0.155rem; line-height: 1.2; text-transform: uppercase; }
@@ -194,7 +195,7 @@
 .terminal-box { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-deep); }
 .terminal { flex: 1; min-height: 0; overflow-y: auto; padding: 0.2rem 0.24rem; font-size: 0.2rem; line-height: 1.2; cursor: text; }
 #term-out div { white-space: pre-wrap; overflow-wrap: anywhere; }
-.own-address { margin-left: auto; font-size: 0.165rem; white-space: nowrap; }
+.own-address { margin-left: auto; font-size: 0.175rem; white-space: nowrap; }
 .own-address span { margin-left: 0.08rem; }
 .terminal code { color: var(--green); }
 .term-echo .prompt, .term-replay .prompt { margin-right: 0.1rem; }
@@ -236,26 +237,26 @@
 .controls .danger { font-size: 0.225rem; }
 
 /* ----- packets your machine saw ----- */
-.packet-panel { flex: none; height: 1.95rem; display: flex; flex-direction: column; }
+.packet-panel { flex: none; height: 2.1rem; display: flex; flex-direction: column; }
 .packet-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .packet-scroll:focus-visible { outline-offset: -3px; }
-#packets { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.155rem; line-height: 1.25; }
-#packets th { position: sticky; top: 0; padding: 0.05rem 0.05rem 0.03rem; background: var(--bg); color: var(--chrome); font-weight: 400; text-align: left; text-transform: uppercase; }
-#packets td { padding: 0.025rem 0.05rem; color: var(--chrome); vertical-align: top; white-space: nowrap; }
-#packets th:first-child, #packets td:first-child { padding-left: 0.12rem; }
+#packets { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.172rem; line-height: 1.2; }
+#packets th { position: sticky; top: 0; padding: 0.05rem 0.03rem 0.03rem; background: var(--bg); color: var(--chrome); font-weight: 400; text-align: left; text-transform: uppercase; }
+#packets td { padding: 0.02rem 0.03rem; color: var(--chrome); vertical-align: top; white-space: nowrap; }
+#packets th:first-child, #packets td:first-child { padding-left: 0.07rem; }
 #packets th:nth-child(1) { width: 0.36rem; }
-#packets th:nth-child(2), #packets th:nth-child(3) { width: 1.13rem; }
+#packets th:nth-child(2), #packets th:nth-child(3) { width: 1.22rem; }
 #packets th:nth-child(4) { width: 0.5rem; }
 #packets td.packet-payload { color: var(--fg); white-space: normal; overflow-wrap: anywhere; }
-#packets .chip { padding: 0 0.04rem; font-size: 0.14rem; }
+#packets .chip { padding: 0 0.04rem; font-size: 0.165rem; }
 #packets .is-taken .packet-payload { color: var(--green); }
-.packet-fate { display: inline-block; margin-left: 0.1rem; white-space: nowrap; color: var(--chrome); text-transform: uppercase; }
+.packet-fate { display: inline-block; white-space: nowrap; color: var(--chrome); text-transform: uppercase; }
 .packet-locked { display: inline-flex; align-items: center; gap: 0.06rem; color: var(--chrome); }
-.packet-empty { padding: 0.08rem 0.14rem; color: var(--chrome); font-size: 0.165rem; }
+.packet-empty { padding: 0.08rem 0.14rem; color: var(--chrome); font-size: 0.175rem; }
 
 /* ----- event log: oldest first, one line per entry; details expand ----- */
 .log-panel { flex: none; height: 1.95rem; display: flex; flex-direction: column; }
-.log { position: relative; flex: 1; min-height: 0; overflow-y: auto; margin: 0.1rem 0; padding: 0 0.12rem; list-style: none; font-size: 0.17rem; }
+.log { position: relative; flex: 1; min-height: 0; overflow-y: auto; margin: 0.1rem 0; padding: 0 0.12rem; list-style: none; font-size: 0.175rem; }
 .log-line { position: relative; display: block; padding: 0.02rem 0.1rem 0.02rem 0.3rem; line-height: 1.25; overflow-wrap: anywhere; }
 .log-line > span { margin-right: 0.1rem; }
 summary.log-line { list-style: none; cursor: pointer; }
