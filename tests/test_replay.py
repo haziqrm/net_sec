@@ -1,9 +1,12 @@
 """Tests for the defended replay: the student's winning lines re-run with a static ARP entry."""
 
+from dataclasses import replace
+
 import pytest
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
 from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
+from playground.server.app import create_app
 from playground.server.view import build_replay, winning_lines
 from tests.client import new_client
 
@@ -94,8 +97,23 @@ def test_replay_endpoint_does_not_touch_the_live_game(client):
     ]
 
 
-def test_replay_endpoint_before_winning_uses_recorded_solution(client):
-    assert client.post("/api/replay").json()["source"] == "recorded"
+def test_replay_is_refused_until_the_level_is_won(client):
+    for body in (None, {"mode": "defended"}):
+        r = client.post("/api/replay", json=body) if body else client.post("/api/replay")
+        assert r.status_code == 403 and "arpspoof" not in r.text
+    client.post("/api/command", json={"line": SPOOF})
+    assert client.post("/api/replay").status_code == 403  # poisoned, but nothing captured yet
+    client.post("/api/command", json={"line": "wait"})
+    assert client.post("/api/replay").status_code == 200
+    client.post("/api/reset")
+    assert client.post("/api/replay").status_code == 403
+
+
+def test_worked_example_is_there_only_when_the_level_has_one(client):
+    assert client.post("/api/replay", json={"mode": "example"}).status_code == 200
+    without = new_client(create_app(replace(LEVEL, walkthrough=())))
+    assert without.post("/api/replay", json={"mode": "example"}).status_code == 404
+    assert without.get("/api/state").json()["snapshot"]["level"]["has_example"] is False
 
 
 # ----- the worked example ----------------------------------------------------
@@ -157,7 +175,7 @@ def test_default_replay_reports_its_mode():
 
 def test_example_endpoint_does_not_touch_the_live_game(client):
     client.post("/api/command", json={"line": "ip addr"})
-    client.post("/api/hint", json={"step": 1, "level": 1})
+    client.post("/api/hint", json={"step": 1})
     before = client.get("/api/state").json()
 
     r = client.post("/api/replay", json={"mode": "example"})

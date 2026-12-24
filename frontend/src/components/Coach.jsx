@@ -60,7 +60,7 @@ function WithCode({ text }) {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
-/** @param {{message: ?CoachMessage, onDismiss: () => void, onNextHint: () => void, onExample: () => void}} props */
+/** @param {{message: ?CoachMessage, onDismiss: () => void, onNextHint: () => void, onExample: ?(() => void)}} props */
 export default function Coach({ message, onDismiss, onNextHint, onExample }) {
   const closeRef = useRef(null);
   const kind = message && message.kind;
@@ -72,7 +72,7 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
     : "Last command";
 
   const next = () => {
-    // The Next button goes away on the last hint; keep focus inside the card.
+    // The Next button goes away once the last hint arrives; keep focus inside the card.
     if (message.hint + 1 >= message.total) closeRef.current?.focus();
     onNextHint();
   };
@@ -91,9 +91,11 @@ export default function Coach({ message, onDismiss, onNextHint, onExample }) {
                 ) : (
                   <div className="coach-offer">
                     <span className="coach-detail">Last hint. Still stuck?</span>
-                    <button id="hint-example-btn" type="button" className="key coach-next" onClick={onExample}>
-                      Worked example
-                    </button>
+                    {onExample && (
+                      <button id="hint-example-btn" type="button" className="key coach-next" onClick={onExample}>
+                        Worked example
+                      </button>
+                    )}
                   </div>
                 )}
               </>

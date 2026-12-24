@@ -1,5 +1,6 @@
 """Graded hints in the level data: shape, content rules, and how they reach the page."""
 
+import json
 import re
 
 import pytest
@@ -27,37 +28,49 @@ def test_code_in_hints_is_an_allowed_command(step, level, text):
         assert code.split()[0] in LEVEL.allowed, code
 
 
-def test_hints_are_in_the_snapshot():
-    snap = new_client().get("/api/state").json()["snapshot"]
-    assert snap["level"]["hints"] == [list(s.hints) for s in LEVEL.goal_steps]
-
-
 @pytest.fixture
 def client():
     return new_client()
 
 
-def test_hints_used_are_recorded_in_order(client):
-    assert client.post("/api/hint", json={"step": 1, "level": 1}).status_code == 200
-    r = client.post("/api/hint", json={"step": 1, "level": 2}).json()
-    assert [(h["step"], h["level"]) for h in r["hints_used"]] == [(1, 1), (1, 2)]
-    assert all("clock" in h for h in r["hints_used"])
+def ask(client, step, **extra):
+    return client.post("/api/hint", json={"step": step, **extra})
 
 
-def test_reset_clears_hints_used(client):
-    client.post("/api/hint", json={"step": 2, "level": 1})
+def test_hint_text_and_solution_are_not_sent_before_they_are_asked_for(client):
+    reset = client.post("/api/reset")
+    for response in (reset, client.get("/api/state"), client.post("/api/command", json={"line": "help"})):
+        body = response.text
+        for _, _, hint in ALL_HINTS:
+            assert json.dumps(hint)[1:-1] not in body
+        for line in LEVEL.solution:
+            assert "arpspoof -t" not in line or line not in body
+        for step in LEVEL.walkthrough:
+            assert json.dumps(step.caption)[1:-1] not in body
+    level = client.get("/api/state").json()["snapshot"]["level"]
+    assert "hints" not in level and level["hint_counts"] == [3, 3] and level["has_example"] is True
+
+
+def test_hints_come_one_at_a_time_in_order(client):
+    for n, text in enumerate(LEVEL.goal_steps[0].hints, start=1):
+        assert ask(client, 1).json() == {"step": 1, "level": n, "total": 3, "text": text}
+    assert ask(client, 1).status_code == 422  # there is no fourth
+    assert ask(client, 2).json()["level"] == 1  # each step counts on its own
+
+
+def test_reset_starts_the_hints_again(client):
+    ask(client, 1)
+    ask(client, 1)
     client.post("/api/reset")
-    r = client.post("/api/hint", json={"step": 1, "level": 1}).json()
-    assert [(h["step"], h["level"]) for h in r["hints_used"]] == [(1, 1)]
+    assert ask(client, 1).json()["level"] == 1
 
 
-@pytest.mark.parametrize("body", [{"step": 0, "level": 1}, {"step": 1, "level": 0}, {"step": 3, "level": 1},
-                                  {"step": 1, "level": 4}, {"step": "x", "level": 1}, {}])
-def test_out_of_range_hint_is_rejected(client, body):
+@pytest.mark.parametrize("body", [{"step": 0}, {"step": 3}, {"step": "x"}, {}])
+def test_a_hint_for_no_such_step_is_rejected(client, body):
     assert client.post("/api/hint", json=body).status_code == 422
 
 
 def test_hint_does_not_change_the_game(client):
     before = client.get("/api/state").json()
-    client.post("/api/hint", json={"step": 1, "level": 3})
+    ask(client, 1)
     assert client.get("/api/state").json() == before

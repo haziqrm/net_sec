@@ -20,7 +20,7 @@
 // of the interface (tour/). Leaving either resets the level, so the log clock and the
 // terminal start clean.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getReplay, getState, postHint, resetGame, sendCommand } from "../api.js";
+import { getHint, getReplay, getState, resetGame, sendCommand } from "../api.js";
 import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
 import { useTheme } from "../hooks/useTheme.js";
@@ -136,8 +136,10 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // address until ip addr works, and the other hosts' addresses until arp-scan does.
   const discovered = useRef({ self: false, scan: false });
 
-  // Hints: for each goal step, how many levels the student has opened (0 to 3).
+  // Hints: for each goal step, the hint cards opened so far. The server sends each one
+  // only when it is asked for. A reset puts a new list here.
   const hintsShown = useRef([]);
+  const hintLoading = useRef(false);
 
   // ----- terminal and log helpers (append only) ---------------------------------
   const id = () => ++nextId.current;
@@ -503,41 +505,40 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   };
 
   // ----- hints -------------------------------------------------------------------
-  // Hint opens the first unmet goal step at the level the student last reached (level 1
-  // the first time). Next hint goes one level further. Each level is recorded once.
+  // Hint opens the first unmet goal step at the hint the student last reached (the first
+  // one to begin with). Next hint goes one further. Each hint is fetched, and recorded by
+  // the server, once.
 
-  const hintCard = (step, hint) => {
-    const hints = level.hints[step];
-    return { kind: "hint", step, hint, total: hints.length, text: hints[hint - 1] };
-  };
-
-  const recordHint = async (step, hint) => {
-    hintsShown.current[step] = hint;
-    addLog({ level: "info", text: `Hint used (step ${step + 1}, level ${hint})` });
+  const fetchHint = async (step) => {
+    if (hintLoading.current) return;
+    hintLoading.current = true;
+    const opened = hintsShown.current;
     try {
-      await postHint(step + 1, hint);
+      const h = await getHint(step + 1);
+      if (hintsShown.current !== opened) return; // the level was reset meanwhile
+      const card = { kind: "hint", step, hint: h.level, total: h.total, text: h.text };
+      opened[step] = [...(opened[step] || []), card];
+      addLog({ level: "info", text: `Hint used (step ${step + 1}, level ${h.level})` });
+      setCoach(card);
     } catch (err) {
       logNote(err.message, "error");
+    } finally {
+      hintLoading.current = false;
     }
   };
 
   const openHint = () => {
     if (!level || !gameSnap || gameSnap.goal.met || replaying.current) return;
     const step = gameSnap.goal.steps.findIndex((s) => !s.met);
-    if (step < 0 || !level.hints[step] || !level.hints[step].length) return;
-    let shown = hintsShown.current[step] || 0;
-    if (!shown) {
-      shown = 1;
-      recordHint(step, shown);
-    }
-    setCoach(hintCard(step, shown));
+    if (step < 0 || !level.hint_counts[step]) return;
+    const opened = hintsShown.current[step];
+    if (opened) setCoach(opened[opened.length - 1]);
+    else fetchHint(step);
   };
 
   const nextHint = () => {
     if (!coach || coach.kind !== "hint" || coach.hint >= coach.total) return;
-    const hint = coach.hint + 1;
-    recordHint(coach.step, hint);
-    setCoach(hintCard(coach.step, hint));
+    fetchHint(coach.step);
   };
 
   // ----- wiring --------------------------------------------------------------------
@@ -686,7 +687,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
           onHint={openHint}
           onNextHint={nextHint}
           hintDisabled={!gameSnap || gameSnap.goal.met || !!walk}
-          onExample={askExample}
+          onExample={level && !level.has_example ? null : askExample}
           exampleDisabled={!level || !!walk}
         />
         <EventLog entries={log} />

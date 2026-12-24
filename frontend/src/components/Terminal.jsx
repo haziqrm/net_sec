@@ -21,7 +21,7 @@ export const PROMPT = "attacker#";
  *   onNextHint: () => void,
  *   hintDisabled: boolean,
  *   readOnly: ?("defended"|"example"),
- *   onExample: () => void,
+ *   onExample: ?(() => void),   null when the level has no worked example
  *   exampleDisabled: boolean,
  * }} props
  */
@@ -125,9 +125,11 @@ export default function Terminal({
       </div>
       <div className="controls">
         <button id="hint-btn" type="button" className="key primary" disabled={hintDisabled} onClick={onHint}>Hint</button>
-        <button id="example-btn" type="button" className="key" disabled={exampleDisabled} onClick={onExample}>
-          Worked Example
-        </button>
+        {onExample && (
+          <button id="example-btn" type="button" className="key" disabled={exampleDisabled} onClick={onExample}>
+            Worked Example
+          </button>
+        )}
         <button id="reset-btn" type="button" className="key danger" onClick={onReset}>Reset</button>
       </div>
     </section>

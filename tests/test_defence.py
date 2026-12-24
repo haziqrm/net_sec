@@ -56,11 +56,10 @@ def test_reset_with_no_body_or_defence_false_is_undefended(client):
     assert gateway_row(client.get("/api/state").json()["snapshot"])["mac"] == ATTACKER_MAC
 
 
-def test_defended_reset_clears_hints_used(client):
-    client.post("/api/hint", json={"step": 1, "level": 1})
+def test_defended_reset_starts_the_hints_again(client):
+    client.post("/api/hint", json={"step": 1})
     client.post("/api/reset", json={"defence": True})
-    r = client.post("/api/hint", json={"step": 1, "level": 1}).json()
-    assert len(r["hints_used"]) == 1
+    assert client.post("/api/hint", json={"step": 1}).json()["level"] == 1
 
 
 @pytest.mark.parametrize("body", [{"defence": "maybe"}, {"defence": [1]}])

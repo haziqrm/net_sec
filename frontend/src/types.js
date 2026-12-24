@@ -8,7 +8,9 @@
  * @property {string[]} briefing    one paragraph per item
  * @property {string} goal_text
  * @property {string[]} allowed     commands allowed in the level
- * @property {string[][]} hints      per goal step: [nudge, pointer, command shape]; `code` in backticks
+ * @property {number[]} hint_counts  hints per goal step; the text comes from POST /api/hint
+ * @property {boolean} has_example   the level has a worked example
+ * @property {?{host: string, of: string}} defence_locks  whose entry the defence locks, and for whom
  */
 
 /**

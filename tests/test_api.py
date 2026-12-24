@@ -202,7 +202,7 @@ def test_command_for_the_current_game_runs(client):
 def test_hint_and_replay_check_the_game_too(client):
     mine = client.post("/api/reset").json()["game"]
     client.post("/api/reset")
-    assert client.post("/api/hint", json={"step": 1, "level": 1, "game": mine}).status_code == 409
+    assert client.post("/api/hint", json={"step": 1, "game": mine}).status_code == 409
     assert client.post("/api/replay", json={"mode": "defended", "game": mine}).status_code == 409
     # The worked example does not touch the live game; it is still served.
     assert client.post("/api/replay", json={"mode": "example", "game": mine}).status_code == 200

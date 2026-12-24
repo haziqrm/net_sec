@@ -26,11 +26,14 @@ from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import Level
 from playground.levels.registry import levels_json, playable
 from playground.server.sessions import Sessions, valid_token
-from playground.server.view import build_example, build_replay, run_line, snapshot
+from playground.server.view import build_example, build_replay, goal_json, run_line, snapshot
 from playground.shell.session import Session
 
 MAX_LINE = 200
 NO_SESSION = "This page has no session. Reload it to start one."
+NOT_DONE = "Finish the level first: this replay shows the winning commands."
+NO_EXAMPLE = "This level has no worked example."
+NO_HINT = "No more hints for that step."
 UNKNOWN_LEVEL = "No such level, or it is not available yet."
 REPLACED = ("This game was restarted from another tab or window, so this page is out of date. "
             "Press Reset to start again here.")
@@ -65,10 +68,9 @@ class ReplayIn(BaseModel):
 
 
 class HintIn(BaseModel):
-    """A hint the student has just opened: goal step and hint level, both from 1."""
+    """Ask for the next hint for a goal step, counted from 1."""
 
     step: int = Field(ge=1)
-    level: int = Field(ge=1)
     game: Optional[int] = None
 
 
@@ -86,7 +88,7 @@ class Game:
         self.session: Session = level.new_session()
         # Whether the live game was started with the level's defence applied.
         self.defence = False
-        # Hints opened in this game, in order. Kept in memory only, for later logging.
+        # Hints opened in this game, in order, as {step, level}, both from 1.
         self.hints_used: List[Dict[str, int]] = []
         # Which game this is: a new number on every reset.
         self.number = 1
@@ -121,26 +123,36 @@ class Game:
             self.session, response = run_line(self.level, self.session, line, defence=self.defence)
             return response
 
-    def hint(self, step: int, level: int, game: Optional[int] = None) -> Dict[str, Any]:
-        """Record that hint ``level`` of goal step ``step`` was shown."""
-        steps = self.level.goal_steps
-        if step > len(steps) or level > len(steps[step - 1].hints):
-            raise HTTPException(status_code=422, detail="No such hint.")
+    def hint(self, step: int, game: Optional[int] = None) -> Dict[str, Any]:
+        """The next hint for goal step ``step``, which is recorded as used.
+
+        Hints come in order, one at a time; there is no way to ask for a later one.
+        """
         with self.lock:
             self.check(game)
-            self.hints_used.append({"step": step, "level": level, "clock": self.session.network.clock})
-            return {"hints_used": list(self.hints_used)}
+            steps = self.level.goal_steps
+            hints = steps[step - 1].hints if step <= len(steps) else ()
+            level = sum(1 for h in self.hints_used if h["step"] == step) + 1
+            if level > len(hints):
+                raise HTTPException(status_code=422, detail=NO_HINT)
+            self.hints_used.append({"step": step, "level": level})
+            return {"step": step, "level": level, "total": len(hints), "text": hints[level - 1]}
 
     def replay(self, mode: str = "defended", game: Optional[int] = None) -> Dict[str, Any]:
         """Frames for the walkthrough player. The live session is not changed.
 
-        ``defended`` re-runs the winning lines against the defended network;
-        ``example`` plays the level's worked example on an undefended copy.
+        ``defended`` re-runs the winning lines against the defended network, so it is
+        refused until this game has been won. ``example`` plays the level's worked
+        example on an undefended copy, at any time, if the level has one.
         """
         if mode == "example":
+            if not self.level.walkthrough:
+                raise HTTPException(status_code=404, detail=NO_EXAMPLE)
             return build_example(self.level)
         with self.lock:
             self.check(game)
+            if not goal_json(self.session.network, self.level)["met"]:
+                raise HTTPException(status_code=403, detail=NOT_DONE)
             history = self.session.history
         return build_replay(self.level, history)
 
@@ -173,7 +185,7 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST) -> Fa
 
     @app.post("/api/hint")
     def hint(body: HintIn, game: Game = Depends(game_for)) -> Dict[str, Any]:
-        return game.hint(body.step, body.level, body.game)
+        return game.hint(body.step, body.game)
 
     @app.post("/api/replay")
     def replay(body: Optional[ReplayIn] = None, game: Game = Depends(game_for)) -> Dict[str, Any]:

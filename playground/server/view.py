@@ -217,7 +217,9 @@ def snapshot(
         "level": {
             "id": level.id, "title": level.title, "briefing": list(level.briefing),
             "goal_text": level.goal_text, "allowed": sorted(level.allowed),
-            "hints": [list(s.hints) for s in level.goal_steps],
+            # Only how many: the text is sent one hint at a time, when asked for.
+            "hint_counts": [len(s.hints) for s in level.goal_steps],
+            "has_example": bool(level.walkthrough),
             "intro": {"beats": list(level.intro.beats), "scene": list(level.intro.scene)},
             "tour_notes": dict(level.tour_notes),
             "defence_locks": locked_by_defence(net, level),

@@ -26,9 +26,9 @@ export async function api(method, path, body) {
     throw new Error(path === "/api/command" ? "The server could not accept that line (max 200 characters)."
       : "The server could not accept that request.");
   }
-  if (res.status === 409) {
+  if (res.status === 403 || res.status === 404 || res.status === 409) {
     const { detail } = await res.json().catch(() => ({ detail: "" }));
-    throw new Error(detail || REPLACED);
+    throw new Error(detail || (res.status === 409 ? REPLACED : `Server error ${res.status}.`));
   }
   if (!res.ok) throw new Error(`Server error ${res.status}.`);
   return res.json();
@@ -72,9 +72,9 @@ export const sendCommand = (line) => api("POST", "/api/command", { line, game })
 export const getReplay = (mode = "defended") => api("POST", "/api/replay", { mode, game });
 
 /**
- * Record that a hint was shown. Steps and levels count from 1.
+ * The next hint for a goal step (steps count from 1). The server sends them in order,
+ * one at a time, and records each one.
  * @param {number} step
- * @param {number} level
- * @returns {Promise<{hints_used: {step: number, level: number, clock: number}[]}>}
+ * @returns {Promise<{step: number, level: number, total: number, text: string}>}
  */
-export const postHint = (step, level) => api("POST", "/api/hint", { step, level, game });
+export const getHint = (step) => api("POST", "/api/hint", { step, game });
