@@ -185,15 +185,9 @@ class Page:
           await new Promise(r => setTimeout(r, %d));
           return document.getElementById('status-line').textContent; })()""" % (json.dumps(lines), wait_ms))
 
-    SETTLED = "!document.documentElement.hasAttribute('data-changing')"
-
     def click(self, element_id, wait_s):
-        """Click, once any change of page is over (clicks are ignored until then), then wait
-        for ``wait_s`` and for the change this click starts, if any."""
-        self.wait_for(self.SETTLED, 3)
         self.eval(f"document.getElementById('{element_id}').click(); 1")
         time.sleep(wait_s)
-        self.wait_for(self.SETTLED, 3)
 
     def wait_for(self, expr, timeout_s=20):
         """Poll until a JS expression is truthy; returns whether it became so."""
@@ -517,19 +511,6 @@ def run_layout(page, out):
               " && getComputedStyle(document.querySelector('.glass')).display === 'none'"), "FX button: effects off, flat and still")
         page.click("fx-btn", 0.2)
         check(page.eval(moving), "FX button: effects on again")
-        # Changing view: one short tear, with clicks ignored until it is over; a fade without effects.
-        change = """(async () => { const root = document.documentElement, btn = document.getElementById('briefing-btn');
-            const open = () => btn.getAttribute('aria-expanded'); const was = open(); let tore = false; const t = performance.now();
-            btn.click(); btn.click();
-            while (root.hasAttribute('data-changing')) { tore = tore || root.hasAttribute('data-tear'); btn.click();
-              await new Promise(r => requestAnimationFrame(r)); }
-            return {ms: performance.now() - t, tore, once: open() !== was}; })()"""
-        r = page.eval(change)
-        check(r["tore"] and r["once"] and r["ms"] >= 300, f"view change: the picture tears once, extra clicks ignored ({r})")
-        page.click("fx-btn", 0.2)
-        r = page.eval(change)
-        check(not r["tore"] and r["once"] and r["ms"] < 300, f"effects off: a plain fade ({r})")
-        page.click("fx-btn", 0.2)
         # Type: one monospace face throughout, the map included, and it has loaded.
         fonts = page.eval("""(() => [...document.querySelectorAll('body, .map-panel h2, #status-line, #log .log-text, '
             + '#node-victim .node-role, #node-victim .node-addr, #term')]

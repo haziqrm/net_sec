@@ -14,8 +14,6 @@
 [data-fx="on"] body { background: var(--bezel); }
 [data-fx="on"] #screen { border-radius: var(--crt-radius); }
 [data-fx="on"][data-curve] #screen { filter: url("#crt-curve"); }
-[data-fx="on"][data-curve][data-tear] #screen { filter: url("#crt-tear"); }
-[data-fx="on"][data-curve][data-tear] dialog[open] { filter: url("#crt-tear-card"); }
 .crt-filters { position: absolute; width: 0; height: 0; }
 
 .crt, .glass { position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: none; }
@@ -29,14 +27,6 @@
 }
 .crt > .crt-roll { inset: 0 0 auto; height: 18vh; background: linear-gradient(to bottom, transparent, rgba(217, 255, 210, 0.035) 80%, transparent); }
 [data-motion="reduce"] .crt-roll { display: none; }
-/* the bright line that runs down while a page changes */
-.crt > .crt-sweep {
-  inset: -3px 0 auto;
-  height: 3px;
-  opacity: 0;
-  background: #e9ffe4;
-  box-shadow: 0 0 0.12rem 0.03rem var(--green);
-}
 .crt-flicker { background: #000000; opacity: 0; }
 
 .glass {

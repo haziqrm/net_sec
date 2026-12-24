@@ -2,9 +2,7 @@
 // layers, from the bottom up:
 //
 //   #screen   everything the page draws, then the .crt layer (grain, scanlines, the slow
-//             refresh bar, flicker). One SVG filter bends all of it at once; while a page
-//             changes (transition.js) another one also cuts it into slices that slip
-//             sideways, and brightens or dims it.
+//             refresh bar, flicker). One SVG filter bends all of it at once.
 //   .glass    vignette, inner shadow and a faint highlight, on top and not bent.
 //
 // The filter bends only the picture: a click still lands where things were before
@@ -24,12 +22,9 @@ const JITTER_HZ_SLOW = 3;   // used while frames take too long
 const GRAIN_HZ = 13;
 const GRAIN_CELL = 3;       // one grain covers this many pixels
 const ROLL_S = 9;           // the refresh bar's trip down the screen
-const SLIP_PX = [5, 20];    // how far a slice slips sideways
-const BANDS = 5;
 const SIGNAL = { busy: { speed: 95, period: 32 }, quiet: { speed: 12, period: 34 } }; // map units a second
 
 const root = document.documentElement;
-const between = ([lo, hi]) => lo + Math.random() * (hi - lo);
 
 /** @param {string} name @param {Record<string, any>} [attrs] @param {Element[]} [children] */
 function svg(name, attrs = {}, children = []) {
@@ -78,8 +73,6 @@ function displacementMap(w, h, scale) {
 const FULL = { filterUnits: "objectBoundingBox", x: 0, y: 0, width: 1, height: 1, "color-interpolation-filters": "sRGB" };
 const maps = [];    // the feImage of each bending filter
 const bends = [];   // and its feDisplacementMap
-/** The two tearing filters: the whole screen, and the card open on top of it, if any. */
-const torn = [];
 let turbulence = null;
 let wobble = null;
 
@@ -91,24 +84,11 @@ function addFilters() {
     bends.push(move);
     return [map, move];
   };
-  const tearing = (id, bent) => {
-    const bands = Array.from({ length: BANDS }, (_, n) => svg("feOffset", { in: "SourceGraphic", x: 0, width: "100%", result: `band${n}` }));
-    const light = ["R", "G", "B"].map((c) => svg(`feFunc${c}`, { type: "linear", slope: 1 }));
-    torn.push({ bands, light, card: !bent });
-    return svg("filter", { id, ...FULL }, [
-      ...bands,
-      svg("feMerge", { result: "cut" }, bands.map((_, n) => svg("feMergeNode", { in: `band${n}` }))),
-      svg("feComponentTransfer", { in: "cut", result: "lit" }, light),
-      ...(bent ? bend("lit") : []),
-    ]);
-  };
   turbulence = svg("feTurbulence", { type: "fractalNoise", baseFrequency: "0.035 0.09", numOctaves: 1, seed: 1, result: "noise" });
   wobble = svg("feDisplacementMap", { in: "SourceGraphic", in2: "noise", scale: 0, xChannelSelector: "R", yChannelSelector: "G", result: "drawn" });
 
   document.body.append(svg("svg", { class: "crt-filters", "aria-hidden": "true" }, [
     svg("filter", { id: "crt-curve", ...FULL }, bend("SourceGraphic")),
-    tearing("crt-tear", true),
-    tearing("crt-tear-card", false),
     // Lines, icons and borders: a wobble, and a glow in the drawing's own colour.
     svg("filter", { id: "crt-line", x: "-15%", y: "-15%", width: "130%", height: "130%", "color-interpolation-filters": "sRGB" }, [
       turbulence,
@@ -154,7 +134,6 @@ function addLayers() {
   layer.grain = add(crt, "crt-grain", "canvas");
   add(crt, "crt-lines");
   layer.roll = add(crt, "crt-roll");
-  layer.sweep = add(crt, "crt-sweep");
   layer.flicker = add(crt, "crt-flicker");
   add(document.body, "glass");
 }
@@ -187,57 +166,6 @@ let nextJitter = 0;
 let nextGrain = 0;
 let grainNo = 0;
 
-// ----- tearing, for a change of page (transition.js) -----------------------------------
-
-/** Where the picture is cut, as shares of its height, and how far each band slips. */
-let cuts = [0, 1];
-let slips = [0];
-
-/** Cut the picture somewhere else: 3 to 5 of the bands slip, each its own way. */
-export function newTear() {
-  const inner = Array.from({ length: BANDS - 1 }, (_, i) => (i + 0.6 + Math.random() * 0.8) / BANDS);
-  cuts = [0, ...inner, 1];
-  const still = new Set(Array.from({ length: Math.floor(Math.random() * 3) }, () => Math.floor(Math.random() * BANDS)));
-  slips = Array.from({ length: BANDS }, (_, i) => (still.has(i) ? 0 : between(SLIP_PX) * (Math.random() < 0.5 ? -1 : 1)));
-}
-
-/** Whether the picture can tear; otherwise pages change with a plain fade. */
-export const canTear = () => root.getAttribute("data-fx") === "on" && root.hasAttribute("data-curve") && !reducedMotion();
-
-/**
- * Draw one frame of tearing.
- * @param {{shift?: number, roll?: number, light?: number, grain?: number, line?: number}} f
- *   share of the full slip, how far down the picture sits (share of its height),
- *   brightness (1 is normal), grain opacity, and where the bright line is (0 top, 1 bottom)
- */
-export function tear({ shift = 0, roll = 0, light = 1, grain, line }) {
-  for (const { bands, light: funcs, card } of torn) {
-    const h = card ? document.querySelector("dialog[open]")?.clientHeight : window.innerHeight;
-    if (!h) continue;
-    bands.forEach((band, i) => {
-      const top = Math.round((cuts[i] ?? 1) * h);
-      band.setAttribute("y", String(top));
-      band.setAttribute("height", String(Math.round((cuts[i + 1] ?? 1) * h) - top + (i === BANDS - 1 ? 4 : 0)));
-      band.setAttribute("dx", (shift * (slips[i] || 0)).toFixed(1));
-      band.setAttribute("dy", (roll * h).toFixed(1));
-    });
-    for (const func of funcs) func.setAttribute("slope", light.toFixed(3));
-  }
-  if (grain !== undefined) {
-    layer.grain.style.opacity = grain.toFixed(3);
-    drawGrain(++grainNo);
-  }
-  layer.sweep.style.opacity = line === undefined ? "0" : "1";
-  layer.sweep.style.transform = `translateY(${((line || 0) * 100).toFixed(1)}vh)`;
-  root.setAttribute("data-tear", "");
-}
-
-export function clearTear() {
-  root.removeAttribute("data-tear");
-  layer.grain.style.opacity = "";
-  layer.sweep.style.opacity = "0";
-}
-
 function tick(now) {
   frame = requestAnimationFrame(tick);
   if (last) pace += (Math.min(100, now - last) - pace) * 0.05;
@@ -258,16 +186,6 @@ function tick(now) {
     const along = (now / 1000) * speed - Number(line.getAttribute("data-from"));
     line.setAttribute("stroke-dashoffset", (-(along % period)).toFixed(1));
   }
-}
-
-/** Tear once with nothing shifted, or the first change of page drops frames. */
-function warmUp() {
-  if (!canTear()) return;
-  newTear();
-  tear({});
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (!root.hasAttribute("data-changing")) clearTear();
-  }));
 }
 
 /** Start or stop the loop to match the switches and whether the tab is showing. */
@@ -299,7 +217,6 @@ export function setupCrt() {
     clearTimeout(resizing);
     resizing = window.setTimeout(fit, 120);
   });
-  warmUp();
   document.addEventListener("visibilitychange", settle);
   new MutationObserver(settle).observe(root, { attributes: true, attributeFilter: ["data-fx", "data-motion"] });
   settle();
