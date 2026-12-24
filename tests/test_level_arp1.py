@@ -17,7 +17,7 @@ def test_new_session_uses_level_scenario_and_allowed_commands():
 def test_allowed_commands_are_all_registered():
     from playground.shell.registry import COMMANDS
 
-    assert LEVEL.allowed <= set(COMMANDS)
+    assert set(LEVEL.allowed) <= set(COMMANDS)
 
 
 def test_goal_not_met_at_start():

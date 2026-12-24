@@ -35,7 +35,7 @@ def victim_gateway_mac(snap):
 def test_state_starts_fresh(client):
     snap = client.get("/api/state").json()["snapshot"]
     assert snap["level"]["id"] == "arp-1"
-    assert snap["level"]["briefing"] == list(LEVEL.briefing)
+    assert snap["level"]["intro"]["text"] == LEVEL.intro.text
     assert snap["goal"]["met"] is False
     assert victim_gateway_mac(snap) == GATEWAY_MAC
 
@@ -209,7 +209,7 @@ def test_hint_checks_the_game_too(client):
 
 def test_level_carries_its_intro_and_tour_notes_without_addresses(client):
     level = client.post("/api/reset", json={}).json()["snapshot"]["level"]
-    assert len(level["intro"]["beats"]) == 3 and all(level["intro"]["beats"])
+    assert level["intro"]["text"] == LEVEL.intro.text
     assert set(level["intro"]["scene"]) == {"victim", "gateway", "attacker"}
     assert "arp-card" in level["tour_notes"]
     text = json.dumps([level["intro"], level["tour_notes"]])

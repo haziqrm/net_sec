@@ -5,9 +5,10 @@
  * @typedef {Object} Level
  * @property {string} id            e.g. "arp-1"
  * @property {string} title         e.g. "ARP Level 1: Man in the middle"
- * @property {string[]} briefing    one paragraph per item
+ * @property {?string} briefing     something new to read before the level, on a card of its own
+ * @property {{text: string, scene: string[]}} intro   the scenario card
  * @property {string} goal_text
- * @property {string[]} allowed     commands allowed in the level
+ * @property {{name: string, template: string, help: string}[]} commands  in the order to list them
  * @property {number[]} hint_counts  hints per goal step; the text comes from POST /api/hint
  * @property {boolean} has_example   the level has a worked example
  * @property {?Defence} defence     what the level is played against, if anything
@@ -36,7 +37,7 @@
  * @property {string} name           "victim" | "gateway" | "attacker"
  * @property {string} role           label, e.g. "attacker (you)"
  * @property {string} ip
- * @property {string} mac
+ * @property {?string} mac         null for a host on another network
  * @property {ArpRow[]} arp
  * @property {boolean} known         its addresses have been discovered; if not they are "?"
  */
@@ -55,7 +56,7 @@
  * @property {string} role
  * @property {string} ip
  * @property {string} mac
- * @property {"laptop"|"router"|"hood"} icon
+ * @property {"laptop"|"router"|"server"|"hood"} icon
  * @property {number} x              the host's middle, in map units
  * @property {number} y
  * @property {boolean} show_table    its ARP table is shown on the map
@@ -83,6 +84,18 @@
  */
 
 /**
+ * @typedef {Object} Frame
+ * @property {number} n
+ * @property {string} src
+ * @property {string} dst           an IP, or "broadcast"
+ * @property {string} type          "ARP", "ICMP" or "HTTP"
+ * @property {string} payload
+ * @property {boolean} broadcast
+ * @property {boolean} encrypted
+ * @property {?("forwarded"|"dropped")} fate   what you did with a frame meant for someone else
+ */
+
+/**
  * @typedef {Object} Snapshot
  * @property {Level} level
  * @property {Topology} topology
@@ -91,6 +104,9 @@
  * @property {Link[]} links
  * @property {number} captured_count
  * @property {Goal} goal
+ * @property {?{rows: {label: string, text: string}[], next: string}} summary   once the level is won
+ * @property {Frame[]} frames       what your network card saw, oldest first
+ * @property {boolean} forwarding   you pass on what you intercept
  * @property {{state: string, text: string}} status   the line under the map
  * @property {boolean} teaching_view
  * @property {number} clock

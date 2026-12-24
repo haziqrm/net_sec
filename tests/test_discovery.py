@@ -16,7 +16,7 @@ OFFICE = replace(
     CLASSIC, id="test-office", scenario=office_lan, known=frozenset({"victim", "server"}),
     layout={**CLASSIC.layout, "server": (700, 130)}, roles={**CLASSIC.roles, "server": "server"},
     scheduled=(SendTraffic("victim", SERVER_IP, "GET /", "200 OK"),),
-    allowed=frozenset({"help", "ping", "arp", "traceroute", "arp-reply", "wait", "explain", "show-arp"}),
+    allowed=("help", "ping", "arp", "traceroute", "arp-reply", "wait", "explain", "show-arp"),
 )
 SECRETS = (GATEWAY_IP + '"', GATEWAY_IP + " ", GATEWAY_MAC)
 

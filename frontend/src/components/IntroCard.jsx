@@ -1,5 +1,5 @@
 // The scenario card shown before a level the first time it is opened in a session:
-// three short beats from the level data and a small drawing of the hosts (icons only,
+// what the situation is, from the level data, and a small drawing of the hosts (icons only,
 // no addresses). On the first level of a session it asks whether you want a guide to
 // the screen (Show me around, the interface tour) or to start; later levels only have
 // Start. A native <dialog>: modal, keeps focus inside, and Esc starts the level.
@@ -61,9 +61,7 @@ export default function IntroCard({ open, level, snap, offerTour, onTour, onSkip
       onCancel={(e) => { e.preventDefault(); onSkip(); }}>
       <div className="panel-head"><Hexagon /><h2 id="intro-title">{level ? level.title : ""}</h2></div>
       {intro && snap && <Scene names={intro.scene} snap={snap} />}
-      <ol id="intro-beats" className="intro-beats">
-        {(intro ? intro.beats : []).map((b, i) => <li key={i}>{b}</li>)}
-      </ol>
+      <p id="intro-text">{intro ? intro.text : ""}</p>
       <p className="intro-safe">{SAFE}</p>
       {offerTour && (
         <p id="intro-ask" className="intro-ask">Would you like a quick guide to the screen before you start?</p>

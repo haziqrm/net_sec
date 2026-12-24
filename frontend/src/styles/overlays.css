@@ -22,8 +22,6 @@ dialog.intro { width: 6.6rem; }
 .intro-scene text { fill: var(--fg); font: 14px var(--mono); text-transform: uppercase; }
 .intro-scene .intro-you text { fill: var(--green); }
 .intro-cable { fill: none; stroke: var(--chrome); stroke-width: 4; }
-.intro-beats { margin: 0.12rem 0.24rem; padding-left: 0.36rem; }
-.intro-beats li + li { margin-top: 0.07rem; }
 dialog.intro > p.intro-safe { margin: 0.12rem 0.24rem 0.2rem; color: var(--chrome); }
 dialog.intro > p.intro-ask { margin: 0 0.24rem 0.2rem; color: var(--green); }
 

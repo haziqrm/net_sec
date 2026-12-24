@@ -22,22 +22,9 @@ LOGIN_PAYLOAD = "POST /login user=alice"
 CLASSIC = Level(
     id="arp-1",
     title="ARP Level 1: Man in the middle",
-    briefing=(
-        "You are the attacker on a small office network with a victim and its gateway.",
-        "Every few moments the victim logs in to a service through the gateway.",
-        "ARP lets a host announce which MAC address owns an IP address, and nobody checks the claim.",
-        "Find your own IP and MAC, find the other hosts, then convince the victim that "
-        "the gateway's IP is at your MAC.",
-        "Use wait to let time pass, then tcpdump to see what you captured.",
-        "Type help for the commands. Nothing here touches a real network.",
-    ),
     goal_text="Capture the victim's login traffic.",
     intro=Intro(
-        beats=(
-            "You are the attacker on a small office network.",
-            "Every few moments the victim logs in to a service through the gateway.",
-            "Your goal: capture that login without the victim noticing.",
-        ),
+        text="Every few moments the victim logs in through the gateway. Capture that login.",
         scene=("victim", "gateway", "attacker"),
     ),
     tour_notes={
@@ -66,9 +53,7 @@ CLASSIC = Level(
             ),
         ),
     ),
-    allowed=frozenset(
-        {"help", "ip", "arp-scan", "arpspoof", "wait", "tcpdump", "show-arp", "explain"}
-    ),
+    allowed=("help", "ip", "arp-scan", "arpspoof", "wait", "tcpdump", "show-arp", "explain"),
     scenario=simple_lan,
     scheduled=(SendTraffic(sender="victim", dest_ip=GATEWAY_IP, payload=LOGIN_PAYLOAD),),
     attacker="attacker",

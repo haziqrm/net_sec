@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from playground.engine.state import Network
 
@@ -13,9 +13,23 @@ def arp_poisoned(net: Network, victim: str, ip: str, attacker: str) -> bool:
     return v is not None and a is not None and v.arp_table.get(ip) == a.mac
 
 
-def traffic_captured(net: Network, attacker: str, src: Optional[str] = None) -> bool:
-    """True if ``attacker`` has captured any traffic (from ``src``, if given)."""
-    return any(c.by == attacker and (src is None or c.src == src) for c in net.captured)
+def traffic_captured(
+    net: Network, attacker: str, src: Optional[str] = None, dest_ip: Optional[str] = None
+) -> bool:
+    """True if ``attacker`` has captured any traffic (from ``src`` or to ``dest_ip``, if given)."""
+    return any(c.by == attacker and src in (None, c.src) and dest_ip in (None, c.dest_ip)
+               for c in net.captured)
+
+
+def arp_entry_is(net: Network, host: str, ip: str, mac: str) -> bool:
+    """True if ``host`` maps ``ip`` to ``mac``."""
+    h = net.host(host)
+    return h is not None and h.arp_table.get(ip) == mac
+
+
+def all_of(net: Network, goals: Sequence[Mapping[str, Any]]) -> bool:
+    """True if every one of ``goals`` (specs like this one) is met."""
+    return all(check_goal(net, g) for g in goals)
 
 
 def connection_failed(net: Network, host: str) -> bool:
@@ -27,6 +41,8 @@ GOALS: Mapping[str, Callable[..., bool]] = {
     "arp_poisoned": arp_poisoned,
     "traffic_captured": traffic_captured,
     "connection_failed": connection_failed,
+    "arp_entry_is": arp_entry_is,
+    "all_of": all_of,
 }
 
 

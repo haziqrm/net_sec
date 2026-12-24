@@ -104,7 +104,7 @@ def undiscovered(session: Session, typed: bool = False) -> List[str]:
 
 def goal_json(net: Network, level: Level) -> Json:
     steps = [{"text": s.text, "met": check_goal(net, s.spec)} for s in level.goal_steps]
-    return {"text": level.goal_text, "met": bool(steps) and steps[-1]["met"], "steps": steps}
+    return {"text": level.goal_text, "met": bool(steps) and all(s["met"] for s in steps), "steps": steps}
 
 
 def _name_at(net: Network, ip: Optional[str]) -> str:
@@ -233,7 +233,9 @@ def topology(net: Network, level: Level) -> Json:
     for name, (x, y) in level.layout.items():
         h = net.host(name)
         hosts.append({
-            "id": name, "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac,
+            "id": name, "name": name, "role": level.roles[name], "ip": h.ip,
+            # A MAC only matters on the same network, so nobody here can know the others.
+            "mac": h.mac if h.on_lan else None,
             "icon": level.icons.get(name, "laptop"), "x": x, "y": y,
             "show_table": name in level.show_tables,
         })
@@ -254,6 +256,21 @@ def frames_json(net: Network, player: str) -> List[Json]:
     return [{"n": n, "src": f.src, "dst": f.dst, "type": f.kind, "payload": f.payload,
              "broadcast": f.dst == BROADCAST, "encrypted": f.encrypted, "fate": f.fate or None}
             for n, f in enumerate(seen, start=1)]
+
+
+def commands_json(level: Level) -> List[Json]:
+    """The commands of the level, in its order, for the command list."""
+    return [{"name": name, "template": COMMANDS[name].usage, "help": COMMANDS[name].help_text}
+            for name in level.allowed]
+
+
+def summary_json(level: Level) -> Optional[Json]:
+    s = level.summary
+    if s is None:
+        return None
+    rows = [("Attack", s.attack), *s.extra, ("Defence", s.defence), ("Weakness type", s.weakness),
+            ("Cost", s.cost), ("In practice", s.practice)]
+    return {"rows": [{"label": label, "text": text} for label, text in rows], "next": s.next}
 
 
 def defence_json(level: Level) -> Optional[Json]:
@@ -285,17 +302,17 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
                 "changed": before is not None and before.arp_table.get(ip) != mac,
             })
         hosts.append({
-            "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac,
+            "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac if h.on_lan else None,
             "arp": rows, "known": name in session.discovered,
         })
     snap = redact({
         "level": {
-            "id": level.id, "title": level.title, "briefing": list(level.briefing),
-            "goal_text": level.goal_text, "allowed": sorted(level.allowed),
+            "id": level.id, "title": level.title, "briefing": level.briefing or None,
+            "goal_text": level.goal_text, "commands": commands_json(level),
             # Only how many: the text is sent one hint at a time, when asked for.
             "hint_counts": [len(s.hints) for s in level.goal_steps],
             "has_example": bool(level.walkthrough),
-            "intro": {"beats": list(level.intro.beats), "scene": list(level.intro.scene)},
+            "intro": {"text": level.intro.text, "scene": list(level.intro.scene)},
             "tour_notes": dict(level.tour_notes),
             "defence": defence_json(level),
         },
@@ -306,6 +323,8 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "forwarding": net.host(level.attacker).forwarding,
         "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
         "goal": goal,
+        # Only once the level is won: it says how.
+        "summary": summary_json(level) if goal["met"] else None,
         "status": status_json(net, level, goal["met"]),
         "teaching_view": True,
         "clock": net.clock,
@@ -424,7 +443,8 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
         return _fb("warn", text.format(host=who, ip=ip), NOTHING_CHANGED)
     if verdict.kind == "ignored":
         return _fb("warn", f"The {who} has no entry for {ip} and did not ask for one, so it ignored your reply.",
-                   NOTHING_CHANGED)
+                   f"{ip} is not on this network, so the {who} never looks up its MAC. " + NOTHING_CHANGED
+                   if (owner := net.host_by_ip(ip)) and not owner.on_lan else NOTHING_CHANGED)
     if not changes:
         return _fb("info", f"The {who} accepted the reply, but it already had that entry.",
                    NOTHING_CHANGED)
@@ -439,13 +459,16 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
                    + _tip(level, "ip", " Check ip addr."), True)
 
     flows = level.flows()
-    claimed = _name_at(net, ip)
+    claimed, claimed_host = _name_at(net, ip), net.host_by_ip(ip)
+    claimed_name = claimed_host.name if claimed_host else ""
     mine = next((f for f in flows if (f.via, f.hop) == (who, ip)), None)
-    if not flows or mine:
+    if (mine or not flows) and (who, claimed_name) not in level.wrong_replies:
         carries = f"The {mine.src}'s" if mine else "Its"
         return _fb("success", f"The {who} now believes {claimed} is at your MAC.",
                    f"{carries} next {level.traffic.get(mine.src if mine else who, 'traffic')} will come to you."
                    + _tip(level, "wait", " Try wait."), True)
+    if (who, claimed_name) in level.wrong_replies:
+        return _fb("warn", level.wrong_replies[who, claimed_name], changed=True)
     # The reply worked, but not on an entry this level is about.
     wanted = next((f for f in flows if f.via == who), None)
     if wanted is not None:

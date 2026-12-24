@@ -9,7 +9,7 @@ from playground.engine.scenarios import (
     ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
 )
 from tests.classic import CLASSIC, LOCKED
-from playground.levels.level import GoalStep
+from playground.levels.level import GoalStep, Summary
 from playground.server.view import INTERCEPT_LABEL, run_line, snapshot
 
 
@@ -139,3 +139,31 @@ def test_a_level_can_start_with_locked_entries():
     assert session.network.host("gateway").static_entries == {}
     assert {"check": "entry is static (locked)", "result": True} in r["events"][-1]["trace"]
     assert CLASSIC.new_session().network.host("victim").static_entries == {}
+
+
+def test_a_level_is_won_only_when_every_step_is_met():
+    steps = (CLASSIC.goal_steps[1], GoalStep("Time out", {"type": "connection_failed", "host": "victim"}))
+    _, rs = play(replace(CLASSIC, goal_steps=steps), POISON_VICTIM, "wait")
+    assert [s["met"] for s in rs[-1]["snapshot"]["goal"]["steps"]] == [True, False]
+    assert rs[-1]["snapshot"]["goal"]["met"] is False
+    _, rs = play(replace(CLASSIC, goal_steps=steps[::-1]), POISON_VICTIM, "wait")
+    assert rs[-1]["snapshot"]["goal"]["met"] is False
+
+
+def test_the_summary_is_sent_only_once_the_level_is_won():
+    summary = Summary(attack="You did it.", practice="arpspoof", next="What now?", extra=(("Why", "Because."),))
+    _, rs = play(replace(CLASSIC, summary=summary), POISON_VICTIM, "wait")
+    assert snapshot(CLASSIC.new_session(), replace(CLASSIC, summary=summary))["summary"] is None
+    assert [r["snapshot"]["summary"] is None for r in rs] == [True, False]
+    assert rs[-1]["snapshot"]["summary"] == {"next": "What now?", "rows": [
+        {"label": "Attack", "text": "You did it."}, {"label": "Why", "text": "Because."},
+        {"label": "Defence", "text": "none"}, {"label": "Weakness type", "text": "none"},
+        {"label": "Cost", "text": "none"}, {"label": "In practice", "text": "arpspoof"}]}
+
+
+def test_the_commands_come_in_the_levels_order_with_their_templates():
+    level = replace(CLASSIC, allowed=("wait", "help", "arp-reply"))
+    commands = snapshot(level.new_session(), level)["level"]["commands"]
+    assert [(c["name"], c["template"]) for c in commands] == [
+        ("wait", "wait"), ("help", "help [command]"), ("arp-reply", "arp-reply --to <ip> --claim <ip>")]
+    assert all(c["help"] for c in commands)

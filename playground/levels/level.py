@@ -61,12 +61,29 @@ class WalkStep:
 class Intro:
     """The scenario card shown before the level.
 
-    ``beats`` are three short lines: who you are, what is happening, what the goal
-    is. ``scene`` names the hosts the card draws, as icons only (no addresses).
+    ``text`` says what the situation is and what to do. ``scene`` names the hosts the
+    card draws, as icons only.
     """
 
-    beats: Tuple[str, str, str]
+    text: str = ""
     scene: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Summary:
+    """The card at the end of a level: what you did and what it says about the defence.
+
+    ``extra`` are rows only this level has, as (label, text), shown under the attack.
+    ``next`` leads on to the next level.
+    """
+
+    attack: str
+    defence: str = "none"
+    weakness: str = "none"
+    cost: str = "none"
+    practice: str = "none"
+    next: str = ""
+    extra: Tuple[Tuple[str, str], ...] = ()
 
 
 # What a defence does about an attack.
@@ -110,17 +127,22 @@ class Flow:
 class Level:
     """Everything needed to play one level.
 
-    ``goal_steps`` are checked in order; the level is done when the last one is met.
+    ``goal_steps`` are shown in order; the level is done when all of them are met.
     ``solution`` is a recorded set of shell lines that wins the level. ``defence``
     describes what the player is up against, if anything.
     ``static_entries`` are ARP entries locked from the start, as (host, ip, mac).
+    ``briefing`` introduces something new (such as a defence) on a card of its own, once,
+    before the level; most levels have none. ``summary`` is the card at the end.
+    ``allowed`` are the commands, in the order the page lists them.
+    ``wrong_replies`` are messages for forged replies that work but do not help, by
+    (host fooled, host claimed).
     ``layout`` places each host on the map; ``roles`` labels them. ``links`` are the
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
     where cables meet. ``traffic`` says what each host's scheduled traffic is called
     in the feedback ("login"); without an entry it is just "traffic".
     ``known`` are the hosts whose addresses the player knows from the start, besides
     their own; the others have to be found.
-    ``icons`` are the hosts' drawings (laptop, router or hood; laptop if not given) and
+    ``icons`` are the hosts' drawings (laptop, router, server or hood; laptop if not given) and
     ``show_tables`` the hosts whose ARP table is shown on the map. ``tier`` groups the
     level on the level-select screen: ``course`` or ``beyond``.
     ``walkthrough`` is the worked example: the full solution, one captioned line at
@@ -131,10 +153,9 @@ class Level:
 
     id: str
     title: str
-    briefing: Tuple[str, ...]
     goal_text: str
     goal_steps: Tuple[GoalStep, ...]
-    allowed: FrozenSet[str]
+    allowed: Tuple[str, ...]
     scenario: Callable[[], Network]
     scheduled: Tuple[Action, ...]
     attacker: str
@@ -151,7 +172,10 @@ class Level:
     show_tables: FrozenSet[str] = frozenset()
     tier: str = COURSE
     walkthrough: Tuple[WalkStep, ...] = ()
-    intro: Intro = Intro(("", "", ""))
+    intro: Intro = Intro()
+    briefing: str = ""
+    summary: Optional[Summary] = None
+    wrong_replies: Mapping[Tuple[str, str], str] = field(default_factory=dict)
     tour_notes: Mapping[str, str] = field(default_factory=dict)
 
     def new_session(self) -> Session:

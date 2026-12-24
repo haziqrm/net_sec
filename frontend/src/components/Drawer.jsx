@@ -14,9 +14,8 @@ export default function Drawer({ open, level, goal, onClose, onTour, tourDisable
       </div>
       <div className="drawer-body">
         <div id="briefing">
-          {(level ? level.briefing : []).map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
+          {level && <p>{level.intro.text}</p>}
+          {level && level.briefing && <p>{level.briefing}</p>}
         </div>
         <h2>Goal</h2>
         <p id="goal-text">{level ? level.goal_text : ""}</p>
