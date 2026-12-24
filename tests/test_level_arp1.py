@@ -2,7 +2,7 @@
 
 from playground.engine.goals import check_goal
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC
-from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
+from tests.classic import CLASSIC as LEVEL
 
 
 def test_new_session_uses_level_scenario_and_allowed_commands():
@@ -30,15 +30,6 @@ def test_recorded_solution_meets_every_goal_step():
     for line in LEVEL.solution:
         s.execute(line)
     assert all(check_goal(s.network, step.spec) for step in LEVEL.goal_steps)
-
-
-def test_defence_locks_gateway_entry_and_blocks_solution():
-    s = LEVEL.new_session(defence=True)
-    assert s.network.host("victim").static_entries == {GATEWAY_IP: GATEWAY_MAC}
-    for line in LEVEL.solution:
-        s.execute(line)
-    assert s.network.host("victim").arp_table[GATEWAY_IP] != ATTACKER_MAC
-    assert not check_goal(s.network, LEVEL.goal_steps[-1].spec)
 
 
 def test_sessions_are_independent():

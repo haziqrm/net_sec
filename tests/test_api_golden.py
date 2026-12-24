@@ -10,8 +10,7 @@ import pytest
 from playground.engine.scenarios import (
     ATTACKER_IP, ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, VICTIM_MAC,
 )
-from playground.levels.arp_level1 import LOGIN_PAYLOAD
-from tests.client import new_client
+from tests.classic import LOGIN_PAYLOAD, classic_client
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 
@@ -97,7 +96,7 @@ def victim_row(snap):
 @pytest.fixture(scope="module")
 def played():
     """Play every golden step on one fresh app; return (step, response) pairs."""
-    client = new_client()
+    client = classic_client()
     client.post("/api/reset")
     results = []
     for step in GOLDEN:

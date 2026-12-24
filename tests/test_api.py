@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
-from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
 from playground.server.__main__ import HOST
 from playground.server.app import MAX_LINE, create_app
+from tests.classic import CLASSIC as LEVEL, classic_client
 from tests.client import new_client
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
@@ -18,7 +18,7 @@ SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 
 @pytest.fixture
 def client():
-    return new_client()
+    return classic_client()
 
 
 def cmd(client, line):
@@ -105,7 +105,7 @@ def test_malformed_body_is_rejected(client, body):
 
 
 def test_apps_do_not_share_sessions():
-    a, b = new_client(), new_client()
+    a, b = classic_client(), classic_client()
     cmd(a, SPOOF)
     assert victim_gateway_mac(b.get("/api/state").json()["snapshot"]) == GATEWAY_MAC
 
@@ -157,7 +157,7 @@ def test_frontend_keeps_the_ids_scripts_rely_on():
     """tools/capture.py and the README checks find the page by these ids."""
     src = "\n".join(frontend_source().values())
     for hook in ('id="term-input"', 'id="term-form"', 'id="map"', 'id="map-tip"', 'id="status-line"',
-                 'id="goal-line"', 'id="replay-btn"', 'id="reset-btn"', 'id="briefing-drawer"', "id={`node-${host.name}`}"):
+                 'id="goal-line"', 'id="reset-btn"', 'id="briefing-drawer"', "id={`node-${host.name}`}"):
         assert hook in src, hook
 
 
@@ -177,35 +177,34 @@ def test_api_docs_are_off(client):
 # ----- one page, one game: a replaced game is refused, not silently continued ---------
 
 def test_each_reset_starts_a_new_numbered_game(client):
-    first = client.post("/api/reset", json={"defence": True}).json()["game"]
+    first = client.post("/api/reset").json()["game"]
     second = client.post("/api/reset").json()["game"]
     assert second == first + 1
     assert client.get("/api/state").json()["game"] == second
 
 
 def test_command_for_a_replaced_game_is_refused(client):
-    mine = client.post("/api/reset", json={"defence": True}).json()["game"]
+    mine = client.post("/api/reset").json()["game"]
     client.post("/api/reset")  # another tab, or a test run, starts its own game
     r = client.post("/api/command", json={"line": "ip addr", "game": mine})
     assert r.status_code == 409
     assert "another tab" in r.json()["detail"]
     # Nothing ran in the other game.
-    assert client.get("/api/state").json()["snapshot"]["defence"] is False
+    assert client.get("/api/state").json()["game"] == mine + 1
 
 
 def test_command_for_the_current_game_runs(client):
-    mine = client.post("/api/reset", json={"defence": True}).json()["game"]
+    mine = client.post("/api/reset").json()["game"]
     r = client.post("/api/command", json={"line": "ip addr", "game": mine})
-    assert r.status_code == 200 and r.json()["snapshot"]["defence"] is True
+    assert r.status_code == 200 and r.json()["status"] == "ok"
 
 
-def test_hint_and_replay_check_the_game_too(client):
+def test_hint_checks_the_game_too(client):
     mine = client.post("/api/reset").json()["game"]
     client.post("/api/reset")
     assert client.post("/api/hint", json={"step": 1, "game": mine}).status_code == 409
-    assert client.post("/api/replay", json={"mode": "defended", "game": mine}).status_code == 409
     # The worked example does not touch the live game; it is still served.
-    assert client.post("/api/replay", json={"mode": "example", "game": mine}).status_code == 200
+    assert client.post("/api/example").status_code == 200
 
 
 def test_level_carries_its_intro_and_tour_notes_without_addresses(client):

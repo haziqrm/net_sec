@@ -1,5 +1,5 @@
 // Shapes of the data the Python server sends. Documentation only: nothing here runs.
-// They match playground/server/view.py (snapshot, run_line, build_replay).
+// They match playground/server/view.py (snapshot, run_line, build_example).
 
 /**
  * @typedef {Object} Level
@@ -10,14 +10,23 @@
  * @property {string[]} allowed     commands allowed in the level
  * @property {number[]} hint_counts  hints per goal step; the text comes from POST /api/hint
  * @property {boolean} has_example   the level has a worked example
- * @property {?{host: string, of: string}} defence_locks  whose entry the defence locks, and for whom
+ * @property {?Defence} defence     what the level is played against, if anything
+ */
+
+/**
+ * All of its wording comes from the level.
+ * @typedef {Object} Defence
+ * @property {string} name
+ * @property {string} line           what it does, in one line
+ * @property {"prevent"|"detect"|"protect"} label
  */
 
 /**
  * @typedef {Object} ArpRow
- * @property {string} ip
+ * @property {string} ip            "?" for an address not discovered yet
  * @property {string} mac            full MAC; the map shows it shortened
  * @property {?string} owner         host that really has this MAC, or null
+ * @property {boolean} wrong         the MAC is not the one that owns this IP
  * @property {boolean} locked        static entry
  * @property {boolean} changed       differs from the previous snapshot
  */
@@ -29,6 +38,7 @@
  * @property {string} ip
  * @property {string} mac
  * @property {ArpRow[]} arp
+ * @property {boolean} known         its addresses have been discovered; if not they are "?"
  */
 
 /**
@@ -83,7 +93,6 @@
  * @property {Goal} goal
  * @property {{state: string, text: string}} status   the line under the map
  * @property {boolean} teaching_view
- * @property {boolean} defence
  * @property {number} clock
  */
 
@@ -120,7 +129,7 @@
  */
 
 /**
- * Response of POST /api/command; also one frame of a replay.
+ * Response of POST /api/command; also one frame of the worked example.
  * @typedef {Object} CommandResponse
  * @property {"ok"|"empty"|"parse"|"unknown"|"not_allowed"|"usage"|"error"} status
  * @property {string[]} output       terminal lines
@@ -131,26 +140,18 @@
  */
 
 /**
- * @typedef {CommandResponse & {line: string, caption?: string, result?: string}} ReplayFrame
+ * @typedef {CommandResponse & {line: string, title: string, caption: string, result: string,
+ *   notes: {part: string, meaning: string}[], packet_label: string, spot: string[]}} ExampleFrame
  */
 
 /**
- * Response of POST /api/replay.
- * @typedef {Object} ReplayResponse
- * @property {"defended"|"example"} mode
- * @property {"yours"|"recorded"|"walkthrough"} source
+ * Response of POST /api/example.
+ * @typedef {Object} ExampleResponse
  * @property {string[]} lines
  * @property {Snapshot} start
- * @property {ReplayFrame[]} frames
+ * @property {ExampleFrame[]} frames
  * @property {boolean} goal_met
  * @property {string} summary
- */
-
-/**
- * What the student has found out: own address (ip addr), other hosts (arp-scan -l).
- * ``scan`` may list the hosts revealed so far (the worked example reveals them one at
- * a time). null means show everything (the defended replay).
- * @typedef {?{self: boolean, scan: boolean|string[]}} Reveal
  */
 
 export {};

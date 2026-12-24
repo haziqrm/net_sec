@@ -8,9 +8,9 @@ from playground.engine.actions import SendTraffic
 from playground.engine.scenarios import (
     ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
 )
-from playground.levels.arp_level1 import ARP_LEVEL_1
+from tests.classic import CLASSIC, LOCKED
 from playground.levels.level import GoalStep
-from playground.server.view import INTERCEPT_LABEL, build_replay, run_line, snapshot
+from playground.server.view import INTERCEPT_LABEL, run_line, snapshot
 
 
 def locked_victim_lan():
@@ -24,7 +24,7 @@ POISON_GATEWAY = f"arpspoof -t {GATEWAY_IP} --mac {ATTACKER_MAC} {VICTIM_IP}"
 
 # The victim cannot be fooled, so the way in is the gateway's entry for the victim.
 RETURN_PATH = replace(
-    ARP_LEVEL_1,
+    CLASSIC,
     id="test-return-path",
     title="Test: The return path",
     goal_steps=(
@@ -35,7 +35,7 @@ RETURN_PATH = replace(
     scenario=locked_victim_lan,
     scheduled=(SendTraffic(sender="gateway", dest_ip=VICTIM_IP, payload="200 OK welcome alice"),),
     traffic={"gateway": "reply"},
-    defence=(),
+    defence=LOCKED.defence,
     solution=(POISON_GATEWAY, "wait"),
 )
 
@@ -84,15 +84,6 @@ def test_capturing_the_reply_meets_the_goal_and_colours_the_cables():
     assert r["snapshot"]["status"]["text"] == "Goal reached, gateway's traffic captured, not forwarded"
 
 
-def test_replay_names_the_host_with_the_locked_entry():
-    session, _ = play(RETURN_PATH, POISON_VICTIM, POISON_GATEWAY, "wait")
-    r = build_replay(RETURN_PATH, session.history)
-    assert r["lines"] == [POISON_VICTIM, POISON_GATEWAY, "wait", "tcpdump"]
-    assert r["goal_met"] is True
-    assert r["summary"].startswith(f"The victim has a static (locked) ARP entry for {GATEWAY_IP}")
-    assert "gateway has" not in r["summary"] and "nothing was captured" not in r["summary"]
-
-
 def test_poisoning_the_wrong_host_points_at_the_right_one():
     dynamic = replace(RETURN_PATH, scenario=simple_lan)
     _, (r,) = play(dynamic, POISON_VICTIM)
@@ -102,7 +93,7 @@ def test_poisoning_the_wrong_host_points_at_the_right_one():
 
 
 def test_traffic_both_ways_shares_the_cables():
-    both = replace(RETURN_PATH, scheduled=(*ARP_LEVEL_1.scheduled, *RETURN_PATH.scheduled))
+    both = replace(RETURN_PATH, scheduled=(*CLASSIC.scheduled, *RETURN_PATH.scheduled))
     _, rs = play(both, POISON_GATEWAY, "wait", "wait")
     assert [r["events"][0]["kind"] for r in rs[1:]] == ["delivered", "intercepted"]
     # The victim still reaches the gateway over its own cable; only the way back is yours.
@@ -115,22 +106,21 @@ def test_traffic_both_ways_shares_the_cables():
     (),
 ])
 def test_a_level_needs_no_poisoning_step(steps):
-    level = replace(ARP_LEVEL_1, goal_steps=steps)
-    session, rs = play(level, POISON_VICTIM, "wait", "tcpdump")
+    level = replace(CLASSIC, goal_steps=steps)
+    _, rs = play(level, POISON_VICTIM, "wait", "tcpdump")
     assert rs[-1]["snapshot"]["goal"]["met"] is bool(steps)
     assert states(rs[-1]["snapshot"])["junction-attacker"] == "intercepted"
-    build_replay(level, session.history)
 
 
 def test_a_level_with_no_traffic_goals_or_cables_still_draws():
-    level = replace(ARP_LEVEL_1, goal_steps=(), scheduled=(), links=(), defence=())
+    level = replace(CLASSIC, goal_steps=(), scheduled=(), links=())
     snap = snapshot(level.new_session(), level)
     assert snap["links"] == [] and snap["status"] == {"state": "normal", "text": "Normal"}
 
 
 def test_packets_and_cable_states_follow_the_cables_through_several_junctions():
     level = replace(
-        ARP_LEVEL_1,
+        CLASSIC,
         junctions={"switch-a": (300, 105), "switch-b": (480, 105)},
         links=(("v-a", "victim", "switch-a"), ("a-b", "switch-a", "switch-b"),
                ("b-g", "switch-b", "gateway"), ("b-me", "switch-b", "attacker")),
@@ -143,9 +133,9 @@ def test_packets_and_cable_states_follow_the_cables_through_several_junctions():
 
 
 def test_a_level_can_start_with_locked_entries():
-    level = replace(ARP_LEVEL_1, static_entries=(("victim", GATEWAY_IP, GATEWAY_MAC),))
+    level = replace(CLASSIC, static_entries=(("victim", GATEWAY_IP, GATEWAY_MAC),))
     session, (r,) = play(level, POISON_VICTIM)
     assert session.network.host("victim").static_entries == {GATEWAY_IP: GATEWAY_MAC}
     assert session.network.host("gateway").static_entries == {}
     assert {"check": "entry is static (locked)", "result": True} in r["events"][-1]["trace"]
-    assert ARP_LEVEL_1.new_session().network.host("victim").static_entries == {}
+    assert CLASSIC.new_session().network.host("victim").static_entries == {}

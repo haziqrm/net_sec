@@ -9,12 +9,12 @@ from playground.engine.actions import SendTraffic
 from playground.engine.scenarios import (
     GATEWAY_IP, GATEWAY_MAC, SERVER_IP, VICTIM_IP, office_lan,
 )
-from playground.levels.arp_level1 import ARP_LEVEL_1
+from tests.classic import CLASSIC
 from playground.server.view import redact, run_line, snapshot
 
 OFFICE = replace(
-    ARP_LEVEL_1, id="test-office", scenario=office_lan, known=frozenset({"victim", "server"}),
-    layout={**ARP_LEVEL_1.layout, "server": (700, 130)}, roles={**ARP_LEVEL_1.roles, "server": "server"},
+    CLASSIC, id="test-office", scenario=office_lan, known=frozenset({"victim", "server"}),
+    layout={**CLASSIC.layout, "server": (700, 130)}, roles={**CLASSIC.roles, "server": "server"},
     scheduled=(SendTraffic("victim", SERVER_IP, "GET /", "200 OK"),),
     allowed=frozenset({"help", "ping", "arp", "traceroute", "arp-reply", "wait", "explain", "show-arp"}),
 )

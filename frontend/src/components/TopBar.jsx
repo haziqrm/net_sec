@@ -1,6 +1,5 @@
 // Top bar: the Home icon and the breadcrumb "ARP › Level 1" on the left (the icon is
-// the way home, so the breadcrumb does not repeat it); the goal, the replay button once
-// the goal is met, Briefing, "?" (How this works: the interface tour, read-only) and FX
+// the way home, so the breadcrumb does not repeat it); the goal, Briefing, "?" (How this works: the interface tour, read-only) and FX
 // (the screen effects) on the right. The theme switch is kept but hidden.
 import { useState } from "react";
 import { levelSubtitle } from "../format.js";
@@ -8,7 +7,7 @@ import { fxOn, setFx } from "../prefs.js";
 import HomeLink from "./HomeLink.jsx";
 import Mark from "./Mark.jsx";
 
-export default function TopBar({ route, level, goal, briefingOpen, onBriefing, replaying, onReplay, theme, onTheme, onHelp, helpDisabled }) {
+export default function TopBar({ route, level, goal, briefingOpen, onBriefing, theme, onTheme, onHelp, helpDisabled }) {
   const module = route && route.module ? route.module : "arp";
   const n = route && route.n ? route.n : 1;
   const target = theme === "light" ? "dark" : "light";
@@ -32,16 +31,6 @@ export default function TopBar({ route, level, goal, briefingOpen, onBriefing, r
           {goal && goal.met && <Mark name="tick" className="goal-mark" />}
           {!goal ? "Goal: …" : goal.met ? `Goal reached: ${goal.text}` : `Goal: ${goal.text}`}
         </p>
-        <button
-          id="replay-btn"
-          type="button"
-          className="replay-btn primary"
-          hidden={!(goal && goal.met)}
-          disabled={replaying}
-          onClick={onReplay}
-        >
-          Replay with static ARP entry
-        </button>
         <button
           id="briefing-btn"
           type="button"

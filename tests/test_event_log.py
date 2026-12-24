@@ -9,7 +9,7 @@ import pytest
 from playground.logging.__main__ import main
 from playground.logging.store import COLUMNS, EventLog
 from playground.server.app import Game, create_app
-from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
+from tests.classic import CLASSIC as LEVEL
 from tests.client import new_client
 
 SPOOF = "arpspoof -t 10.0.0.5 --mac aa:aa:aa:aa:aa:09 10.0.0.1"
@@ -23,7 +23,7 @@ def log(tmp_path):
 
 @pytest.fixture
 def app(log):
-    return create_app(log=log)
+    return create_app(LEVEL, log=log)
 
 
 def with_code(app, code="P001", **kwargs):
@@ -45,7 +45,7 @@ def play(client):
     for line in ("nmap", "   ", SPOOF):
         client.post("/api/command", json={"line": line})
     client.post("/api/hint", json={"step": 2})
-    client.post("/api/replay", json={"mode": "example"})
+    client.post("/api/example")
     client.post("/api/reset", json={"level": "arp-1", "reason": "restart"})
     for line in (SPOOF, "wait", "wait"):
         client.post("/api/command", json={"line": line})
@@ -63,14 +63,14 @@ def test_events_are_written_in_order_with_a_code(app, log):
     assert isinstance(seconds, float) and 0 <= seconds < 60
     assert rows == [
         ("session_start", None, {}),
-        ("level_start", "arp-1", {"defence": False}),
+        ("level_start", "arp-1", {}),
         ("tour_open", "arp-1", {}),
         ("command", "arp-1", {"line": "nmap", "status": "unknown"}),
         ("command", "arp-1", {"line": SPOOF, "status": "ok"}),
         ("goal_step_met", "arp-1", {"step": 1}),
         ("hint_open", "arp-1", {"step": 2, "hint": 1}),
         ("example_open", "arp-1", {}),
-        ("level_reset", "arp-1", {"defence": False}),
+        ("level_reset", "arp-1", {}),
         ("command", "arp-1", {"line": SPOOF, "status": "ok"}),
         ("goal_step_met", "arp-1", {"step": 1}),
         ("command", "arp-1", {"line": "wait", "status": "ok"}),
@@ -143,7 +143,7 @@ def test_only_known_page_events_are_accepted(app, log):
 
 def test_a_log_that_cannot_be_written_does_not_stop_the_game(tmp_path, capsys):
     (tmp_path / "data").write_text("a file where the folder should be")
-    client = with_code(create_app(log=EventLog(tmp_path / "data" / "events.db")))
+    client = with_code(create_app(LEVEL, log=EventLog(tmp_path / "data" / "events.db")))
     assert client.post("/api/command", json={"line": "help"}).status_code == 200
     assert "could not record a command event" in capsys.readouterr().err
 

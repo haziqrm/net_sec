@@ -44,14 +44,13 @@ export const joinStudy = (code) => api("POST", "/api/session", { participant: co
 export const noteTour = () => api("POST", "/api/event", { type: "tour_open" }).catch(() => {});
 
 /**
- * Start the level again, with the defence (a static ARP entry) on or off.
- * @param {boolean} [defence]
+ * Start the level again.
  * @param {string} [level]
  * @param {"open"|"begin"|"restart"} [reason]  the level was opened, its introduction ended, or a restart
  * @returns {Promise<{snapshot: import("./types").Snapshot}>}
  */
-export const resetGame = async (defence = false, level = "arp-1", reason = "open") => {
-  const r = await api("POST", "/api/reset", { defence, level, reason });
+export const resetGame = async (level = "arp-1", reason = "open") => {
+  const r = await api("POST", "/api/reset", { level, reason });
   game = r.game;
   return r;
 };
@@ -76,11 +75,10 @@ export const getState = async () => {
 export const sendCommand = (line) => api("POST", "/api/command", { line, game });
 
 /**
- * Frames for the walkthrough player.
- * @param {"defended"|"example"} mode
- * @returns {Promise<import("./types").ReplayResponse>}
+ * Frames for the worked example. It never touches the live game.
+ * @returns {Promise<import("./types").ExampleResponse>}
  */
-export const getReplay = (mode = "defended") => api("POST", "/api/replay", { mode, game });
+export const getExample = () => api("POST", "/api/example");
 
 /**
  * The next hint for a goal step (steps count from 1). The server sends them in order,

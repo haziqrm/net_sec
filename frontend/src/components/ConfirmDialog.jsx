@@ -1,5 +1,5 @@
-// Asks before something the student cannot undo or that gives the game away: showing
-// the worked example, or restarting with the defence switched on or off.
+// Asks before something the student cannot undo or that gives the game away, such as
+// showing the worked example.
 // A native <dialog>: modal, keeps focus inside, and Esc cancels it.
 import { useEffect, useRef } from "react";
 import { Hexagon } from "./PixelIcons.jsx";

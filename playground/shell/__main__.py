@@ -1,4 +1,4 @@
-"""Entry point: ``python -m playground.shell [LEVEL] [--defence]``."""
+"""Entry point: ``python -m playground.shell [LEVEL]``."""
 
 from __future__ import annotations
 
@@ -18,16 +18,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     levels = playable()
     parser.add_argument("level", nargs="?", default="arp-1", choices=sorted(levels), metavar="LEVEL",
                         help=f"the level to play: {', '.join(sorted(levels))} (default arp-1)")
-    parser.add_argument(
-        "--defence",
-        action="store_true",
-        help="start with the level's defence applied",
-    )
     args = parser.parse_args(argv)
     level = levels[args.level]
-    for line in banner(level, args.defence):
+    for line in banner(level):
         print(line)
-    repl(level.new_session(defence=args.defence))
+    repl(level.new_session())
 
 
 if __name__ == "__main__":

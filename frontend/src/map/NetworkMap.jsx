@@ -207,7 +207,7 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, tipHost, spot }, ref) 
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       role="group"
       aria-label="Network map. Hover, focus or tap a host for details."
-      className={[snap && snap.defence ? "defence-on" : "", spot && spot.length ? "spotlit" : ""].join(" ").trim() || undefined}
+      className={spot && spot.length ? "spotlit" : undefined}
     >
       <Icons />
       {snap && <Cables snap={snap} geo={geo} />}

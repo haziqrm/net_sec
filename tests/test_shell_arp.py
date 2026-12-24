@@ -7,7 +7,8 @@ import pytest
 from playground.engine.scenarios import (
     ATTACKER_IP, ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, VICTIM_MAC,
 )
-from playground.levels.arp_level1 import ARP_LEVEL_1, LOGIN_PAYLOAD
+from playground.levels.registry import playable
+from tests.classic import CLASSIC, LOCKED, LOGIN_PAYLOAD
 from playground.shell.__main__ import main
 from playground.shell.cli import PROMPT, repl
 from playground.shell.registry import EXIT_MARKER
@@ -16,8 +17,8 @@ SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 USAGE = "usage: arpspoof -t <target-ip> --mac <mac> <host-ip>"
 
 
-def build_session(defence=False):
-    return ARP_LEVEL_1.new_session(defence=defence)
+def build_session(level=CLASSIC):
+    return level.new_session()
 
 
 def test_ip_addr_shows_attacker_ip_and_mac():
@@ -99,7 +100,7 @@ def test_tcpdump_lists_every_captured_login():
 
 
 def test_defence_rejects_spoof_and_explain_ends_with_reject():
-    s = build_session(defence=True)
+    s = build_session(LOCKED)
     assert s.execute("show-arp victim") == ["[teaching view]", f"{GATEWAY_IP} -> {GATEWAY_MAC} (locked)"]
     assert s.execute(SPOOF)[1].startswith("[sim] victim rejects reply")
 
@@ -203,7 +204,7 @@ def test_repl_stops_on_ctrl_d_and_ctrl_c(error):
 def test_terminal_version_plays_a_level_from_the_registry(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("exit\n"))
     main(["arp-1"])
-    assert ARP_LEVEL_1.title in capsys.readouterr().out
+    assert playable()["arp-1"].title in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("level", ["arp-2", "nope"])

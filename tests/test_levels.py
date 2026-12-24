@@ -88,8 +88,3 @@ def test_reset_refuses_unknown_or_coming_soon_levels(client, level):
     r = client.post("/api/reset", json={"level": level})
     assert r.status_code == 422
     assert client.get("/api/state").json()["game"] == before  # the game was not touched
-
-
-def test_reset_keeps_the_defence_option_with_a_level_id(client):
-    r = client.post("/api/reset", json={"level": "arp-1", "defence": True}).json()
-    assert r["snapshot"]["defence"] is True and r["level"] == "arp-1"

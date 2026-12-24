@@ -8,10 +8,9 @@ hosts are wired from ``links``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, FrozenSet, Mapping, Tuple
+from typing import Any, Callable, FrozenSet, Mapping, Optional, Tuple
 
 from playground.engine.actions import Action, SendTraffic
-from playground.engine.engine import run
 from playground.engine.protocols.icmp import next_hop
 from playground.engine.state import Network
 from playground.shell.session import Session
@@ -70,6 +69,28 @@ class Intro:
     scene: Tuple[str, ...] = ()
 
 
+# What a defence does about an attack.
+PREVENT, DETECT, PROTECT = "prevent", "detect", "protect"
+
+
+@dataclass(frozen=True)
+class Defence:
+    """The defence a level is played against, in words. The rules are in the engine.
+
+    ``name``, ``line`` (one line on what it does) and ``label`` (prevent, detect or
+    protect) are shown for the whole level. ``status`` is the line under the map while
+    nothing is attacked. ``rejected`` is the message when it stops a forged reply, with
+    ``{host}`` and ``{ip}`` filled in, and ``why`` the reason in the event's details.
+    """
+
+    name: str
+    line: str
+    label: str
+    status: str
+    rejected: str
+    why: str
+
+
 @dataclass(frozen=True)
 class Flow:
     """Traffic in one direction, from ``src`` to ``dst``.
@@ -90,8 +111,8 @@ class Level:
     """Everything needed to play one level.
 
     ``goal_steps`` are checked in order; the level is done when the last one is met.
-    ``solution`` is a recorded set of shell lines that wins the level, used as a
-    fallback for the defended replay. ``defence`` is applied before the replay.
+    ``solution`` is a recorded set of shell lines that wins the level. ``defence``
+    describes what the player is up against, if anything.
     ``static_entries`` are ARP entries locked from the start, as (host, ip, mac).
     ``layout`` places each host on the map; ``roles`` labels them. ``links`` are the
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
@@ -103,7 +124,7 @@ class Level:
     ``show_tables`` the hosts whose ARP table is shown on the map. ``tier`` groups the
     level on the level-select screen: ``course`` or ``beyond``.
     ``walkthrough`` is the worked example: the full solution, one captioned line at
-    a time, run on its own undefended copy of the network.
+    a time, run on its own copy of the network.
     ``intro`` is the scenario card; ``tour_notes`` replace the text of interface-tour
     steps by step id, for things only this level has.
     """
@@ -120,7 +141,7 @@ class Level:
     roles: Mapping[str, str]
     layout: Mapping[str, Tuple[int, int]]
     solution: Tuple[str, ...]
-    defence: Tuple[Action, ...]
+    defence: Optional[Defence] = None
     static_entries: Tuple[Tuple[str, str, str], ...] = ()
     links: Tuple[Tuple[str, str, str], ...] = ()
     junctions: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
@@ -133,13 +154,11 @@ class Level:
     intro: Intro = Intro(("", "", ""))
     tour_notes: Mapping[str, str] = field(default_factory=dict)
 
-    def new_session(self, defence: bool = False) -> Session:
-        """A fresh shell session for this level, optionally with the defence applied."""
+    def new_session(self) -> Session:
+        """A fresh shell session for this level."""
         network = self.scenario()
         for host, ip, mac in self.static_entries:
             network = network.with_host(network.host(host).with_static(ip, mac))
-        if defence:
-            network, _ = run(network, self.defence)
         return Session(
             network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed,
             discovered=self.known | {self.attacker},

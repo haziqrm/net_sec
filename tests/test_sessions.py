@@ -32,7 +32,7 @@ def test_two_sessions_play_independently(two):
 
 def test_resetting_one_session_leaves_the_other(two):
     a, b = two
-    mine = b.post("/api/reset", json={"defence": True}).json()["game"]
+    mine = b.post("/api/reset").json()["game"]
     run(b, "ip addr", game=mine)
     before = b.get("/api/state").json()
     for _ in range(3):

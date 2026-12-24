@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from playground.engine.actions import SendTraffic, SetStaticEntry
+from playground.engine.actions import SendTraffic
 from playground.engine.scenarios import (
-    ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, simple_lan,
+    ATTACKER_MAC, GATEWAY_IP, VICTIM_IP, simple_lan,
 )
 from playground.levels.level import GoalStep, Intro, Level, WalkStep
 
@@ -84,7 +84,6 @@ ARP_LEVEL_1 = Level(
         "wait",
         "tcpdump",
     ),
-    defence=(SetStaticEntry(host="victim", ip=GATEWAY_IP, mac=GATEWAY_MAC),),
     walkthrough=(
         WalkStep("ip addr", "First find out who you are on this network: your own IP and MAC.",
                  result="Now you know your own address.",

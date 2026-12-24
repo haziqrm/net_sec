@@ -1,4 +1,4 @@
-// Event log: full width, oldest first, one line per entry. Lines with details (the
+// Event log: oldest first, one line per entry. Lines with details (the
 // "why" and the checks) expand. The scroll position snaps to the top of a whole line,
 // so the first visible line is never cut in half.
 import { useLayoutEffect, useRef } from "react";

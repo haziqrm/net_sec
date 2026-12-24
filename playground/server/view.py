@@ -11,7 +11,6 @@ import re
 import shlex
 from typing import Any, Dict, List, Optional, Tuple
 
-from playground.engine.actions import SetStaticEntry
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
 from playground.engine.state import BROADCAST, Host, Network
@@ -40,7 +39,6 @@ WHY: Dict[str, str] = {
     "echo_reply": "The host is there: it answered.",
     "sent": "Anyone on the LAN can send an ARP reply; nothing checks who sent it.",
     "accepted": "ARP has no authentication, so the host believed the reply and updated its table.",
-    "rejected": "The entry is static (locked), so the host ignores replies that disagree with it.",
     "ignored": "A reply only updates an entry the host already has. It did not ask for this address.",
     "delivered": "The sender's ARP table had the real owner's MAC, so the frame went to the right host.",
     "intercepted": (
@@ -52,7 +50,6 @@ WHY: Dict[str, str] = {
     "timeout": "No answer came back, so the host gave up.",
     "dropped": "No host owns that MAC, so the frame went nowhere.",
     "no_entry": "Without an ARP entry the sender does not know which MAC to send to.",
-    "defence": "A static entry cannot be changed by ARP replies.",
 }
 
 READ_ONLY: Dict[str, str] = {
@@ -211,21 +208,11 @@ def link_states(net: Network, level: Level) -> List[Json]:
     return out
 
 
-def locked_by_defence(net: Network, level: Level) -> Optional[Json]:
-    """The entry the level's defence locks, as {host, of}: "victim" and "gateway"."""
-    for action in level.defence:
-        if isinstance(action, SetStaticEntry):
-            owner = net.host_by_ip(action.ip)
-            return {"host": action.host, "of": owner.name if owner else action.ip}
-    return None
-
-
-def status_json(net: Network, level: Level, goal_met: bool, defence: bool) -> Json:
+def status_json(net: Network, level: Level, goal_met: bool) -> Json:
     """The line under the map. ``state`` is goal, poisoned, defended or normal."""
     flows = flow_states(net, level)
     taken = [f for f in flows if f["state"] == "intercepted"]
     fooled = next((f for f in flows if f["state"] == "poisoned"), None)
-    lock = locked_by_defence(net, level) if defence else None
     if taken:
         whose = f"{taken[0]['src']}'s traffic" if len(taken) == 1 else "both directions"
         text = f"{whose} captured, " + ("not forwarded" if taken[0]["lost"] else "passed on")
@@ -233,8 +220,8 @@ def status_json(net: Network, level: Level, goal_met: bool, defence: bool) -> Js
     if fooled:
         return {"state": "poisoned", "text": f"{_cap(fooled['via'])} poisoned, its {fooled['dst']} "
                                              "traffic now comes to you"}
-    if lock:
-        return {"state": "defended", "text": f"Defended, {lock['host']}'s {lock['of']} entry is locked"}
+    if level.defence:
+        return {"state": "defended", "text": level.defence.status}
     if flows:
         return {"state": "normal", "text": f"Normal, {flows[0]['src']} talking to {flows[0]['dst']}"}
     return {"state": "normal", "text": "Normal"}
@@ -269,9 +256,12 @@ def frames_json(net: Network, player: str) -> List[Json]:
             for n, f in enumerate(seen, start=1)]
 
 
-def snapshot(
-    session: Session, level: Level, prev: Optional[Network] = None, defence: bool = False
-) -> Json:
+def defence_json(level: Level) -> Optional[Json]:
+    d = level.defence
+    return {"name": d.name, "line": d.line, "label": d.label} if d else None
+
+
+def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> Json:
     """Everything the map draws. Rows that differ from ``prev`` are marked ``changed``.
 
     The addresses of hosts the player has not discovered are left out, everywhere.
@@ -307,7 +297,7 @@ def snapshot(
             "has_example": bool(level.walkthrough),
             "intro": {"beats": list(level.intro.beats), "scene": list(level.intro.scene)},
             "tour_notes": dict(level.tour_notes),
-            "defence_locks": locked_by_defence(net, level),
+            "defence": defence_json(level),
         },
         "topology": topology(net, level),
         "player": level.attacker,
@@ -316,9 +306,8 @@ def snapshot(
         "forwarding": net.host(level.attacker).forwarding,
         "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
         "goal": goal,
-        "status": status_json(net, level, goal["met"], defence),
+        "status": status_json(net, level, goal["met"]),
         "teaching_view": True,
-        "defence": defence,
         "clock": net.clock,
     }, undiscovered(session))
     # A frame may repeat an address the player typed; the map does not show it for that.
@@ -340,11 +329,14 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 
 # ----- events and animations ----------------------------------------------
 
-def event_json(event: Event) -> Json:
+def event_json(event: Event, level: Level) -> Json:
+    why = WHY.get(event.kind, "")
+    if event.kind == "rejected" and level.defence:
+        why = level.defence.why
     return {
         "kind": event.kind,
         "text": event.text,
-        "why": WHY.get(event.kind, ""),
+        "why": why,
         "host": event.host,
         "src": event.src,
         "dst": event.dst,
@@ -432,7 +424,8 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
     net = new.network
     who, ip, mac = verdict.host, verdict.ip, verdict.mac
     if verdict.kind == "rejected":
-        return _fb("warn", f"The {who} refused the reply: its entry for {ip} is locked.", NOTHING_CHANGED)
+        text = level.defence.rejected if level.defence else "The {host} refused your reply about {ip}."
+        return _fb("warn", text.format(host=who, ip=ip), NOTHING_CHANGED)
     if verdict.kind == "ignored":
         return _fb("warn", f"The {who} has no entry for {ip} and did not ask for one, so it ignored your reply.",
                    NOTHING_CHANGED)
@@ -513,46 +506,27 @@ def echo_feedback(events: Tuple[Event, ...]) -> Json:
                "Your machine now knows the MAC it needs to reach it.")
 
 
-# ----- defended replay -----------------------------------------------------
+# ----- the worked example ---------------------------------------------------
 
-def winning_lines(level: Level, history: Tuple[str, ...]) -> List[str]:
-    """The lines of ``history`` that did something on the network and won the level, in order.
-
-    ``history`` is re-run on a fresh, undefended session (the simulation is
-    deterministic). Only lines that ran cleanly and caused events are kept, stopping as
-    soon as the goal is met. Returns [] if the history never wins.
-    """
-    session = level.new_session()
-    kept: List[str] = []
-    for line in history:
-        before = session
-        session, _, status = session.step_with_status(line)
-        if status == STATUS_OK and new_events(before, session):
-            kept.append(line)
-            if goal_json(session.network, level)["met"]:
-                return kept
-    return []
-
-
-def build_frames(level: Level, lines: List[str], defence: bool) -> Tuple[Session, Json, List[Json]]:
+def build_frames(level: Level, lines: List[str]) -> Tuple[Session, Json, List[Json]]:
     """Run ``lines`` on a fresh copy of the level, one frame per line.
 
     The copy has nothing to do with the live game. Returns the final session, the
     starting snapshot and the frames.
     """
-    session = level.new_session(defence=defence)
-    start = snapshot(session, level, defence=defence)
+    session = level.new_session()
+    start = snapshot(session, level)
     frames = []
     for line in lines:
-        session, response = run_line(level, session, line, defence=defence)
+        session, response = run_line(level, session, line)
         frames.append({"line": line, **response})
     return session, start, frames
 
 
 def build_example(level: Level) -> Json:
-    """The worked example: the level's walkthrough on an undefended copy, with captions."""
+    """The worked example: the level's walkthrough on a copy of its own, with captions."""
     steps = level.walkthrough
-    session, start, frames = build_frames(level, [s.line for s in steps], defence=False)
+    session, start, frames = build_frames(level, [s.line for s in steps])
     frames = [
         {**f, "caption": s.caption, "result": s.result, "title": s.title,
          "notes": [{"part": part, "meaning": meaning} for part, meaning in s.notes],
@@ -561,8 +535,6 @@ def build_example(level: Level) -> Json:
     ]
     met = goal_json(session.network, level)["met"]
     return {
-        "mode": "example",
-        "source": "walkthrough",
         "lines": [s.line for s in steps],
         "start": start,
         "frames": frames,
@@ -572,51 +544,9 @@ def build_example(level: Level) -> Json:
     }
 
 
-def build_replay(level: Level, history: Tuple[str, ...]) -> Json:
-    """Re-run the winning lines against the defended network, one frame per line.
-
-    Uses the student's own lines when they won the level, otherwise the level's
-    recorded solution. A final ``tcpdump`` frame shows what was captured.
-    """
-    lines = winning_lines(level, history)
-    source = "yours"
-    if not lines:
-        lines = winning_lines(level, level.solution)
-        source = "recorded"
-    if "tcpdump" in level.allowed:
-        lines = [*lines, "tcpdump"]
-
-    session, start, frames = build_frames(level, lines, defence=True)
-
-    met = goal_json(session.network, level)["met"]
-    rejected = next((e for f in frames for e in f["events"] if e["kind"] == "rejected"), None)
-    if rejected:
-        owner = session.network.host_by_ip(rejected["ip"])
-        summary = (f"The {rejected['host']} has a static (locked) ARP entry for {rejected['ip']}, "
-                   "so it rejected the forged reply. ")
-        if met:
-            summary += "The attack still worked another way."
-        else:
-            summary += (f"Its traffic kept going to the real {owner.name if owner else 'owner'} "
-                        "and nothing was captured.")
-    elif met:
-        summary = "The defence did not stop this attack."
-    else:
-        summary = "Nothing was captured with the defence on."
-    return {
-        "mode": "defended",
-        "source": source,
-        "lines": lines,
-        "start": start,
-        "frames": frames,
-        "goal_met": met,
-        "summary": summary,
-    }
-
-
 # ----- one command, end to end ---------------------------------------------
 
-def run_line(level: Level, session: Session, line: str, defence: bool = False) -> Tuple[Session, Json]:
+def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
     """Run one line and build the full response for the browser."""
     new, output, status = session.step_with_status(line)
     try:
@@ -645,7 +575,7 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         feedback = _fb("info", READ_ONLY.get(name, f"Ran {name}."), NOTHING_CHANGED)
 
     before_goal = goal_json(session.network, level)["met"]
-    snap = snapshot(new, level, prev=session.network, defence=defence)
+    snap = snapshot(new, level, prev=session.network)
     if snap["goal"]["met"] and not before_goal:
         feedback = {**feedback, "level": "success",
                     "message": feedback["message"] + " Goal complete!"}
@@ -653,7 +583,7 @@ def run_line(level: Level, session: Session, line: str, defence: bool = False) -
         **redact({
             "status": status,
             "output": output,
-            "events": [event_json(e) for e in events],
+            "events": [event_json(e, level) for e in events],
             "feedback": feedback,
             "changes": changes,
             "animations": animations_for(events, level, new.network.lan()),

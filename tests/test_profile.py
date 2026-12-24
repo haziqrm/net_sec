@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from playground.levels.arp_level1 import ARP_LEVEL_1
+from tests.classic import CLASSIC
 from playground.levels.registry import LevelEntry, Module, offered
 from playground.server.app import create_app
 from tests.client import new_client
@@ -13,7 +13,7 @@ from tests.client import new_client
 def entry(module, n, built=True):
     level_id = f"{module}-{n}"
     return LevelEntry(level_id, n, f"Level {n}", "A test level.",
-                      replace(ARP_LEVEL_1, id=level_id) if built else None)
+                      replace(CLASSIC, id=level_id) if built else None)
 
 
 FAKE = (

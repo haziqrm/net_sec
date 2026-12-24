@@ -72,9 +72,9 @@ export const INTERFACE_TOUR = [
   },
   {
     id: "defence",
-    target: "#defence-switch",
-    title: "The defence switch",
-    body: "Once you have won, turn this on and try the same attack against a defence.",
+    target: "#defence-panel",
+    title: "The defence",
+    body: "What this network is protected with, and what it does about an attack.",
   },
 ];
 

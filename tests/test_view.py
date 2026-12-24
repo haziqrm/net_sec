@@ -7,18 +7,18 @@ import pytest
 from playground.engine.scenarios import (
     ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP, VICTIM_MAC,
 )
-from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL, LOGIN_PAYLOAD
+from tests.classic import CLASSIC as LEVEL, LOCKED, LOGIN_PAYLOAD
 from playground.server.view import INTERCEPT_LABEL, NOTHING_CHANGED, run_line, snapshot
 
 SPOOF = f"arpspoof -t {VICTIM_IP} --mac {ATTACKER_MAC} {GATEWAY_IP}"
 
 
-def play(*lines, defence=False):
+def play(*lines, level=LEVEL):
     """Run lines on a fresh session; return the final session and the last response."""
-    s = LEVEL.new_session(defence=defence)
+    s = level.new_session()
     resp = None
     for line in lines:
-        s, resp = run_line(LEVEL, s, line, defence=defence)
+        s, resp = run_line(level, s, line)
     return s, resp
 
 
@@ -45,7 +45,7 @@ def test_infer_arpspoof_accepted():
 
 
 def test_infer_arpspoof_rejected():
-    _, r = play(SPOOF, defence=True)
+    _, r = play(SPOOF, level=LOCKED)
     assert r["animations"] == [{
         "from": "attacker", "to": "victim", "kind": "arp", "outcome": "rejected",
         "label": f"{GATEWAY_IP} is at {ATTACKER_MAC}", "path": ["attacker", "junction", "victim"],
@@ -150,11 +150,13 @@ def test_intercept_snapshot():
     assert r["feedback"]["level"] == "success" and "Goal complete" in r["feedback"]["message"]
 
 
-def test_defence_shows_locked_row():
-    snap = snapshot(LEVEL.new_session(defence=True), LEVEL, defence=True)
-    assert victim_row(snap)["locked"] is True and snap["defence"] is True
-    assert snap["status"] == {"state": "defended", "text": "Defended, victim's gateway entry is locked"}
-    assert snap["level"]["defence_locks"] == {"host": "victim", "of": "gateway"}
+def test_the_defence_is_shown_from_the_level_data():
+    snap = snapshot(LOCKED.new_session(), LOCKED)
+    assert victim_row(snap)["locked"] is True
+    assert snap["status"] == {"state": "defended", "text": LOCKED.defence.status}
+    assert snap["level"]["defence"] == {
+        "name": LOCKED.defence.name, "line": LOCKED.defence.line, "label": "prevent"}
+    assert snapshot(LEVEL.new_session(), LEVEL)["level"]["defence"] is None
 
 
 # ----- feedback ------------------------------------------------------------
@@ -216,7 +218,7 @@ def test_spoof_with_real_mac_changes_nothing():
 
 
 def test_rejected_spoof_feedback():
-    _, r = play(SPOOF, defence=True)
+    _, r = play(SPOOF, level=LOCKED)
     assert r["feedback"]["level"] == "warn" and "locked" in r["feedback"]["message"]
     assert r["changes"] == []
 

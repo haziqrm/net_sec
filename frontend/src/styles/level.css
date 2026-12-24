@@ -26,7 +26,7 @@
   min-width: 0;
   display: grid;
   grid-template-columns: auto auto auto 1fr;
-  grid-template-areas: "brief help fx goal" "brief help fx replay";
+  grid-template-areas: "brief help fx goal";
   align-items: center;
   gap: 0 0.12rem;
 }
@@ -49,10 +49,8 @@
 }
 .goal-line.met { font-size: 0.21rem; }
 .goal-line .goal-mark { width: 0.22rem; height: 0.22rem; margin-right: 0.1rem; vertical-align: -0.02rem; }
-.replay-btn { grid-area: replay; justify-self: end; margin-top: 0.07rem; }
-.topbar .replay-btn { padding: 0.04rem 0.12rem; font-size: 0.17rem; }
 
-/* ----- stage: map | terminal, event log along the bottom ----- */
+/* ----- stage: map, defence and commands | terminal, packets and event log ----- */
 .stage {
   position: absolute;
   top: 1.548rem;
@@ -61,33 +59,22 @@
   height: 8.234rem;
   display: grid;
   grid-template-columns: 7.773rem minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 2.897rem;
-  grid-template-areas: "map term" "log log";
-  gap: 0.17rem 0.187rem;
+  gap: 0.187rem;
 }
-/* The briefing drawer and a walkthrough need room of their own: they take it from the
-   terminal's width and the log's height, so the map keeps its size. */
+.stage-left, .stage-right { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; min-height: 0; }
+/* The briefing drawer needs room of its own: it takes it from the terminal's width, so
+   the map keeps its size. */
 .stage:has(.drawer-open) { grid-template-columns: 8.9rem minmax(0, 1fr); }
-.stage:has(.replaying) { grid-template-rows: minmax(0, 1fr) 1.36rem; }
 
 /* ----- network map ----- */
-.map-panel { grid-area: map; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.map-tools { flex: none; display: flex; justify-content: space-between; align-items: center; height: 0.6rem; padding: 0 0.2rem; }
+.map-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.map-tools { flex: none; display: flex; justify-content: space-between; align-items: center; height: 0.45rem; padding: 0 0.2rem; }
 .legend { display: flex; gap: 0.2rem; color: var(--chrome); font-size: 0.17rem; text-transform: uppercase; }
 .legend span { display: inline-flex; align-items: center; gap: 0.08rem; }
 .sw { display: inline-block; width: 0.38rem; height: 0.05rem; background: var(--chrome); }
 .sw-poisoned { background: repeating-linear-gradient(to right, var(--green) 0 0.1rem, transparent 0.1rem 0.19rem); }
 .sw-intercepted { background: repeating-linear-gradient(to right, var(--green) 0 0.17rem, transparent 0.17rem 0.21rem); }
 .sw-bypassed { background: repeating-linear-gradient(to right, var(--chrome) 0 0.05rem, transparent 0.05rem 0.11rem); opacity: 0.6; }
-
-.switch { display: inline-flex; align-items: center; gap: 0.12rem; padding: 0; border: 0; font-size: 0.1875rem; }
-.switch:hover:not(:disabled) { background: none; color: var(--green); }
-.switch-track { position: relative; order: 1; width: 0.75rem; height: 0.244rem; border: var(--line) solid var(--fg); background: var(--bg); }
-.switch-knob { position: absolute; top: 0; left: 0; width: 0.19rem; height: 100%; background: var(--fg); }
-.switch[aria-checked="true"] .switch-track { border-color: var(--green); background: var(--green); }
-.switch[aria-checked="true"] .switch-knob { left: auto; right: 0; background: var(--bg); }
-.switch-state { min-width: 3ch; text-align: right; }
-.switch[aria-checked="true"] .switch-state { color: var(--green); }
 
 .map-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
 #map { flex: 1; width: 100%; min-width: 0; min-height: 0; }
@@ -163,6 +150,13 @@
 .tip-row { white-space: nowrap; }
 .tip-wrong, .tip-lock { color: var(--green); }
 
+/* ----- defence: what the level is played against ----- */
+.defence-panel { flex: none; }
+.defence-body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.04rem 0.14rem; padding: 0.1rem 0.18rem; }
+.defence-body h3 { margin: 0; font-size: 0.2rem; text-transform: uppercase; }
+.defence-body p { flex: 1 0 100%; color: var(--chrome); font-size: 0.175rem; line-height: 1.25; }
+.chip { padding: 0.02rem 0.08rem; border: var(--line-nested) solid var(--green); color: var(--green); font-size: 0.155rem; line-height: 1.2; text-transform: uppercase; }
+
 /* ----- briefing drawer, over the left of the map ----- */
 .drawer { position: absolute; z-index: 5; inset: 0 auto 0 0.12rem; width: 2.5rem; display: flex; flex-direction: column; }
 .drawer.closed { visibility: hidden; }
@@ -180,13 +174,11 @@
 
 /* ----- walkthroughs: the banner above the map and the buttons under it ----- */
 .replay-banner { flex: none; padding: 0 0.2rem 0.06rem; font-size: 0.18rem; line-height: 1.22; }
-.replay-banner strong { color: var(--green); text-transform: uppercase; }
 .walk-head { display: flex; align-items: baseline; gap: 0.16rem; margin-bottom: 0.04rem; font-size: 0.22rem; white-space: nowrap; }
 .walk-pos { color: var(--green); text-transform: uppercase; }
 .walk-title { margin: 0; font-size: inherit; }
 .stepper { flex: none; display: flex; align-items: center; gap: 0.08rem; padding: 0.04rem 0.18rem 0.09rem; }
 .stepper button { padding: 0.07rem 0.08rem; font-size: 0.155rem; white-space: nowrap; }
-.stepper-pos { min-width: 1.7rem; text-align: center; text-transform: uppercase; }
 .stepper-gap { flex: 1; }
 #walk-auto[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
 .speed { display: inline-flex; border: var(--line) solid var(--fg); }
@@ -195,7 +187,7 @@
 .map-panel.replaying { border-style: dashed; border-color: var(--green); }
 
 /* ----- terminal, the coach slot, and Hint / Worked Example / Reset ----- */
-.terminal-panel { grid-area: term; display: flex; flex-direction: column; gap: 0.17rem; min-height: 0; min-width: 0; }
+.terminal-panel { flex: 1; display: flex; flex-direction: column; gap: 0.17rem; min-height: 0; min-width: 0; }
 .terminal-box { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-deep); }
 .terminal { flex: 1; min-height: 0; overflow-y: auto; padding: 0.2rem 0.24rem; font-size: 0.2rem; line-height: 1.2; cursor: text; }
 #term-out div { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -237,7 +229,7 @@
 .controls .danger { font-size: 0.225rem; }
 
 /* ----- event log: oldest first, one line per entry; details expand ----- */
-.log-panel { grid-area: log; display: flex; flex-direction: column; min-height: 0; }
+.log-panel { flex: none; height: 2.2rem; display: flex; flex-direction: column; }
 .log { position: relative; flex: 1; min-height: 0; overflow-y: auto; margin: 0.1rem 0; padding: 0 0.12rem; list-style: none; font-size: 0.2rem; }
 .log-line { display: flex; align-items: center; gap: 0.1rem; padding: 0 0.1rem; line-height: 0.265rem; white-space: nowrap; overflow: hidden; }
 summary.log-line { list-style: none; cursor: pointer; }

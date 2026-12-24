@@ -12,9 +12,8 @@ import subprocess
 
 import pytest
 
-from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL
+from tests.classic import CLASSIC as LEVEL, classic_client
 from playground.server.view import snapshot
-from tests.client import new_client
 
 HOSTILE = [
     "rm -rf /",
@@ -67,7 +66,7 @@ def tripwires(monkeypatch):
 @pytest.fixture
 def client():
     # Entered before the tripwires go up, so the test client's own setup is not caught.
-    with new_client() as c:
+    with classic_client() as c:
         yield c
 
 

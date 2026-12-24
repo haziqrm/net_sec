@@ -20,7 +20,7 @@ export const PROMPT = "attacker#";
  *   onHint: () => void,
  *   onNextHint: () => void,
  *   hintDisabled: boolean,
- *   readOnly: ?("defended"|"example"),
+ *   readOnly: boolean,
  *   onExample: ?(() => void),   null when the level has no worked example
  *   exampleDisabled: boolean,
  * }} props
@@ -116,8 +116,8 @@ export default function Terminal({
               spellCheck={false}
               autoCapitalize="off"
               onKeyDown={keyDown}
-              disabled={!!readOnly}
-              placeholder={readOnly ? `${readOnly === "example" ? "Worked example" : "Replay"}: use the buttons under the map` : undefined}
+              disabled={readOnly}
+              placeholder={readOnly ? "Worked example: use the buttons under the map" : undefined}
             />
           </form>
         </div>

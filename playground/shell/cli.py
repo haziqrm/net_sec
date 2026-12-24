@@ -11,12 +11,12 @@ from playground.shell.session import Session
 PROMPT = "attacker# "
 
 
-def banner(level: Level, defence: bool) -> List[str]:
+def banner(level: Level) -> List[str]:
     """Lines shown when the shell starts."""
     lines = [level.title,
              "This is a simulation: nothing touches your real network. Type help for commands."]
-    if defence:
-        lines.append("The level's defence is on.")
+    if level.defence:
+        lines.append(f"Defence: {level.defence.name}. {level.defence.line}")
     return lines
 
 
