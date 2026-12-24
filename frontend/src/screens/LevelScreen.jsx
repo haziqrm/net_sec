@@ -29,6 +29,7 @@ import MapPanel from "../components/MapPanel.jsx";
 import Terminal, { PROMPT } from "../components/Terminal.jsx";
 import CommandPanel, { fillIn } from "../components/CommandPanel.jsx";
 import DefencePanel from "../components/DefencePanel.jsx";
+import PacketPanel from "../components/PacketPanel.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import BriefingCard from "../components/BriefingCard.jsx";
@@ -57,6 +58,7 @@ PACE.step = PACE.slow;
 const STILL_PACE = { hold: 0, type: 0, pause: 0, line: 0, speed: 1, after: 2500 };
 // (Settings can override the system's setting; prefs.js resolves it.)
 
+const NO_FRAMES = [];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Waits ``ms``, in short slices, giving up early once ``alive()`` turns false. */
 const sleep = async (ms, alive) => {
@@ -597,6 +599,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
             onExample={level && !level.has_example ? null : askExample}
             exampleDisabled={!level || !!walk}
           />
+          <PacketPanel frames={mapView.snap ? mapView.snap.frames : NO_FRAMES} />
           <EventLog entries={log} />
         </div>
       </main>
