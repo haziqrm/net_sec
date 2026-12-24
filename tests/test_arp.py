@@ -56,7 +56,7 @@ def test_rejection_trace_checks_in_order():
     _, events = run(simple_lan(), [LOCK, FORGE])
     assert events[-1].trace == (
         Step("packet is an ARP reply (op=2)", True),
-        Step(f"{GATEWAY_IP} has a static (locked) entry", True),
+        Step("entry is static (locked)", True),
         Step(f"claimed MAC {ATTACKER_MAC} equals locked MAC {GATEWAY_MAC}", False),
         Step("decision", "REJECT"),
     )

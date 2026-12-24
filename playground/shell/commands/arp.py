@@ -189,7 +189,7 @@ register(Command(
     "arpspoof", "arpspoof -t <target-ip> --mac <mac> <host-ip>",
     "Tell <target-ip> that <host-ip> is at <mac>.", run_arpspoof,
 ))
-register(Command("wait", "wait", "Let time pass (the victim logs in).", run_wait))
+register(Command("wait", "wait", "Let time pass until the next event.", run_wait))
 register(Command("tcpdump", "tcpdump", "Show traffic you have intercepted.", run_tcpdump))
 register(Command(
     "show-arp", "show-arp <host-name>", f"{TEACHING} Show a host's ARP table.", run_show_arp,

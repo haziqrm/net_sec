@@ -109,7 +109,7 @@ def test_defence_rejects_spoof_and_explain_ends_with_reject():
     assert explain[1].startswith("victim rejects reply")
     assert explain[2:] == [
         "1. packet is an ARP reply (op=2): yes",
-        f"2. {GATEWAY_IP} has a static (locked) entry: yes",
+        "2. entry is static (locked): yes",
         f"3. claimed MAC {ATTACKER_MAC} equals locked MAC {GATEWAY_MAC}: no",
         "4. decision: REJECT",
     ]

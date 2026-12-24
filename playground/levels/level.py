@@ -92,6 +92,7 @@ class Level:
     ``goal_steps`` are checked in order; the level is done when the last one is met.
     ``solution`` is a recorded set of shell lines that wins the level, used as a
     fallback for the defended replay. ``defence`` is applied before the replay.
+    ``static_entries`` are ARP entries locked from the start, as (host, ip, mac).
     ``layout`` places each host on the map; ``roles`` labels them. ``links`` are the
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
     where cables meet. ``traffic`` says what each host's scheduled traffic is called
@@ -118,6 +119,7 @@ class Level:
     layout: Mapping[str, Tuple[int, int]]
     solution: Tuple[str, ...]
     defence: Tuple[Action, ...]
+    static_entries: Tuple[Tuple[str, str, str], ...] = ()
     links: Tuple[Tuple[str, str, str], ...] = ()
     junctions: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
     traffic: Mapping[str, str] = field(default_factory=dict)
@@ -131,6 +133,8 @@ class Level:
     def new_session(self, defence: bool = False) -> Session:
         """A fresh shell session for this level, optionally with the defence applied."""
         network = self.scenario()
+        for host, ip, mac in self.static_entries:
+            network = network.with_host(network.host(host).with_static(ip, mac))
         if defence:
             network, _ = run(network, self.defence)
         return Session(

@@ -140,3 +140,12 @@ def test_packets_and_cable_states_follow_the_cables_through_several_junctions():
     assert wait["animations"][0]["path"] == ["victim", "switch-a", "switch-b", "attacker"]
     assert states(wait["snapshot"]) == {
         "v-a": "intercepted", "a-b": "intercepted", "b-g": "bypassed", "b-me": "intercepted"}
+
+
+def test_a_level_can_start_with_locked_entries():
+    level = replace(ARP_LEVEL_1, static_entries=(("victim", GATEWAY_IP, GATEWAY_MAC),))
+    session, (r,) = play(level, POISON_VICTIM)
+    assert session.network.host("victim").static_entries == {GATEWAY_IP: GATEWAY_MAC}
+    assert session.network.host("gateway").static_entries == {}
+    assert {"check": "entry is static (locked)", "result": True} in r["events"][-1]["trace"]
+    assert ARP_LEVEL_1.new_session().network.host("victim").static_entries == {}

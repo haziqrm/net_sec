@@ -63,7 +63,7 @@ def receive_arp(net: Network, host_name: str, pkt: ArpPacket) -> tuple[Network, 
         return net, (event,)
 
     locked = host.static_entries.get(pkt.psrc)
-    trace += (Step(f"{pkt.psrc} has a static (locked) entry", locked is not None),)
+    trace += (Step("entry is static (locked)", locked is not None),)
     if locked is not None:
         matches = pkt.hwsrc == locked
         trace += (Step(f"claimed MAC {pkt.hwsrc} equals locked MAC {locked}", matches),)

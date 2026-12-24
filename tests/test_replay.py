@@ -59,7 +59,7 @@ def test_replay_shows_the_defence_blocking_the_attack():
     assert spoof["changes"] == []
     assert [s["check"] for s in spoof["events"][1]["trace"]] == [
         "packet is an ARP reply (op=2)",
-        f"{GATEWAY_IP} has a static (locked) entry",
+        "entry is static (locked)",
         f"claimed MAC {ATTACKER_MAC} equals locked MAC {GATEWAY_MAC}",
         "decision",
     ]
