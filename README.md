@@ -51,9 +51,9 @@ python -m playground.server
 
 Then open <http://127.0.0.1:8000>. **Play** leads to module selection, then level selection, then the level (see [Screens](#screens)). The first time you open a level in a session, a scenario card sets out what is going on; on the first level of the session it also asks whether you want a quick guide to the screen. Add `?tour=1` to the address to show the card again. There is no login: the start screen asks for a participant code, and **Practice without a code** skips it. Press Ctrl+C in the terminal to stop the server. If you see "The page has not been built yet", run the build step from [Setup](#setup).
 
-The server runs one game at a time. If you open the page in a second tab (or run the UI checks against the same server), that starts a new game; the first page then says its game was restarted elsewhere instead of carrying on in the new one, and **Reset** starts again there.
+Each browser tab has a session and a game of its own, so several people, or several tabs, can play on one server at once. The exception is a tab made with the browser's **Duplicate tab**, which shares the session of the tab it was copied from: when one of them restarts the game, the other says so instead of carrying on in the new one, and **Reset** starts again there.
 
-The server listens on **127.0.0.1 only**, so it can be reached from this computer and nothing else on your network. This is fixed in `playground/server/__main__.py`. Do not start it with `--host 0.0.0.0` or put it behind a public address: it has no accounts and one shared session.
+The server listens on **127.0.0.1 only**, so it can be reached from this computer and nothing else on your network. This is fixed in `playground/server/__main__.py`. To let others reach it, keep it on 127.0.0.1 and put a reverse proxy with HTTPS in front of it, as described in [Hosting it behind a reverse proxy](#hosting-it-behind-a-reverse-proxy); do not start it with `--host 0.0.0.0`. It has no accounts, so limit who can reach the proxy if that matters.
 
 **Working on the page:** run the Python server as above, and in a second terminal run `npm run dev` in `frontend/`. Then open <http://127.0.0.1:5173>: changes to the React code show up straight away, and requests to `/api` are passed to the server on port 8000. The dev server also listens on 127.0.0.1 only.
 
