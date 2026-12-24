@@ -45,6 +45,7 @@ import tempfile
 import time
 import urllib.request
 
+from playground.engine.protocols.traffic import scramble
 from playground.levels.registry import playable
 
 PORT = 9333
@@ -56,7 +57,7 @@ CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 ]
-LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3)}
+LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3, 5)}
 SOLUTION = list(LEVELS[1].solution)  # Level 1's: traceroute, ping, arp -a, the forged reply, wait
 SCOUT, ATTACK = SOLUTION[:3], SOLUTION[3]
 WRONG_WAY = [ATTACK]  # in Level 3 the victim's entry is locked, so this is rejected
@@ -952,6 +953,11 @@ SAMPLE = """(async () => {
   return out; })()"""
 
 
+# What Level 5 must never show: the plain text, and the scrambled bytes that stand for it.
+HIDDEN = [text for a in LEVELS[5].scheduled for t in (a.payload, a.reply) for text in (t, scramble(t))]
+LEAKS = "%s.filter(t => document.documentElement.outerHTML.includes(t))" % json.dumps(HIDDEN)
+
+
 def run_packets(page, out):
     failures = []
 
@@ -1007,6 +1013,20 @@ def run_packets(page, out):
         check(page.eval("document.getElementById('status-line').textContent").lower().find("poison") >= 0,
               "reduced motion: the map still updates")
         page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+
+        # Level 5: the packet's label says encrypted, on the way to you and passed on.
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/5")
+        page.type(LEVELS[5].solution[:2])
+        page.eval("""(() => { window.__labels = new Set(); const layer = document.getElementById('layer-packets');
+          new MutationObserver(() => layer.querySelectorAll('text').forEach(t => t.textContent.trim() && window.__labels.add(t.textContent.trim())))
+            .observe(layer, {childList: true, subtree: true, characterData: true}); return 1; })()""")
+        page.send("wait")
+        page.wait_for("window.__labels.size > 0", 6)
+        page.shot(os.path.join(out, f"{theme}-closeup-encrypted-mid-flight.png"), ".map-panel")
+        page.settle()
+        labels = page.eval("[...window.__labels]")
+        check(labels == ["encrypted", "captured", "delivered"], f"Level 5: the packets say encrypted, then what became of them ({labels})")
+        check(page.eval(LEAKS) == [], "Level 5: no plain text or ciphertext anywhere on the page")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -1029,6 +1049,9 @@ def run_defence(page, out):
             page.open(theme, 1280, 720, briefing=False, at=f"#/arp/{n}")
             check(page.eval("!document.getElementById('defence-panel') && !document.querySelector('#map .lock-icon')"),
                   f"level {n}: no defence, so no panel and no lock")
+        page.open(theme, 1280, 720, briefing=False, at="#/arp/5")
+        check(page.eval("document.getElementById('defence-label').textContent") == "protect"
+              and page.eval("!document.querySelector('#map .lock-icon')"), "level 5: the defence protects, and locks no ARP entry")
         page.open(theme, 1280, 720, briefing=False, at="#/arp/3")
         r = page.eval("""(() => ({name: document.getElementById('defence-name')?.textContent,
           label: document.getElementById('defence-label')?.textContent, line: document.getElementById('defence-line')?.textContent,
@@ -1832,22 +1855,28 @@ def run_screens(page, out):
                                              *(["(completed)"] if won else []),
                                              "Answer for the gateway and read what the victim sends.",
                                              "Level 2: In the Middle", "Intercept both directions, then cut the connection.",
-                                             "Level 3: Around the Lock", "The victim's entry is locked. Get a reply anyway."]),
-                      f"{where}: three cards, real text only ({r['lines']})")
-                r = page.eval("""(() => { const c = ['arp-1', 'arp-2', 'arp-3'].map(i => document.getElementById('level-' + i).getBoundingClientRect());
+                                             "Level 3: Around the Lock", "The victim's entry is locked. Get a reply anyway.",
+                                             "Level 4", "Level 5: Can't Read It", "Intercept encrypted traffic. What can you still do?"]),
+                      f"{where}: five cards, real text only, just the number of the one to come ({r['lines']})")
+                soon_checks(page, check, "level-arp-4", where)
+                r = page.eval("""(() => { const c = [1, 2, 3, 4, 5].map(n => 'arp-' + n).map(i => document.getElementById('level-' + i).getBoundingClientRect());
                   const p = document.getElementById('play-arp-1');
-                  return {two: Math.abs(c[0].top - c[1].top) < 1 && c[1].left > c[0].right,
-                          below: c[2].top > c[0].bottom && Math.abs((c[2].left + c[2].right) / 2 - innerWidth / 2) < 2,
+                  const row = (l) => l.every((b, i) => Math.abs(b.top - l[0].top) < 1 && (i === 0 || b.left > l[i - 1].right));
+                  return {three: row(c.slice(0, 3)), below: row(c.slice(3)) && c[3].top > c[0].bottom
+                            && Math.abs((c[3].left + c[4].right) / 2 - innerWidth / 2) < 2,
+                          inside: ['.level-name', '.level-blurb'].every(q => [...document.querySelectorAll('.level-card ' + q)].every(e => {
+                            const p = e.closest('.level-card').getBoundingClientRect(), t = document.createRange(); t.selectNode(e.firstChild);
+                            const b = t.getBoundingClientRect(); return b.left >= p.left && b.right <= p.right && b.bottom <= p.bottom; })),
                           play: p.getAttribute('href'), name: p.getAttribute('aria-label'),
                           square: Math.abs(p.getBoundingClientRect().width - p.getBoundingClientRect().height) < 1,
                           done: getComputedStyle(document.getElementById('level-arp-1')).borderTopColor === 'rgb(64, 255, 0)',
                           tick: !!document.querySelector('#level-arp-1 .level-done')}; })()""")
-                check(r["two"] and r["below"], f"{where}: two cards on the first row, the third centred below")
+                check(r["three"] and r["below"] and r["inside"], f"{where}: three cards on the first row, two centred below, text inside them")
                 check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Who's the Router?" and r["square"],
                       f"{where}: a square play button opens Level 1 ({r['name']})")
                 check(r["tick"] == won and r["done"] == won, f"{where}: tick and green border only once completed ({r['tick']}, {r['done']})")
-                r = page.eval("[2, 3].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
-                check(r == ["#/arp/2", "#/arp/3"], f"{where}: Levels 2 and 3 can be played too ({r})")
+                r = page.eval("[2, 3, 5].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
+                check(r == ["#/arp/2", "#/arp/3", "#/arp/5"], f"{where}: Levels 2, 3 and 5 can be played too ({r})")
         # Winning the level puts the tick there; resetting the session takes it away.
         page.open(theme, 1280, 720, briefing=False)
         page.eval("sessionStorage.removeItem('progress.v1'); 1")
@@ -1977,6 +2006,7 @@ def run_levels(page, out):
         if (q.right > p.right || q.left < p.left || q.top < p.top || q.bottom > p.bottom) bad.push(e.textContent); };
       for (const s of ['.topbar', '#defence-panel', '#map', '.controls']) { const box = document.querySelector(s);
         if (box) box.querySelectorAll('h1, h2, h3, p, button, li span:not(.sr-only), text, .chip').forEach(e => text(box, e)); }
+      text(document.querySelector('.map-foot'), document.getElementById('status-line'));
       document.querySelectorAll('.command code, .command span').forEach(e => { text(e.closest('li'), e); text(document.getElementById('command-panel'), e); });
       const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       const texts = [...document.querySelectorAll('#layer-badges text, #layer-nodes text, #captured-counter text')]
@@ -1995,6 +2025,11 @@ def run_levels(page, out):
             page.shot(os.path.join(out, f"level{n}-{w}x{h}-start.png"))
             bad = page.eval(cut_off)
             check(bad == [], f"{w}x{h}: nothing cut off or overlapping at the start ({bad})")
+        if n == 5:
+            page.open("dark", 1280, 720, briefing=False, intro=True, at="#/arp/5")
+            check(page.eval("document.getElementById('briefing-card').open"), "the briefing card comes first")
+            page.shot(os.path.join(out, "level5-1280x720-briefing.png"))
+            page.open("dark", 1280, 720, briefing=False, at="#/arp/5")
         check(page.eval(goal_now) == f"Goal: {level.goal_steps[0].text}" and page.eval(ticks) == [False] * len(level.goal_steps),
               f"the first goal step is shown ({page.eval(goal_now)!r})")
         r = page.eval("[...document.querySelectorAll('#command-panel .command')].map(b => b.querySelector('code').textContent)")
@@ -2023,13 +2058,21 @@ def run_levels(page, out):
         check(seen == wanted, f"the goal moves on as steps are done ({seen})")
         check(all(page.eval(ticks)), "every step is ticked at the end")
         check(page.wait_for("document.getElementById('summary-card').open", 6), "the solution wins: the summary card opens")
+        if n == 5:
+            page.shot(os.path.join(out, "level5-1280x720-summary.png"))
         page.click("summary-close", 0.3)
         page.shot(os.path.join(out, f"level{n}-1280x720-won.png"))
+        if n == 5:
+            locks = page.eval("[...document.querySelectorAll('#packets .is-encrypted .packet-payload')].map(td => !!td.querySelector('.packet-locked svg'))")
+            check(locks == [True, True], f"both captured frames show a lock ({locks})")
+            check(page.eval(LEAKS) == [], "no plain text or ciphertext anywhere on the page")
+            page.shot(os.path.join(out, "level5-closeup-packets.png"), "#packet-panel")
         bad = page.eval(cut_off)
         check(bad == [], f"nothing cut off or overlapping at the end ({bad})")
         page.click("summary-btn", 0.4)
         page.click("summary-continue", 1.5)
-        to = f"#/arp/{n + 1}" if n + 1 in LEVELS else "#/arp"
+        later = [m for m in LEVELS if m > n]
+        to = f"#/arp/{later[0]}" if later else "#/arp"
         check(page.eval("location.hash") == to, f"Continue goes on to {to} without asking ({page.eval('location.hash')})")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
@@ -2141,15 +2184,18 @@ def run_packetpanel(page, out):
     page.click("reset-btn", 1.0)
     check(page.eval(rows) == [], "Reset empties the list")
 
-    # No level encrypts yet: change what the server says for one command, to check the look.
-    page.eval("""(() => { const f0 = window.fetch; window.fetch = async (u, o) => { const res = await f0(u, o);
-      if (!String(u).includes('/api/command')) return res;
-      const j = await res.clone().json(); j.snapshot.frames.forEach(f => { f.encrypted = true; });
-      return new Response(JSON.stringify(j), {status: res.status, headers: res.headers}); }; return 1; })()""")
-    page.type(["ping 10.0.0.1"])
+    # Level 5, for real: what you capture is encrypted; the packets of your own ping are not.
+    page.open("dark", 1280, 720, briefing=False, at="#/arp/5")
+    page.type([*LEVELS[5].solution, "ping 10.0.0.1"])
+    page.close_summary()
     r = page.eval(rows)
-    check(r and all(x["locked"] and x["cells"][4] == "encrypted" for x in r)
-          and page.eval("!!document.querySelector('#packets .packet-locked svg')"), "an encrypted frame shows a lock and no payload")
+    locked = [x["cells"] for x in r if x["locked"]]
+    check([c[3] for c in locked] == ["http", "http"] and not any(x["locked"] for x in r if x["cells"][3] != "http"),
+          f"Level 5: the captured frames are locked, and no others ({locked})")
+    check(len(locked) == 2 and [c[4].split() for c in locked] == [["encrypted", "forwarded"], ["encrypted", "dropped"]]
+          and page.eval("document.querySelectorAll('#packets .packet-locked svg').length") == 2,
+          "a lock and what you did with it, and no payload")
+    check(page.eval(LEAKS) == [], "no plain text or ciphertext anywhere on the page")
     page.shot(os.path.join(out, "closeup-3-encrypted.png"), "#packet-panel")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0

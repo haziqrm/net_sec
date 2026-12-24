@@ -76,6 +76,7 @@
 .map-foot { flex: none; padding: 0.02rem 0.18rem 0.1rem; }
 .status-line { font-size: 0.225rem; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
 .status-line.state-poisoned, .status-line.state-goal { font-size: 0.19rem; line-height: 0.27rem; }
+.status-line.is-long { font-size: 0.17rem; line-height: 0.27rem; } /* stays on its one line */
 
 /* ----- the map's drawing (SVG units, the design's pixels) ----- */
 #map text { font-family: var(--mono); }

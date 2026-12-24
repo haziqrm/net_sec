@@ -80,7 +80,7 @@ export default function MapPanel({
       </div>
       {walk && <Stepper walk={walk} onBack={onBack} onNext={onNext} onAuto={onAuto} onExit={onExit} onTry={onTry} onSpeed={onSpeed} />}
       <div className="map-foot">
-        <p id="status-line" className={("status-line " + status.cls).trim()} aria-live="polite">{status.text}</p>
+        <p id="status-line" className={["status-line", status.cls, status.text.length > 64 && "is-long"].filter(Boolean).join(" ")} aria-live="polite">{status.text}</p>
       </div>
     </section>
   );
