@@ -36,7 +36,8 @@ class Session:
     so ``explain`` still works after another command in between.
     ``discovered`` names the hosts whose addresses the player has found out.
     ``bonus`` is whether the level's bonus was met when the level was completed (None until
-    then, and on a level without one).
+    then, and on a level without one). ``unseen`` stands in for the contents of traffic the
+    attacker did not capture; without it, `wait` shows what every packet says.
     ``allowed`` limits the commands a level offers, in the order to list them (None means
     all of them).
     """
@@ -49,6 +50,7 @@ class Session:
     allowed: Optional[Collection[str]] = None
     discovered: FrozenSet[str] = frozenset()
     bonus: Optional[bool] = None
+    unseen: str = ""
 
     def discover(self, *names: str) -> Session:
         """A copy in which the player has found the addresses of these hosts."""

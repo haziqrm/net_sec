@@ -181,6 +181,7 @@ class Level:
     (host fooled, host claimed). ``nothing_poisoned`` replaces the message for traffic that
     went past you when you have redirected nothing, and ``not_redirected`` the one for when
     you have, but not this; ``{whose}`` is the host it belongs to ("Reception's").
+    ``unseen`` is said in place of the contents of traffic you did not capture.
     ``names`` say how to name a host in a sentence, without an entry "the victim".
     ``layout`` places each host on the map; ``roles`` labels them. ``links`` are the
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
@@ -229,6 +230,7 @@ class Level:
     tour_notes: Mapping[str, str] = field(default_factory=dict)
     nothing_poisoned: str = ""
     not_redirected: str = ""
+    unseen: str = ""
     names: Mapping[str, str] = field(default_factory=dict)
     plan: Optional[MapPlan] = None
     find_tip: str = ""
@@ -255,7 +257,7 @@ class Level:
             network = replace(network, monitor=Monitor(dict(self.monitor_records)))
         return Session(
             network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed,
-            discovered=self.known | {self.attacker},
+            unseen=self.unseen, discovered=self.known | {self.attacker},
         )
 
     def flows(self) -> Tuple[Flow, ...]:

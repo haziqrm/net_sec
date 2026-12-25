@@ -126,6 +126,26 @@ def test_an_undiscovered_host_and_an_unused_address_get_the_same_answer():
     assert real["feedback"]["message"].replace(INTRANET_IP, "10.0.0.77") == unused["feedback"]["message"]
 
 
+@pytest.mark.parametrize("attack", [(), (FOOL_ACCOUNTS,), (f"arp-reply --to {GATEWAY_IP} --claim {INTRANET_IP}",)],
+                         ids=["no attack", "accounts only", "the wrong direction"])
+def test_the_login_is_not_shown_until_it_is_captured(attack):
+    for line in ("wait", "explain"):
+        rs = play(LEVEL, SCAN, *attack, "wait", "wait", "explain", "wait", "wait", line)
+        assert "blue42" not in json.dumps(rs) and "GET /visitors" not in json.dumps(rs)
+
+
+def test_uncaptured_traffic_is_still_seen_to_pass():
+    r = play(LEVEL, "wait")[-1]
+    assert r["output"] == ["[sim] reception -> server: unseen traffic delivered",
+                           "[sim] server -> reception: unseen traffic delivered"]
+    assert {a["label"] for a in r["animations"]} == {"unseen traffic"}
+
+
+def test_older_levels_still_show_every_packet():
+    level = playable()["arp-1"]
+    assert "POST /login" in play(level, "wait")[-1]["output"][0]
+
+
 # ----- nmap -sn ------------------------------------------------------------------
 
 def test_nmap_lists_the_hosts_on_the_lan_and_discovers_them():

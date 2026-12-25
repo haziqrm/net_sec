@@ -120,6 +120,7 @@ ARP_LEVEL_6 = Level(
     },
     nothing_poisoned="Everyone's traffic went to the real gateway. You captured nothing. Redirect some first.",
     not_redirected="{whose} traffic went past you, to the real gateway. Each `wait` is the next workstation's turn.",
+    unseen="unseen traffic",
     find_tip="Try nmap -sn <network>.",
     names={"reception": "Reception", "intranet": "the Intranet", "accounts": "Accounts"},
     roles={"reception": "Reception", "intranet": "Intranet", "accounts": "Accounts", "gateway": "Gateway",

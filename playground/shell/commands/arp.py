@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Dict, List, Tuple
 
 from playground.engine.actions import ForgeArpReply
 from playground.engine.engine import apply
-from playground.engine.events import Step
+from playground.engine.events import Event, Step
 from playground.engine.protocols.arp import require_host
 from playground.engine.protocols.traffic import ENCRYPTED_DATA
 from playground.engine.state import Host, Network
@@ -124,6 +124,15 @@ def run_arpspoof(session: Session, args: List[str]) -> Output:
     return new, [f"sent: {impersonated.ip} is at {mac}", *results]
 
 
+PASSED_BY = ("delivered", "dropped", "no_entry")  # traffic that did not reach the attacker
+
+
+def hide_contents(event: Event, unseen: str) -> Event:
+    """``event`` with ``unseen`` in place of what the traffic says, in its text as well."""
+    said = ENCRYPTED_DATA if event.encrypted else repr(event.payload)
+    return replace(event, text=event.text.replace(said, unseen), payload=unseen, encrypted=False)
+
+
 def run_wait(session: Session, args: List[str]) -> Output:
     """Let time pass: apply the next scheduled action, if any.
 
@@ -136,6 +145,8 @@ def run_wait(session: Session, args: List[str]) -> Output:
         return session, ["nothing happens"]
     action, rest = session.scheduled[0], session.scheduled[1:]
     new_net, events = apply(session.network, action)
+    if session.unseen:
+        events = tuple(hide_contents(e, session.unseen) if e.kind in PASSED_BY else e for e in events)
     new = replace(session, network=new_net, scheduled=(*rest, action), last_events=events)
     return new, [f"{SIM} {e.text}" for e in events]
 
