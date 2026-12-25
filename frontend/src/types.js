@@ -47,7 +47,7 @@
 /**
  * @typedef {Object} Link
  * @property {string} id            a cable in the topology
- * @property {"normal"|"bypassed"|"idle"|"poisoned"|"intercepted"} state
+ * @property {"normal"|"bypassed"|"idle"|"poisoned"|"intercepted"|"waiting"|"connected"|"refused"} state
  * @property {?string} label
  */
 
@@ -100,11 +100,28 @@
  * @property {number} n
  * @property {string} src
  * @property {string} dst           an IP, or "broadcast"
- * @property {string} type          "ARP", "ICMP" or "HTTP"
+ * @property {string} type          "ARP", "ICMP", "HTTP" or "TCP"
  * @property {string} payload
  * @property {boolean} broadcast
  * @property {boolean} encrypted
  * @property {?("forwarded"|"dropped")} fate   what you did with a frame meant for someone else
+ * @property {number} [port]        this and the rest only on a TCP frame: the server's port
+ * @property {string} [flags]       such as "SYN/ACK"
+ * @property {number} [seq]
+ * @property {?number} [ack]
+ * @property {?string} [data]
+ * @property {number} [count]       how many packets the row stands for, if more than one
+ * @property {number} [sources]     how many different sources they have, if more than one
+ */
+
+/**
+ * A server's half-open connections.
+ * @typedef {Object} TcpServer
+ * @property {string} name
+ * @property {number} queue_size
+ * @property {number} lifetime      ticks until it gives up on one
+ * @property {{ip: string, port: number, age: number}[]} half_open   oldest first
+ * @property {number} connections   how many are open
  */
 
 /**
@@ -121,7 +138,10 @@
  * @property {string} player         your own host's name
  * @property {Host[]} hosts
  * @property {Link[]} links
- * @property {number} captured_count
+ * @property {number} [captured_count]   left out where capturing is no part of the goal
+ * @property {TcpServer[]} [tcp]    the servers whose queue the level shows
+ * @property {{src: string, dst: string, state: "waiting"|"connected"|"refused", reason: ?string}[]} [flows]
+ *   the level's TCP connections and how each went last
  * @property {?Monitor} monitor     on a level with an address monitor
  * @property {Goal} goal
  * @property {?{rows: {label: string, text: string}[], next: string}} summary   once the level is won
@@ -151,9 +171,10 @@
  * @typedef {Object} Animation
  * @property {string} from           host name
  * @property {string} to             host name
- * @property {"arp"|"traffic"} kind
+ * @property {"arp"|"echo"|"traffic"|"tcp"} kind
  * @property {string} outcome        "accepted" | "rejected" | "delivered" | "intercepted" | ...
  * @property {string} label
+ * @property {number} [count]        on a TCP packet: how many it stands for
  * @property {string[]} path         every host and junction it passes, ends included
  */
 

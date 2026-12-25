@@ -287,6 +287,10 @@ details[open] > summary.log-line .log-chevron { transform: rotate(90deg); }
 .log-time, .log-cmd, .ev-kind { color: var(--chrome); }
 .log > li.success .log-text { color: var(--green); }
 .log-details { padding: 0.02rem 0.1rem 0.08rem 0.3rem; color: var(--chrome); }
+.tcp-type { display: inline-block; width: calc(0.5rem - 1ch); color: var(--chrome); }
+#packets .tcp-count { text-transform: none; }
+.tcp-numbers, .tcp-data { display: block; }
+.tcp-numbers { color: var(--chrome); }
 .trace { margin: 0.04rem 0 0; padding-left: 0.3rem; }
 .trace .yes { color: var(--green); }
 .trace .no { color: var(--fg); }

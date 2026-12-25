@@ -1,22 +1,41 @@
 // Packet panel: every frame your network card saw, oldest first: ARP broadcasts, what was
 // sent to you and what you sent. A frame meant for someone else says what you did with it.
-// The payload of an encrypted frame is not shown.
+// The payload of an encrypted frame is not shown. A TCP packet shows its flags, port and
+// numbers; the packets of a flood are one row, with how many there are.
 import { useLayoutEffect, useRef } from "react";
 import Mark from "./Mark.jsx";
 import { Hexagon } from "./PixelIcons.jsx";
+
+/** What a TCP packet says, over the last two columns so that its numbers fit on one line.
+ *  @param {{frame: import("../types").Frame}} props */
+function Segment({ frame: f }) {
+  return (
+    <td className="packet-payload" colSpan={2}>
+      <span className="tcp-type">{f.type}</span>{" "}
+      {f.flags} port {f.port}
+      {f.count > 1 && <> <span className="chip tcp-count">x{f.count}</span></>}
+      <span className="tcp-numbers">seq {f.seq}{f.ack !== null && ` ack ${f.ack}`}</span>
+      {f.data && <span className="tcp-data">{f.data}</span>}
+    </td>
+  );
+}
 
 /** @param {{frame: import("../types").Frame}} props */
 function Row({ frame: f }) {
   return (
     <tr className={[f.broadcast && "is-broadcast", f.fate && "is-taken", f.encrypted && "is-encrypted"].filter(Boolean).join(" ")}>
       <td>{f.n}</td>
-      <td>{f.src}</td>
+      <td>{f.sources > 1 ? `${f.sources} sources` : f.src}</td>
       <td>{f.broadcast ? <span className="chip">broadcast</span> : f.dst}</td>
-      <td>{f.type}</td>
-      <td className="packet-payload">
-        {f.encrypted ? <span className="packet-locked"><Mark name="lock" />encrypted</span> : f.payload}
-        {f.fate && <> <span className={`packet-fate fate-${f.fate}`}>{f.fate}</span></>}
-      </td>
+      {f.flags ? <Segment frame={f} /> : (
+        <>
+          <td>{f.type}</td>
+          <td className="packet-payload">
+            {f.encrypted ? <span className="packet-locked"><Mark name="lock" />encrypted</span> : f.payload}
+            {f.fate && <> <span className={`packet-fate fate-${f.fate}`}>{f.fate}</span></>}
+          </td>
+        </>
+      )}
     </tr>
   );
 }
