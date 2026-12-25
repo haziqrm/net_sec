@@ -27,11 +27,12 @@ const RING_GROWTH = 24; // how much wider the arrival outline gets
 const TRAIL = [{ size: 15, opacity: 0.6 }, { size: 9.4, opacity: 0.35 }]; // nearest first
 const TRAIL_GAP = 0.09; // how far behind each trailing square is, as a share of the trip
 const BLOCKED = 25.3; // side of the blocked-reply marker
-// The outcome under the host: a drawn tick or cross (not a text glyph) and a word.
+// The outcome under the host: a drawn tick or cross (not a text glyph) and a word. What a
+// defence ``stopped`` also gets a boxed cross on the cable.
 const OUTCOME_MARK = {
   accepted: { text: "accepted", cls: "mark-ok", glyph: "tick" },
   delivered: { text: "delivered", cls: "mark-ok", glyph: "tick" },
-  rejected: { text: "rejected", cls: "mark-bad", glyph: "cross" },
+  rejected: { text: "rejected", cls: "mark-bad", glyph: "cross", stopped: true },
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured", cls: "mark-captured" },
   kept: { text: "captured, dropped", cls: "mark-captured" },
@@ -39,6 +40,7 @@ const OUTCOME_MARK = {
 /** The same for TCP packets. Any other outcome has no mark. */
 const TCP_MARK = {
   dropped: { text: "dropped", cls: "mark-bad", glyph: "cross" },
+  blocked: { text: "blocked", cls: "mark-bad", glyph: "cross", stopped: true },
   refused: { text: "refused", cls: "mark-bad", glyph: "cross" },
   connected: { text: "connected", cls: "mark-ok", glyph: "tick" },
 };
@@ -231,8 +233,8 @@ async function animatePacket(layer, geo, anim, opts = {}) {
       const glyph = (x, y, size) => svg("path", {
         d: MARK_PATHS[mark.glyph], transform: `translate(${x} ${y}) scale(${size / 12})`, class: "mark-glyph",
       });
-      if (anim.outcome === "rejected") {
-        // The blocked reply: a red cross in a box on the cable, where the packet stopped.
+      if (mark.stopped) {
+        // The blocked packet: a red cross in a box on the cable, where the packet stopped.
         const end = path[path.length - 1];
         const box = square(BLOCKED, { class: "blocked-box" });
         at(box, end);
