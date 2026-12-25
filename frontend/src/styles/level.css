@@ -133,6 +133,8 @@
 .mark-captured { fill: var(--green); }
 .blocked-box { fill: var(--bg); stroke: var(--red); stroke-width: 3; }
 .blocked-cross { fill: var(--red); }
+.full-box { fill: var(--bg); stroke: var(--fg); stroke-width: 3; }
+.full-cells { fill: var(--fg); }
 
 /* host details */
 .map-tip {
@@ -204,7 +206,20 @@
 .queue-blocks ul { display: flex; align-items: center; gap: 0.08rem; margin: 0; padding: 0; list-style: none; }
 .queue-blocks .chip { padding: 0 0.05rem; font-size: inherit; line-height: 1.1; }
 /* The map is a little smaller here, so its smallest words are as large as the addresses. */
-.map-panel:has(~ .has-blocklist) :is(.tag-text, .packet-label, .packet-mark) { font-size: 21.5px; }
+.map-panel:is(:has(~ .has-blocklist), :has(~ .link-panel)) :is(.tag-text, .packet-label, .packet-mark) { font-size: 21.5px; }
+
+/* ----- limited links: joined to the panels above, a line for each, with a cell for every packet ----- */
+.queue-panel.has-cookies, .link-panel { flex: none; margin-top: calc(-0.15rem - var(--line)); padding: 0.05rem 0.18rem; font-size: 0.17rem; line-height: 1.3; }
+.has-cookies p, .link-panel p { margin: 0; }
+.link-panel ul { display: grid; gap: 0.04rem; margin: 0; padding: 0; list-style: none; }
+.link-panel li { display: flex; align-items: center; gap: 0.14rem; }
+.link-panel h3 { flex: none; width: 1.45rem; margin: 0; color: var(--chrome); font-size: inherit; font-weight: 400; text-transform: uppercase; }
+.link-cells { display: flex; flex: none; gap: 0.04rem; width: 1.3rem; }
+.link-cells span { width: 0.17rem; height: 0.14rem; border: var(--line-nested) solid var(--chrome); }
+.link-cells .is-used { border-color: var(--green); background: var(--green); }
+.link-panel .is-full p { padding: 0 0.05rem; background: var(--fg); color: var(--bg); }
+.defence-panel:has(+ .has-cookies) .defence-body { gap: 0 0.14rem; padding: 0.05rem 0.18rem; }
+.link-panel + .command-panel .command-list { min-height: 0; }
 
 /* ----- command list: click one to put it in the terminal ----- */
 .command-panel { flex: none; }

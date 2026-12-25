@@ -58,10 +58,11 @@
  * @property {string} role
  * @property {string} ip
  * @property {string} mac
- * @property {"laptop"|"router"|"server"|"hood"} icon
+ * @property {"laptop"|"router"|"server"|"hood"|"hosts"} icon
  * @property {number} x              the host's middle, in map units
  * @property {number} y
  * @property {boolean} show_table    its ARP table is shown on the map
+ * @property {{count: number, broadcast: string}} [group]   it stands for several hosts, and ``ip`` is their range
  */
 
 /**
@@ -124,6 +125,17 @@
  * @property {number} connections   how many are open
  * @property {number} [limit]       this and blocked only on a server with a blocklist: how many one address may hold
  * @property {string[]} [blocked]   the addresses it has blocked, oldest first
+ * @property {boolean} [cookies]    it uses SYN cookies, and keeps no half-open connections
+ */
+
+/**
+ * A link that carries only so many packets a tick, and what it has carried in this one.
+ * @typedef {Object} Limit
+ * @property {string} name          whose link it is
+ * @property {"out"|"in"} way       what the host sends, or what reaches it
+ * @property {number} limit
+ * @property {number} used
+ * @property {number} lost          how many packets found it full
  */
 
 /**
@@ -142,6 +154,7 @@
  * @property {Link[]} links
  * @property {number} [captured_count]   left out where capturing is no part of the goal
  * @property {TcpServer[]} [tcp]    the servers whose queue the level shows
+ * @property {Limit[]} [limits]     on a level that limits a link
  * @property {{src: string, dst: string, state: "waiting"|"connected"|"refused", reason: ?string}[]} [flows]
  *   the level's TCP connections and how each went last
  * @property {?Monitor} monitor     on a level with an address monitor
@@ -176,7 +189,7 @@
  * @property {"arp"|"echo"|"traffic"|"tcp"} kind
  * @property {string} outcome        "accepted" | "rejected" | "delivered" | "intercepted" | ...
  * @property {string} label
- * @property {number} [count]        on a TCP packet: how many it stands for
+ * @property {number} [count]        on a TCP packet or a ping that can claim a source: how many it stands for
  * @property {string[]} path         every host and junction it passes, ends included
  */
 

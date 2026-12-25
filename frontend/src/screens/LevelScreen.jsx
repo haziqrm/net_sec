@@ -32,6 +32,7 @@ import CommandPanel, { fillIn } from "../components/CommandPanel.jsx";
 import DefencePanel from "../components/DefencePanel.jsx";
 import MonitorPanel from "../components/MonitorPanel.jsx";
 import QueuePanel from "../components/QueuePanel.jsx";
+import LinkPanel from "../components/LinkPanel.jsx";
 import PacketPanel from "../components/PacketPanel.jsx";
 import EventLog from "../components/EventLog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -606,6 +607,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
           <DefencePanel defence={level && level.defence} more={level ? level.more_defences : undefined} />
           <MonitorPanel monitor={mapView.snap && mapView.snap.monitor} />
           <QueuePanel servers={mapView.snap ? mapView.snap.tcp : undefined} />
+          <LinkPanel limits={mapView.snap ? mapView.snap.limits : undefined} player={mapView.snap ? mapView.snap.player : undefined} />
           <CommandPanel commands={level ? level.commands : []} disabled={!!walk} onPick={pickCommand} />
         </div>
         <div className="stage-right">

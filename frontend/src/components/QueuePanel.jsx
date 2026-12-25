@@ -1,7 +1,8 @@
 // Queue panel, where other levels have their defence and monitor: a server's half-open
 // connections, one slot for each it has room for. A slot in use shows who the server is
 // waiting for and for how many ticks. A server with a blocklist also shows its limit and who
-// it has blocked, the newest first. Only a level that shows a server's queue has it.
+// it has blocked, the newest first. A server with SYN cookies keeps none, so
+// it has no slots. Only a level that shows a server's queue has it.
 import { whose } from "../format.js";
 
 const CHIPS = 3; // there is room for these on the line
@@ -27,6 +28,13 @@ function Blocklist({ limit, blocked }) {
 export default function QueuePanel({ servers }) {
   if (!servers) return null;
   return servers.map((s) => {
+    if (s.cookies) {
+      return (
+        <section key={s.name} id={`queue-${s.name}`} className="panel plate queue-panel has-cookies" aria-label={`${whose(s.name)} half-open connections`}>
+          <p>The {s.name} keeps no half-open connections</p>
+        </section>
+      );
+    }
     const used = s.half_open.length;
     const slots = Array.from({ length: s.queue_size }, (_, i) => s.half_open[i] || null);
     const id = `queue-${s.name}`;
