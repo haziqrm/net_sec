@@ -131,7 +131,7 @@ ARP_LEVEL_6 = Level(
     # The workstations hang from one cable; you and the gateway join it from below. The
     # server is on the other side of the gateway.
     layout={"reception": (150, 118), "intranet": (480, 118), "accounts": (810, 118),
-            "attacker": (150, 318), "gateway": (420, 318), "server": (888, 318)},
+            "attacker": (150, 318), "gateway": (420, 318), "server": (884, 318)},
     junctions={"tap-reception": (150, 222), "tap-gateway": (420, 222), "tap-intranet": (480, 222),
                "tap-accounts": (810, 222)},
     links=(
