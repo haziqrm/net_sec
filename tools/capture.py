@@ -2,7 +2,8 @@
 about what the page shows and holds.
 
 Drives a headless Chromium browser (Edge or Chrome) through the DevTools protocol,
-using only the standard library. The demo must already be running.
+using only the standard library. The demo must already be running, except for ``study``,
+which starts a server of its own.
 
 Usage:
     python -m tools.capture states  <out_dir>   # four states x two sizes
@@ -24,6 +25,7 @@ Usage:
     python -m tools.capture cards   <out_dir>   # the briefing card and the end-of-level summary
     python -m tools.capture packetpanel <out_dir>  # the list of packets your machine saw
     python -m tools.capture monitor <out_dir>   # Level 4's records and alarms, played to the end
+    python -m tools.capture study   <out_dir>   # the study profile offers its own levels only (starts its own server)
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
@@ -47,7 +49,7 @@ import time
 import urllib.request
 
 from playground.engine.protocols.traffic import scramble
-from playground.levels.registry import playable
+from playground.levels.registry import STUDY, STUDY_LEVELS, playable
 
 PORT = 9333
 THEMES = ("dark",)  # the page has one theme
@@ -2277,6 +2279,63 @@ def run_monitor(page, out):
     return 1 if failures else 0
 
 
+# ----- study: the levels the study profile offers ------------------------------------
+
+def serve(profile):
+    """A server of our own on a free port, with this profile; returns (process, address)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, "-m", "playground.server", "--port", str(port)],
+                            env={**os.environ, "PLAYGROUND_PROFILE": profile},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url = f"http://127.0.0.1:{port}/"
+    for _ in range(75):
+        try:
+            urllib.request.urlopen(url + "api/levels", timeout=1).close()
+            return proc, url
+        except OSError:
+            time.sleep(0.2)
+    proc.kill()
+    sys.exit("The study server did not start")
+
+
+def run_study(page, out):
+    """The study's participants see its levels and are never led to another one."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    study = sorted(n for n in LEVELS if f"arp-{n}" in STUDY_LEVELS)
+    others = sorted(set(LEVELS) - set(study))
+    server, url = serve(STUDY)
+    try:
+        page = Page(page.dt, url)
+        for w, h in ((1920, 1080), (1280, 720)):
+            page.open("dark", w, h, at="#/arp")
+            cards = page.eval("[...document.querySelectorAll('.level-card')].map(e => e.id)")
+            check(cards == [f"level-arp-{n}" for n in study], f"{w}x{h}: a card for each study level and no other ({cards})")
+            page.shot(os.path.join(out, f"{w}x{h}-levels.png"))
+        for n, to in zip(study, [*(f"#/arp/{m}" for m in study[1:]), "#/arp"]):
+            page.open("dark", 1280, 720, briefing=False, at=f"#/arp/{n}")
+            page.type(LEVELS[n].solution)
+            check(page.wait_for("document.getElementById('summary-card').open", 6), f"level {n}: the solution wins")
+            page.click("summary-continue", 1.5)
+            check(page.eval("location.hash") == to, f"level {n}: Continue goes to {to} ({page.eval('location.hash')})")
+        for n in others:
+            page.open("dark", 1280, 720, at=f"#/arp/{n}")
+            time.sleep(0.5)
+            check(page.eval("location.hash") == "#/arp", f"#/arp/{n} leads back to the level list ({page.eval('location.hash')})")
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 # ----- start: the participant code ---------------------------------------------------
 
 def run_start(page, out):
@@ -2400,7 +2459,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "study"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -2411,7 +2470,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "study": run_study}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:

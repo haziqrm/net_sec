@@ -103,9 +103,10 @@ python -m tools.capture levels captures/levels
 python -m tools.capture cards captures/cards
 python -m tools.capture packetpanel captures/packetpanel
 python -m tools.capture monitor captures/monitor
+python -m tools.capture study captures/study
 ```
 
-Run at most three at a time, each with a server and a browser port of its own. Every mode but `states` exits with status 1 if any check fails.
+Run at most three at a time, each with a server and a browser port of its own. `study` starts its own server with the study profile, so it needs none running and ignores `--url`. Every mode but `states` exits with status 1 if any check fails.
 
 - `states` saves screenshots of Level 1 at the start, mid-attack and won, and of Level 3's rejected reply, at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
 - `layout` checks the decluttered layout: the victim's and the gateway's ARP cards are on the map (your own is not), the captured counter is there, the legend lists only the cable states shown (normal at the start, poisoned as well mid-attack, and so on), and the coach slot is hidden and takes no space until a command runs, and gives the terminal its full height back when dismissed. It also checks that no text glyph is used as an icon (the log's expanders, the goal tick and the goal steps are drawn marks), that red is used on the interface only for Reset, that every corner is square, that the coach slot and the worked example's banner and stepper are set off by dividers rather than boxed as cards inside their panel, that no box glows, that the CRT layer lets clicks through and does not move, that the page is set in the pixel font throughout and the font has loaded, and that the design keeps its shape and fills as much of the window as it can.
@@ -126,6 +127,7 @@ Run at most three at a time, each with a server and a browser port of its own. E
 - `cards` checks the briefing card (before the scenario card, once, only on a level that has a briefing) and the summary card (its five fields with the level's texts, "none" shown as such, the Next line, noted once for the event log, opened again from the **Summary** button, gone after Reset).
 - `packetpanel` checks the packet list: empty before the attack, frames numbered in time order, ARP broadcasts marked, captured frames saying whether you forwarded or dropped them, the newest in view, and, in Level 5, a lock on the captured frames only, with no payload.
 - `monitor` plays Level 4 at both sizes and saves it at the start, at the alarm, at the summary and with two alarms. It checks that the monitor's panel sits right under the defence and leaves the map readable; that the gateway's record is hidden until it is discovered; that ordinary traffic and a genuine ARP answer raise no alarm; that a forged reply raises one in the panel, the terminal and the status line while the attack still works; that the same reply raises no second one; and that Reset clears them.
+- `study` checks the study profile: level selection shows the study's levels and no other, each one can be won, **Continue** goes to the next study level and after the last one back to the level list, and the address of any other level leads back to the list.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
 
