@@ -6,7 +6,7 @@ not written yet are ``PLACEHOLDER``: the API sends them as null, so the page has
 nothing to show by mistake.
 
 A profile limits what is offered. ``full`` is everything; ``study`` is only the levels
-the study uses, whatever else has been built.
+the study uses, whatever else has been built. No TCP level is in the study.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from playground.levels.arp_level4 import ARP_LEVEL_4
 from playground.levels.arp_level5 import ARP_LEVEL_5
 from playground.levels.arp_level6 import ARP_LEVEL_6
 from playground.levels.level import COURSE, Level
+from playground.levels.tcp_level1 import TCP_LEVEL_1
 
 AVAILABLE = "available"
 COMING_SOON = "coming_soon"
@@ -89,7 +90,15 @@ MODULES: Tuple[Module, ...] = (
                    "Three workstations, each protected differently. Get past them all.", ARP_LEVEL_6),
     )),
     Module("dns", "DNS", PLACEHOLDER, 2, (_soon("dns", 1),)),
-    Module("tcp", "TCP", PLACEHOLDER, 3, (_soon("tcp", 1),)),
+    Module("tcp", "TCP", "How connections open, and how they are attacked.", 3, (
+        LevelEntry("tcp-1", 1, "The Half-Open Door",
+                   "Fill the server's queue and refuse the next customer.", TCP_LEVEL_1),
+        LevelEntry("tcp-2", 2, "Spoofed Sources", "The server blocks greedy sources. Fill it anyway."),
+        LevelEntry("tcp-3", 3, "Past the Cookies",
+                   "The server survives a flood. Find another way to overload it."),
+        LevelEntry("tcp-4", 4, "Guess the Number", "The server trusts one machine. Pretend to be it."),
+        LevelEntry("tcp-5", 5, "Random Numbers", "The numbers are random now. Take over a session anyway."),
+    )),
     Module("firewall", "Firewall", PLACEHOLDER, 4, (_soon("firewall", 1),)),
 )
 

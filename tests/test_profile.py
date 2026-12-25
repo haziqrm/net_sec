@@ -68,10 +68,11 @@ def test_the_real_levels_in_both_profiles():
     study = listed(new_client(create_app(profile="study")))
     assert study == {"arp-1": "available", "arp-2": "available", "arp-3": "available"}
     full = listed(new_client(create_app(profile="full")))
-    assert full == {**study, "arp-4": "available", "arp-5": "available", "arp-6": "available", "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}
+    assert full == {**study, "arp-4": "available", "arp-5": "available", "arp-6": "available", "dns-1": "coming_soon", "firewall-1": "coming_soon",
+                    "tcp-1": "available", **{f"tcp-{n}": "coming_soon" for n in range(2, 6)}}
 
 
-@pytest.mark.parametrize("level_id", ["arp-4", "arp-5", "arp-6"])
+@pytest.mark.parametrize("level_id", ["arp-4", "arp-5", "arp-6", "tcp-1"])
 def test_the_study_refuses_the_later_levels_like_one_that_does_not_exist(level_id):
     client = new_client(create_app(profile="study"))
     refused, unknown = (client.post("/api/reset", json={"level": level}) for level in (level_id, "arp-99"))

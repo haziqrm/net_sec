@@ -7,7 +7,9 @@ import pytest
 
 from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import TIERS
-from playground.levels.registry import MODULES, LevelEntry, PLACEHOLDER, levels_json, playable
+from playground.levels.registry import (
+    MODULES, PLACEHOLDER, STUDY, STUDY_LEVELS, LevelEntry, levels_json, offered, playable,
+)
 from playground.server.view import goal_json
 from tests.client import new_client
 
@@ -66,6 +68,23 @@ def test_the_arp_levels_run_from_1_to_6(client):
     assert arp[3]["title"] == "Stored Records" and arp[4]["title"] == "Can't Read It"
     assert arp[5]["title"] == "The Whole Office"
     assert arp[4]["blurb"] == "Intercept encrypted traffic. What can you still do?"
+
+
+def test_the_tcp_module_has_one_level_to_play_and_four_to_come(client):
+    tcp = client.get("/api/levels").json()["modules"][2]
+    assert tcp["status"] == "available" and tcp["blurb"] == "How connections open, and how they are attacked."
+    assert [(lv["id"], lv["title"], lv["status"], lv["tier"]) for lv in tcp["levels"]] == [
+        ("tcp-1", "The Half-Open Door", "available", "course"),
+        ("tcp-2", "Spoofed Sources", "coming_soon", "course"),
+        ("tcp-3", "Past the Cookies", "coming_soon", "course"),
+        ("tcp-4", "Guess the Number", "coming_soon", "course"),
+        ("tcp-5", "Random Numbers", "coming_soon", "course")]
+    assert all(lv["blurb"] for lv in tcp["levels"])
+
+
+def test_no_tcp_level_is_in_the_study():
+    assert STUDY_LEVELS == {"arp-1", "arp-2", "arp-3"}
+    assert [m.id for m in offered(STUDY)] == ["arp"]
 
 
 def test_placeholder_text_is_never_sent():

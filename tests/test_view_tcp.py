@@ -268,8 +268,8 @@ def test_the_customers_connection_goes_from_waiting_to_refused_to_connected():
         assert cables[at] == {"customer-net": (state, label), "net-server": (state, label), "attacker-net": ("idle", None)}
     assert [snaps[n]["status"] for n in (0, 2, 5)] == [
         {"state": "normal", "text": "The customer has not connected to the server yet"},
-        {"state": "goal", "text": "Goal reached, the customer was refused by the server"},
-        {"state": "goal", "text": "Goal reached, the customer is connected to the server"}]
+        {"state": "goal", "text": "Goal reached: the server refused the customer"},
+        {"state": "goal", "text": "Goal reached: the server refused the customer"}]  # also once the customer gets in
 
 
 def test_a_customer_who_got_in_before_can_be_refused_later():
@@ -337,5 +337,5 @@ def test_a_level_without_tcp_has_none_of_it(level_id):
 
 def test_the_level_here_is_not_in_the_app():
     ids = [entry.id for module in MODULES for entry in module.levels]
-    assert LEVEL.id not in ids and not [i for i in playable() if not i.startswith("arp-")]
-    assert not [level.id for level in playable().values() if level.show_tcp]
+    assert LEVEL.id not in ids
+    assert not [i for i, level in playable().items() if level.show_tcp and not i.startswith("tcp-")]

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import replace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event
@@ -253,6 +253,9 @@ def _flow_status(net: Network, level: Level, goal_met: bool) -> Json:
     shown = next((f for f in tcp if f["state"] == "refused"), tcp[0] if tcp else None)
     if shown and (goal_met or shown["state"] != "waiting" or not level.defence):
         client, server = level.say(shown["src"]), level.say(shown["dst"])
+        # A won level says how it was won, whatever has happened since.
+        if goal_met and check_goal(net, {"type": "connection_refused", "host": shown["src"]}):
+            return {"state": "goal", "text": f"Goal reached: {server} refused {client}"}
         text = {"waiting": f"{client} has not connected to {server} yet", "refused": f"{client} was refused by {server}",
                 "connected": f"{client} is connected to {server}"}[shown["state"]]
         return {"state": "goal" if goal_met else "refused" if shown["state"] == "refused" else "normal",
@@ -331,6 +334,18 @@ def monitor_json(net: Network) -> Optional[Json]:
     return {"records": [{"ip": ip, "mac": m.records[ip]} for ip in sorted(m.records, key=ip_key)],
             "alarms": [{"n": a.index, "kind": a.kind, "ip": a.ip, "old_mac": a.old_mac, "new_mac": a.new_mac}
                        for a in m.alarms]}
+
+
+def uses(spec: Mapping[str, Any], kind: str) -> bool:
+    """True if a goal spec is of this type, or has one that is among its parts."""
+    return spec["type"] == kind or any(uses(g, kind) for g in spec.get("goals", ()))
+
+
+def captured_json(session: Session, level: Level) -> Json:
+    """How many packets you have captured; no key at all on a TCP level where that is no part of the goal."""
+    if level.show_tcp and not any(uses(s.spec, "traffic_captured") for s in level.goal_steps):
+        return {}
+    return {"captured_count": sum(1 for c in session.network.captured if c.by == session.attacker)}
 
 
 def tcp_json(net: Network, level: Level) -> Json:
@@ -421,7 +436,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "monitor": monitor_json(net),
         "links": link_states(net, level),
         "forwarding": net.host(level.attacker).forwarding,
-        "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
+        **captured_json(session, level),
         "goal": goal,
         # Only once the level is won: it says how.
         "summary": summary_json(level, session.bonus) if goal["met"] else None,
