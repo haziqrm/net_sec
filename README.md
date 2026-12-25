@@ -112,12 +112,13 @@ python -m tools.capture monitor captures/monitor
 python -m tools.capture office captures/office
 python -m tools.capture tcp captures/tcp
 python -m tools.capture tcp2 captures/tcp2
+python -m tools.capture tcp3 captures/tcp3
 python -m tools.capture study captures/study
 ```
 
 Run at most three at a time, each with a server and a browser port of its own. `study` starts its own server with the study profile, so it needs none running and ignores `--url`. Every mode but `states` exits with status 1 if any check fails.
 
-- `states` saves screenshots of Level 1 at the start, mid-attack and won, and of Level 3's rejected reply, at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
+- `states` saves screenshots of Level 1 at the start, mid-attack and won, and of Level 3's rejected reply, and of each TCP level at the start, mid-attack and won, at 1280x720 and 1920x1080, plus close-ups of the map at 1920x1080.
 - `layout` checks the decluttered layout: the victim's and the gateway's ARP cards are on the map (your own is not), the captured counter is there, the legend lists only the cable states shown (normal at the start, poisoned as well mid-attack, and so on), and the coach slot is hidden and takes no space until a command runs, and gives the terminal its full height back when dismissed. It also checks that no text glyph is used as an icon (the log's expanders, the goal tick and the goal steps are drawn marks), that red is used on the interface only for Reset, that every corner is square, that the coach slot and the worked example's banner and stepper are set off by dividers rather than boxed as cards inside their panel, that no box glows, that the CRT layer lets clicks through and does not move, that the page is set in the pixel font throughout and the font has loaded, and that the design keeps its shape and fills as much of the window as it can.
 - `hints` checks the Hint button: it opens level 1 of the first unfinished step, **Next hint** goes to levels 2 and 3, each new level adds a "Hint used" line to the log, dismissing and pressing Hint again shows the same level without logging it again, no hint contains an IP or MAC, a command keeps the hint open until its step is done, the button is disabled once the goal is met, Reset starts the hints again, and a level without a worked example does not offer one. It saves screenshots of levels 1 and 3.
 - `example` checks the worked example of Level 1. The gateway's addresses are nowhere in the page until the example's `traceroute` finds them, Back hides them again, and leaving removes them. It asks to confirm and Cancel starts nothing; the banner shows the step and title, Slow is selected, and the terminal, the command list and Hint are off. At Slow the banner shows before the command, the command is typed a character at a time, a pause comes before the output and the output comes a line at a time. The forged reply travels at half speed and says what it claims, the card explains the parts of the command and shows the victim's entry before and after, and the rest of the map is dimmed but not its text. Back takes the last step's lines away; Normal is quicker; Step-by-step does not move on; Play runs to the end with the login in the packet list and without the summary card. Leaving takes every example line out of the page and leaves the live game as it was, also in the middle of a step, and **Reset and try it yourself** starts a fresh game. With reduced motion it starts in Step-by-step, does not type and the outline does not pulse.
@@ -130,7 +131,7 @@ Run at most three at a time, each with a server and a browser port of its own. `
 - `details` checks the host details tooltip: your own and the victim's addresses are there from the start, the gateway's are nowhere in the page until `traceroute` and `ping` find them, and Reset hides them again; focus, Esc and tap work; the server shows no MAC; Level 3's locked entry says so.
 - `navigation` checks moving between screens: the level's top bar (Home, the breadcrumb "ARP › Level 1", then the goal, Briefing and **?**, fitting at 1280x720 with the goal on one line); leaving a level asks first only when commands have been typed and the goal is not met (Home, the breadcrumb and the browser's Back), and Cancel keeps the game; Play, ARP and the play button lead menu → modules → levels → level and Back retraces them; every screen's address sets its page title, arriving from another screen moves focus to its heading, and Home reaches the menu from every screen; progress is kept in sessionStorage only; and addresses that cannot be played lead somewhere that can.
 - `menu` checks the main menu: only the window title, the logo (with the page's name as its heading for screen readers) and the Play, Instructor Mode and Settings choices, centred in a row, with no other text or pictures and no Home or Back; Instructor Mode is disabled and says "Coming soon" only as a tooltip on hover or focus (and as its description for screen readers); the Tab order and focus rings; and that it fits at both sizes.
-- `screens` checks module selection (four tiles in a row: ARP and TCP lead on, DNS and Firewall are disabled with a "Coming soon" tooltip), level selection (for ARP two rows of three cards, text inside its card, a square play button for each level, a green border and a drawn tick once it is won in this session; for TCP five cards, of which only Levels 1 and 2 can be played) and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
+- `screens` checks module selection (four tiles in a row: ARP and TCP lead on, DNS and Firewall are disabled with a "Coming soon" tooltip), level selection (for ARP two rows of three cards, text inside its card, a square play button for each level, a green border and a drawn tick once it is won in this session; for TCP five cards, of which only Levels 1 to 3 can be played) and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
 - `start` checks the start screen: it comes first in a new tab whatever address is opened, a code of the wrong form is refused with a message, **Practice without a code** goes on to that address, and it is asked once per tab. The other checks all run as practice, and no check sends a valid code, so none of them writes to the event log.
 - `levels` opens each level at both sizes and checks that nothing is cut off or overlaps, that the command list has the level's commands and that picking one puts it in the terminal with its first gap selected, without running it, and that your own address is shown. Then it plays the recorded solution: the goal moves on step by step, the summary card opens, and Continue goes to the next level that can be played. In Level 5 it also checks that the captured frames show locks and that no plain text or scrambled bytes are on the page, and saves the briefing card, the packet list and the summary card.
 - `cards` checks the briefing card (before the scenario card, once, only on a level that has a briefing) and the summary card (its five fields with the level's texts, "none" shown as such, the Next line, noted once for the event log, opened again from the **Summary** button, gone after Reset).
@@ -139,6 +140,7 @@ Run at most three at a time, each with a server and a browser port of its own. `
 - `office` plays both recorded solutions of Level 6 at both sizes and saves the scenario card, the map at each stage and the summary card with its Quiet row, once "no" and once "yes". It checks that the map's text is no smaller than Level 4's and that no text on it touches another; that both defences are listed; that no workstation's address is in the page before `nmap -sn`; that traffic you did not capture passes without its contents being shown; that only Reception's entry is static and a forged reply to it is rejected; and that nothing of Accounts' traffic is in the page.
 - `tcp` plays TCP Level 1 at both sizes: the scenario card, eight empty slots at the start, `connect` as three numbered rows that can be read without scrolling, a flood as one "SYN x12" on the map and one row in the packet list, the queue at 8 of 8, the customer's dropped SYN, the refused cables, the goal, the summary and the status line, which still says how the level was won after the queue has emptied and the customer has got in. It also plays a flood that is too small and a closed port, checks that `--from` is neither listed nor taken, and, with answers changed on their way to the page, that a flood from many sources fits and that an outcome the page does not know draws no mark. At each stage no text on the map is under 10.7 px and nothing overlaps or is cut off.
 - `tcp2` plays TCP Level 2 at both sizes: the briefing card and the scenario card, the defence panel with its label and the queue joined to it, the limit in words and nobody blocked, and `--from` in the command list. Then the flood of Level 1, which gets four places and your address on the blocklist while the customer still connects, and a block that stays when the queue has emptied. Then every way to win: from a blocked address (bonus "no"), with a different source for every packet ("12 sources" in the packet list, bonus "yes") and by claiming the customer's address (bonus "yes"), each with its summary card. It checks that a packet stopped by the block has a boxed cross on the cable and one dropped by a full queue has not, and that five blocked addresses, more than there is room for, do not move the map. At each stage no text on the map is under 10.7 px and nothing overlaps or is cut off.
+- `tcp3` plays TCP Level 3 at both sizes: the briefing card and the scenario card, the defence panel, the line that says the server keeps no half-open connections, both links empty, the amplifier on the map with its range, its 8 hosts and, in the tooltip, its broadcast address. Then the flood that won Level 2, of which 3 packets fit your link while the customer still connects; a ping without `--from`, whose 8 replies come to you as one row, and a ping to one host, neither of which wins; and the ping that does, with "echo reply x8" on the map, the mark of a full link (filled cells on the cable, not the cross of a block), the link at 6 of 6 with 2 lost, one row in the packet list, the customer's lost SYN and the summary card with its two rows about practice. At each stage no text on the map is under 10.7 px and nothing overlaps or is cut off.
 - `study` checks the study profile: level selection shows the study's levels and no other, each one can be won, **Continue** goes to the next study level and after the last one back to the level list, the address of any other level leads back to the list, and there is no TCP tile or TCP level.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
@@ -160,9 +162,9 @@ Every screen has its own address, so a level can be linked to and the browser's 
 A new tab starts with the **start screen**, which asks for a participant code or lets you practise without one (see [Running a study](#running-a-study)); the address you opened follows.
 
 - `#/` **Main menu**: the logo and three choices, **Play**, **Instructor Mode** (not built yet: dimmed, with "Coming soon" on hover or focus) and **Settings**.
-- `#/modules` **Module selection**: ARP, DNS, TCP and Firewall. ARP is built and TCP has its first two levels; the others say "Coming soon" on hover or focus.
+- `#/modules` **Module selection**: ARP, DNS, TCP and Firewall. ARP is built and TCP has its first three levels; the others say "Coming soon" on hover or focus.
 - `#/arp`, `#/tcp` **Level selection**: one card per level with its name, a line about it and a play button. With more than three levels the cards are smaller, and levels of different tiers (`course`, `beyond`) are grouped under a heading. A level gets a green border and a tick once you have won it in this browser session.
-- `#/arp/1` to `#/arp/6`, `#/tcp/1` and `#/tcp/2` **The levels** (below).
+- `#/arp/1` to `#/arp/6`, `#/tcp/1` to `#/tcp/3` **The levels** (below).
 - `#/settings` **Settings**: motion (System, Reduced, Full; an explicit choice is used instead of the system's setting), the worked example's starting speed, **Replay the introduction** and **Reset progress**. Motion and speed are kept in this browser; progress is kept for this session only.
 
 Every screen but the menu has the Home icon top left, and the screens outside a level have **Back** top right. Leaving a level asks first if you have typed commands and not yet reached the goal, because the game is lost on leaving.
@@ -182,10 +184,11 @@ The ARP levels share one small office network: the victim (`10.0.0.5`), the gate
 - **Level 5, Can't Read It.** The victim's traffic is encrypted. Capture it, then cut the connection you cannot read.
 - **Level 6, The Whole Office.** A puzzle that combines the others: three workstations instead of one victim, each protected differently. Find them, then match an attack to each.
 
-The TCP module has two levels so far, both on the internet with no local network: a customer (`203.0.113.30`), a web server (`203.0.113.7`) and you (`192.0.2.9`). They can be played in the `full` profile only; the other three TCP levels are listed but not built, and no TCP level is in the study.
+The TCP module has three levels so far, all on the internet with no local network: a customer (`203.0.113.30`), a web server (`203.0.113.7`) and you (`192.0.2.9`). They can be played in the `full` profile only; the other two TCP levels are listed but not built, and no TCP level is in the study.
 
 - **TCP Level 1, The Half-Open Door.** The server keeps a record for every connection request it has answered. Fill its queue, so that it refuses the next customer.
 - **TCP Level 2, Spoofed Sources.** The server blocks any address that holds too many half-open connections. Make it refuse the next customer anyway.
+- **TCP Level 3, Past the Cookies.** The server keeps nothing while it waits, so there is no queue to fill. Its link has a limit, and yours is smaller.
 
 The page has a top bar, the network map with the defence (if the level has one) and the command list under it, and the terminal with the packet list and the event log under it.
 
@@ -310,14 +313,15 @@ This plays ARP Level 1. To play another level, give its id (`python -m playgroun
 | `wait` | let time pass until the next event |
 | `explain` | see the checks behind the last command's events |
 
-The TCP levels have `help`, `wait` and `explain`, and two commands of their own:
+The TCP levels have `help`, `wait` and `explain`, and these commands of their own:
 
 | Command | What it does |
 | --- | --- |
 | `connect --to <ip> --port <n>` | open a connection, with all three packets of the handshake |
-| `send-syn --to <ip> --port <n> [--from <ip>\|random] [--count <n>]` | ask for connections and never finish them; `--from` (Level 2 only) claims another source address, or a different one for every packet |
+| `send-syn --to <ip> --port <n> [--from <ip>\|random] [--count <n>]` | ask for connections and never finish them; `--from` (not in Level 1) claims another source address, or a different one for every packet |
+| `send-ping --to <ip> [--from <ip>\|random] [--count <n>]` | ask a host, or every host of a network, for an answer, which goes to the claimed source (Level 3 only) |
 
-TCP Level 1 hides `--from`: it neither shows nor takes that option. Level 2 shows it. A third command, `send-ack --to <ip> --port <n> [--from <ip>] --ack <n>`, is built and tested, but no level has it yet, so typing it says that it is not a command.
+TCP Level 1 hides `--from`: it neither shows nor takes that option. Levels 2 and 3 show it. One more command, `send-ack --to <ip> --port <n> [--from <ip>] --ack <n>`, is built and tested, but no level has it yet, so typing it says that it is not a command.
 
 ### The attack (Level 1)
 
@@ -493,3 +497,31 @@ What is simplified:
 - A block never expires. Real blocklists usually let an address back in after a while.
 - The random sources come from `198.18.0.0/15`, a range set aside for testing. They are made from a fixed seed and the number of packets sent so far, so the same commands always give the same addresses.
 - The bonus is decided once, when the level is won. What you do afterwards does not change it.
+
+### Past the cookies (TCP Level 3)
+
+The server now uses SYN cookies. It answers every SYN, keeps nothing, and hides what it needs in the number of its answer, so that it can make the number again when the last ACK comes. There is no queue to fill. But links are limited here: yours carries 3 packets a tick and the server's 6. The flood that won Level 2 does not get past your own link:
+
+```text
+attacker# send-syn --to 203.0.113.7 --port 80 --from random --count 12
+3 of 12 SYNs sent to 203.0.113.7 port 80 (your link carries 3 packets a tick): the server answered 3 and kept nothing
+```
+
+There is one more machine on the map, the amplifier, which stands for a network of 8 hosts (`198.51.100.0/24`). All of them answer a ping to its broadcast address, and they answer whoever the ping says it is from:
+
+```text
+attacker# send-ping --to 198.51.100.255 --from 203.0.113.7
+1 ping sent to 198.51.100.255: 8 hosts sent 8 replies to 203.0.113.7, whose link was full and lost 2
+attacker# wait
+[sim] customer asks 203.0.113.7 for a connection to port 80
+[sim] server's link is full: SYN from 203.0.113.30 lost
+[sim] customer could not connect to 203.0.113.7: no answer
+```
+
+A panel under the defence shows how full both links are, with a cell for each packet. Everything between two `wait`s shares one tick, and the next tick starts with empty links.
+
+What is simplified:
+
+- The cookies are always on. Real servers use them only when the queue is full, and a real cookie gets too old after a while and has a code for the segment size in it.
+- Links count packets, not bytes. What does not fit is lost at once, and nothing waits for its turn. A connection that opens counts as its first packet only.
+- Every host of the amplifier answers a ping to the broadcast address. Hosts and routers today are normally set up not to.
