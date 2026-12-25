@@ -8,7 +8,7 @@ import pytest
 from playground.engine.actions import Connect, SendAck, SendSyn, Tick
 from playground.engine.engine import apply, run
 from playground.engine.goals import check_goal
-from playground.engine.protocols.tcp import check_source, receive_ack, receive_syn
+from playground.engine.protocols.tcp import check_source, cookie, receive_ack, receive_syn
 from playground.engine.scenarios import build_network, office_lan
 from playground.engine.state import Connection, Host, TcpStack
 from playground.levels.registry import playable
@@ -254,3 +254,38 @@ def test_whether_an_address_is_blocked_is_a_goal():
     assert check_goal(net, {"type": "address_not_blocked", "host": "attacker"}) is False
     assert check_goal(net, {"type": "address_not_blocked", "host": "customer"}) is True
     assert check_goal(office_lan(), {"type": "address_not_blocked", "host": "victim"}) is True
+
+
+# ----- SYN cookies ---------------------------------------------------------------------------
+
+def test_with_cookies_a_flood_leaves_the_server_as_it_was():
+    before = internet(cookies=True, queue_size=2)
+    for source in (None, "random", CUSTOMER):
+        net, events = syns(before, 12, source)
+        assert net.host("server") == before.host("server")
+        assert kinds(events) == ["syn_cookies"] and (events[0].answered, events[0].kept) == (12, 0)
+        assert sum(f.segment.flags == "SYN/ACK" for f in net.frames) == 12
+
+
+def test_with_cookies_a_connection_still_opens():
+    net, events = run(internet(cookies=True, queue_size=0), [VISIT])
+    assert kinds(events) == ["syn", "cookie", "connected"]
+    made = cookie(net, CUSTOMER, 80)
+    assert [f.segment.seq for f in net.frames if f.segment.flags == "SYN/ACK"] == [made]
+    assert server(net).half_open == () and server(net).connections == (Connection(CUSTOMER, 80, 1001, made + 1),)
+
+
+def test_a_cookie_is_made_from_the_seed_the_address_and_the_port():
+    net = internet(cookies=True)
+    made = {cookie(net, CUSTOMER, 80), cookie(net, ME, 80), cookie(net, CUSTOMER, 81), cookie(replace(net, seed=1), CUSTOMER, 80)}
+    assert len(made) == 4 and cookie(net, CUSTOMER, 80) == cookie(syns(net, 5)[0], CUSTOMER, 80)
+
+
+def test_an_ack_opens_a_connection_only_with_the_cookie_of_its_address():
+    net, _ = syns(internet(cookies=True), 1)
+    for source, ack in ((CUSTOMER, 5_000_001), (CUSTOMER, cookie(net, ME, 80) + 1), (CUSTOMER, cookie(net, CUSTOMER, 80)), (None, 0)):
+        after, events = apply(net, SendAck("attacker", SERVER, 80, ack, source))
+        assert kinds(events) == ["ack_ignored"] and after.host("server") == net.host("server")
+    after, events = apply(net, SendAck("attacker", SERVER, 80, cookie(net, ME, 80) + 1))
+    assert kinds(events) == ["ack_opened"] and server(after).connections[0].client_ip == ME
+    assert not receive_ack(net, net.host("server"), ME, 81, cookie(net, ME, 81) + 1)[1]  # nothing listens there

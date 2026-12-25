@@ -8,12 +8,12 @@ from functools import partial
 import pytest
 
 from playground.engine.actions import Connect
-from playground.engine.protocols.tcp import CLIENT_SEQ
+from playground.engine.protocols.tcp import CLIENT_SEQ, cookie
 from playground.engine.scenarios import build_network
 from playground.levels.level import PREVENT, Defence, GoalStep, Level
 from playground.levels.registry import MODULES, playable
 from playground.server.app import create_app
-from playground.server.view import BLOCKS, NOTHING_CHANGED, run_line, snapshot
+from playground.server.view import BLOCKS, COOKIES, NOTHING_CHANGED, run_line, snapshot
 from playground.shell.commands.tcp import TCP_WHY
 from tests.client import new_client
 
@@ -315,8 +315,8 @@ def test_every_event_has_a_reason_without_a_number():
              f"{ACK} --ack 1", f"send-syn --to {SERVER} --port 22", "send-syn --to 192.0.2.1 --port 80",
              "send-ack --to 192.0.2.1 --port 80 --ack 1")
     seen = {e["kind"]: e["why"] for r in play(QUIET, *lines)[1] for e in r["events"]}
-    # Those of a blocklist are in test_level_tcp2.py.
-    assert set(seen) | {"ack_opened", *BLOCKS} == set(TCP_WHY) and all(seen.values())
+    # Those of a blocklist are in test_level_tcp2.py, and those of SYN cookies below.
+    assert set(seen) | {"ack_opened", *BLOCKS, *COOKIES} == set(TCP_WHY) and all(seen.values())
     assert not re.search(r"\d", " ".join(TCP_WHY.values()))
 
 
@@ -340,3 +340,39 @@ def test_the_level_here_is_not_in_the_app():
     ids = [entry.id for module in MODULES for entry in module.levels]
     assert LEVEL.id not in ids
     assert not [i for i, level in playable().items() if level.show_tcp and not i.startswith("tcp-")]
+
+
+# ----- SYN cookies -------------------------------------------------------------------------
+
+COOKIE_SPEC = {**SPEC, "server": {**SPEC["server"], "tcp": {"ports": (80,), "cookies": True}}}
+WITH_COOKIES = replace(LEVEL, scenario=partial(build_network, COOKIE_SPEC), defence=Defence(
+    "SYN cookies", "It keeps nothing.", PREVENT, "Defended", why="It hides what it needs in the reply.",
+    rejected="{host} answered without keeping a record."))
+
+
+def test_a_server_with_cookies_answers_a_flood_and_keeps_nothing():
+    _, (flood, wait, said) = play(WITH_COOKIES, f"{SYN} --from random --count 12", "wait", "explain")
+    (server,) = flood["snapshot"]["tcp"]
+    assert server["cookies"] is True and server["half_open"] == []
+    assert flood["output"] == [f"12 SYNs sent to {SERVER} port 80: the server answered 12 and kept nothing"]
+    assert flood["feedback"] == {"level": "warn", "message": "The server answered without keeping a record.",
+                                 "hint": NOTHING_CHANGED, "changed": False}
+    assert [(a["label"], a["outcome"]) for a in flood["animations"]] == [("SYN x12", "cookie")]
+    assert [(a["label"], a["outcome"]) for a in wait["animations"]] == [
+        ("SYN", "syn"), ("SYN/ACK", "cookie"), ("ACK", "connected")]
+    assert wait["snapshot"]["flows"][0]["state"] == "connected"
+    assert flood["events"][0]["why"] == wait["events"][1]["why"] == "It hides what it needs in the reply."
+
+
+def test_only_such_a_server_says_so():
+    assert "cookies" not in play(LEVEL, SYN)[1][0]["snapshot"]["tcp"][0]
+
+
+def test_a_cookie_is_only_in_the_frames_you_saw():
+    s, out = play(WITH_COOKIES, CONNECT, SYN, f"{SYN} --from {CUSTOMER} --count 3", "wait", "explain", f"{ACK} --ack 1")
+    secret = {name: cookie(s.network, s.network.host(name).ip, 80) for name in ("attacker", "customer")}
+    assert out[0]["snapshot"]["frames"][1]["seq"] == secret["attacker"]
+    for r in out:
+        assert not re.search(f"{secret['customer']}|{secret['customer'] + 1}", json.dumps(r))
+        r["snapshot"]["frames"] = []
+        assert not re.search(f"{secret['attacker']}|{secret['attacker'] + 1}", json.dumps(r))

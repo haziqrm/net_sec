@@ -30,6 +30,7 @@ INTERCEPT_LABEL = "not forwarded"  # on your cable, when you keep what you inter
 # Events that are a host's answer to an ARP packet, and those that are traffic.
 ARP_VERDICTS = ("accepted", "rejected", "ignored")
 BLOCKS = ("blocked", "syn_blocked", "ack_blocked")  # a server's blocklist at work
+COOKIES = ("cookie", "syn_cookies")  # a server that answers and keeps nothing
 ECHOES = ("echo", "echo_reply", "hop", "hop_reply")
 TRAFFIC = ("delivered", "intercepted", "forwarded", "dropped", "no_entry", "timeout")
 
@@ -361,7 +362,7 @@ def tcp_json(net: Network, level: Level) -> Json:
 
     shown = [{"name": h.name, "queue_size": h.tcp.queue_size, "lifetime": h.tcp.lifetime,
               "half_open": [{"ip": e.client_ip, "port": e.port, "age": e.age} for e in h.tcp.half_open],
-              "connections": len(h.tcp.connections), **blocklist(h.tcp)}
+              "connections": len(h.tcp.connections), **blocklist(h.tcp), **({"cookies": True} if h.tcp.cookies else {})}
              for h in net.hosts.values() if h.name in level.show_tcp and h.tcp is not None]
     return {"tcp": shown} if shown else {}
 
@@ -475,8 +476,8 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 
 def defence_behind(event: Event, level: Level) -> Optional[Defence]:
     """The defence that decided ``event``: the one that refused a forged reply, raised an
-    alarm, blocked an address or kept you from reading what you captured. None if no defence did."""
-    if event.kind in ("rejected", *BLOCKS):
+    alarm, blocked an address, answered without keeping a record or kept you from reading what you captured. None if no defence did."""
+    if event.kind in ("rejected", *BLOCKS, *COOKIES):
         return next((d for d in level.defences if d.rejected), None)
     if event.kind == "alarm":
         return next((d for d in level.defences if d.alarmed), None)
@@ -505,7 +506,7 @@ def event_json(event: Event, level: Level) -> Json:
 def tcp_packet(events: Tuple[Event, ...], at: int) -> Optional[Tuple[str, str, bool]]:
     """The packet event ``at`` stands for, as (flags, outcome, whether it goes back), if any.
 
-    ``outcome`` is syn, half_open, dropped, blocked, connected or refused. A flood is one packet
+    ``outcome`` is syn, half_open, cookie (answered, nothing kept), dropped, blocked, connected or refused. A flood is one packet
     with a count: blocked if the server dropped any of it for its address, otherwise half_open
     if it kept a place for any.
     """
@@ -519,7 +520,7 @@ def tcp_packet(events: Tuple[Event, ...], at: int) -> Optional[Tuple[str, str, b
         return None if beside & {"syn_dropped", *BLOCKS} else ("RST", "refused", True)
     if e.kind == "syn_sent":
         return "SYN", "blocked" if e.barred else "half_open" if e.kept else "dropped", False
-    return {"half_open": ("SYN/ACK", "half_open", False), "connected": ("ACK", "connected", False),
+    return {"half_open": ("SYN/ACK", "half_open", False), "cookie": ("SYN/ACK", "cookie", False), "syn_cookies": ("SYN", "cookie", False), "connected": ("ACK", "connected", False),
             "syn_closed": ("SYN", "refused", False), "ack_opened": ("ACK", "connected", False),
             "ack_ignored": ("ACK", "dropped", False), "ack_blocked": ("ACK", "blocked", False)}.get(e.kind)
 
@@ -746,10 +747,20 @@ def barred_feedback(event: Event, level: Level, new: bool) -> Json:
     return _fb("info" if event.source else "warn", text, HALF_OPEN_HINT if kept else None if new else NOTHING_CHANGED, bool(kept) or new)
 
 
+def cookie_feedback(event: Event, level: Level) -> Json:
+    """What came of SYNs that a server answered without keeping anything."""
+    defence = defence_behind(event, level)
+    text = _cap((defence.rejected if defence else "{host} answered without keeping a record.").format(
+        host=level.say(event.host), ip=event.source or "your address"))
+    return _fb("warn", text, NOTHING_CHANGED)
+
+
 def syn_feedback(event: Event, level: Level, new_block: bool = False) -> Json:
     """What came of the SYNs of one ``send-syn``; ``new_block`` if it got an address blocked."""
     if event.barred:
         return barred_feedback(event, level, new_block)
+    if event.kind == "syn_cookies":
+        return cookie_feedback(event, level)
     if event.kind == "syn_no_host":
         return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
     server, n, kept = level.say(event.dst), event.count, event.kept

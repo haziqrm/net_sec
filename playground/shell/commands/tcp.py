@@ -37,6 +37,7 @@ WHY = {
 TCP_WHY: Dict[str, str] = {
     "syn": "A connection opens in three steps: SYN, SYN/ACK, ACK. This is the first.",
     "half_open": "A server keeps a place for each connection it has answered until the last ACK arrives.",
+    "cookie": "With SYN cookies a server hides what it needs in the number of its answer, so it has nothing to remember.",
     "syn_dropped": "Every place for a half-open connection was taken, so there was none for this one.",
     "blocked": "The server counts half-open connections for each address and blocks one that has too many.",
     "syn_blocked": "The server drops every packet from an address it has blocked.",
@@ -44,6 +45,7 @@ TCP_WHY: Dict[str, str] = {
     "connect_failed": "Without a SYN/ACK from the server there is no connection.",
     "expired": "The last ACK never came, so the server stopped waiting and the place is free again.",
     "syn_sent": "The server answers each SYN it has a place for, and keeps the place until the last ACK arrives.",
+    "syn_cookies": "With SYN cookies a server hides what it needs in the number of its answer, so it has nothing to remember.",
     "syn_closed": "A host answers a SYN to a port where nothing listens with a reset.",
     "syn_no_host": "No host has that address, so nobody answers.",
     "ack_opened": "The server was waiting for an ACK, and this one fitted.",

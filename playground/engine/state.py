@@ -40,6 +40,7 @@ class TcpStack:
     of its next connection, and ``isn_step`` what it adds for the one after.
     ``source_limit`` is how many half-open connections one address may hold before the server
     blocks it (None: it blocks nobody), and ``blocked`` are the addresses it has blocked.
+    With ``cookies`` it keeps no half-open connections, whatever ``queue_size`` is.
     """
 
     ports: tuple[int, ...] = ()
@@ -51,6 +52,7 @@ class TcpStack:
     isn_step: int = 64_000
     source_limit: Optional[int] = None
     blocked: tuple[str, ...] = ()
+    cookies: bool = False
 
 
 @dataclass(frozen=True)

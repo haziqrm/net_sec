@@ -14,6 +14,9 @@ What is simplified:
   the server's place at once.
 - A server with a blocklist counts by the address a packet says it is from, which is all it
   can see. It never takes an address off the list again; a real one would after a while.
+- A server with SYN cookies always uses them, and keeps no half-open connection at all. A real
+  one starts to when its queue is full. A cookie never gets too old, and a real one also has a
+  code for the segment size in it.
 - Spoofed packets always arrive: no network on the way checks the source address.
 - A server ignores an ACK it was not waiting for. A real one would send a reset.
 - Hosts on the internet reach each other directly. TCP on the local network, where ARP
@@ -25,6 +28,7 @@ the frames, which are only shown to a host that saw them.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import random
 from dataclasses import replace
@@ -95,13 +99,39 @@ def check_source(net: Network, server: Host, source_ip: str, port: int) -> tuple
         Step("it may have another", False), Step("decision", "BLOCK and drop")), **about)
 
 
+def cookie(net: Network, client_ip: str, port: int) -> int:
+    """The number a server with SYN cookies answers this address with, instead of remembering it.
+
+    It is made from the network's seed, so the server can make it again when the ACK comes, and
+    only who got the answer knows it. Like any sequence number, it is only ever put in a frame.
+    """
+    made = hashlib.sha256(f"{net.seed}/{client_ip}/{port}".encode()).digest()
+    return int.from_bytes(made[:4], "big") % (2**32 - 1)  # one more still has 32 bits
+
+
+def answer_with_cookie(net: Network, server: Host, source_ip: str, port: int, seq: int,
+                       batch: Optional[int] = None) -> tuple[Network, HalfOpen, Event]:
+    """Have a server with SYN cookies answer a SYN. It is not changed by that: nothing is kept.
+
+    What comes back is what the client now knows, for the one that goes on with the handshake.
+    """
+    client = net.host_by_ip(source_ip)
+    entry = HalfOpen(source_ip, port, client_next=seq + 1, server_seq=cookie(net, source_ip, port))
+    net = carry(net, server.name, server.ip, source_ip, Segment(port, "SYN/ACK", entry.server_seq, entry.client_next), batch)
+    return net, entry, Event("cookie", f"{server.name} answers {source_ip} and keeps no record of it", server.name, (
+        Step(f"{server.name} listens on port {port}", True), Step(f"{server.name} uses SYN cookies", True),
+        Step("decision", "ANSWER and keep nothing")), src=server.name, dst=client.name if client else None, ip=source_ip)
+
+
 def receive_syn(net: Network, server: Host, source_ip: str, port: int, seq: int,
                 batch: Optional[int] = None) -> tuple[Network, Optional[HalfOpen], Event]:
     """Have a listening ``server`` take a SYN: keep a half-open connection, or drop it if full.
 
-    It answers ``source_ip``, whoever really sent the SYN.
+    It answers ``source_ip``, whoever really sent the SYN. With SYN cookies it always answers.
     """
     stack = server.tcp
+    if stack.cookies:
+        return answer_with_cookie(net, server, source_ip, port, seq, batch)
     used, room = len(stack.half_open), len(stack.half_open) < stack.queue_size
     trace = (Step(f"{server.name} listens on port {port}", True),
              Step("half-open connections", f"{used} of {stack.queue_size}"),
@@ -123,12 +153,17 @@ def receive_ack(net: Network, server: Host, source_ip: str, port: int, ack: int)
     """Have ``server`` take the last part of a handshake. True if that opened the connection.
 
     It does if the server is waiting for this address and ``ack`` is the number it sent plus one.
+    With SYN cookies it waits for nobody, and makes the number again to compare.
     """
     stack = server.tcp
     if is_blocked(server, source_ip):
         return net, False
-    entry = next((e for e in stack.half_open
-                  if (e.client_ip, e.port, e.server_seq + 1) == (source_ip, port, ack)), None)
+    if stack.cookies:
+        fits = listening(server, port) and ack == cookie(net, source_ip, port) + 1
+        entry = HalfOpen(source_ip, port, CLIENT_SEQ + 1, ack - 1) if fits else None
+    else:
+        entry = next((e for e in stack.half_open
+                      if (e.client_ip, e.port, e.server_seq + 1) == (source_ip, port, ack)), None)
     if entry is None:
         return net, False
     others = tuple(c for c in stack.connections if (c.client_ip, c.port) != (source_ip, port))
@@ -169,7 +204,8 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
     net = carry(net, client_name, client.ip, dest_ip, Segment(port, "ACK", entry.client_next, entry.server_seq + 1))
     net, _ = receive_ack(net, net.host(server.name), client.ip, port, entry.server_seq + 1)
     net = net.with_try(client_name, dest_ip, port)
-    trace = (Step(f"{server.name} was waiting for {client.ip}", True),
+    known = f"{server.name} made the number again for {client.ip}" if server.tcp.cookies else f"{server.name} was waiting for {client.ip}"
+    trace = (Step(known, True),
              Step("the ACK has the number the server sent, plus one", True), Step("decision", "OPEN"))
     return net, (*events, Event("connected", f"{client_name} is connected to {server.name} on port {port}",
                                 server.name, trace, src=client_name, dst=server.name, ip=dest_ip, port=port))
@@ -195,7 +231,7 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
         sources = random_sources(net, count)
     else:
         sources = (source_ip or sender.ip,) * count
-    kept, barred, news = 0, 0, ()  # news: the address it blocks now, if it does
+    kept, barred, answered, news = 0, 0, 0, ()  # news: the address it blocks now, if it does
     batch = len(net.frames)  # no other flood starts at the same frame
     for source in sources:
         net = carry(net, sender_name, source, dest_ip, Segment(port, "SYN", CLIENT_SEQ), batch)
@@ -205,13 +241,14 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
             barred += 1
             news += (stopped,) if stopped.kind == "blocked" else ()
         elif listening(server, port):
-            net, entry, _ = receive_syn(net, net.host(server.name), source, port, CLIENT_SEQ, batch)
-            kept += entry is not None
+            net, _, event = receive_syn(net, net.host(server.name), source, port, CLIENT_SEQ, batch)
+            kept += event.kind == "half_open"
+            answered += event.kind == "cookie"
         elif server is not None:
             net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1), batch)
     sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
     about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip, "count": count,
-             "kept": kept, "barred": barred, "source": None if source_ip == sender.ip else source_ip}
+             "kept": kept, "barred": barred, "answered": answered, "source": None if source_ip == sender.ip else source_ip}
     if server is None:
         return net, (Event("syn_no_host", f"{sent}: no answer", trace=(
             Step(f"a host has the address {dest_ip}", False),), **about),)
@@ -219,6 +256,10 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
         return net, (Event("syn_closed", f"{sent}: nothing listens on that port", server.name, (
             Step(f"{server.name} listens on port {port}", False), Step("decision", "RESET")), **about),)
     after = net.host(server.name).tcp
+    if answered:
+        return net, (Event("syn_cookies", f"{sent}: the server answered {'it' if count == 1 else answered} and kept nothing", server.name, (
+            Step(f"{server.name} listens on port {port}", True), Step(f"{server.name} uses SYN cookies", True),
+            Step("SYNs it answered", str(answered)), Step("half-open connections it keeps", "0")), **about),)
     trace = (Step(f"{server.name} listens on port {port}", listening(server, port)), Step("SYNs it kept a place for", str(kept)),
              Step("SYNs it dropped", str(count - kept)),
              Step("half-open connections now", f"{len(after.half_open)} of {after.queue_size}"))

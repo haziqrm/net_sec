@@ -27,7 +27,8 @@ class Event:
     are the checks an address monitor made on an ARP reply, on a network that has one.
     For TCP, ``count`` is how many packets or connections it is about, ``kept`` how many of
     them a server kept a place for, and ``source`` who the packets said they were from, if
-    that was not the sender; ``barred`` is how many it dropped because it blocks that address.
+    that was not the sender; ``barred`` is how many it dropped because it blocks that address, and
+    ``answered`` how many it answered without keeping a place.
     ``port`` is the server's, when a connection opened.
     """
 
@@ -46,5 +47,6 @@ class Event:
     count: int = 1
     kept: int = 0
     barred: int = 0
+    answered: int = 0
     source: Optional[str] = None
     port: Optional[int] = None
