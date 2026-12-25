@@ -301,6 +301,8 @@ This plays ARP Level 1. To play another level, give its id (`python -m playgroun
 | `wait` | let time pass until the next event |
 | `explain` | see the checks behind the last command's events |
 
+Three TCP commands are built and tested, but no level has them yet, so typing one says that it is not a command: `connect --to <ip> --port <n>`, `send-syn --to <ip> --port <n> [--from <ip>|random] [--count <n>]` and `send-ack --to <ip> --port <n> [--from <ip>] --ack <n>`.
+
 ### The attack (Level 1)
 
 Find the router, then tell the victim that the router's IP is at your MAC:
