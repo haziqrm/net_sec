@@ -29,8 +29,8 @@ def test_hosts_command_is_gone():
 
 def test_help_lists_every_command():
     out = "\n".join(new_session().execute("help"))
-    for name in COMMANDS:
-        assert name in out
+    for name, command in COMMANDS.items():
+        assert (name in out) is not command.listed_only  # those exist only in a level that lists them
     assert COMMANDS["exit"].help_text in out
 
 

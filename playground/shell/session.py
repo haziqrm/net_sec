@@ -56,16 +56,22 @@ class Session:
 
     def is_allowed(self, name: str) -> bool:
         """True if command ``name`` may be used in this level."""
-        return self.allowed is None or name in self.allowed or name in ALWAYS_ALLOWED
+        if self.allowed is None:
+            return not (name in COMMANDS and COMMANDS[name].listed_only)
+        return name in self.allowed or name in ALWAYS_ALLOWED
+
+    def lists(self, name: str) -> bool:
+        """True if this level names ``name`` among its commands."""
+        return self.allowed is not None and name in self.allowed
 
     def offers(self) -> str:
         """The commands there are, for a message: "You can use: help, ping, ..."."""
-        names = sorted(set(COMMANDS) - {"exit"}) if self.allowed is None else list(self.allowed)
+        names = sorted(n for n in COMMANDS if n != "exit" and self.is_allowed(n)) if self.allowed is None else list(self.allowed)
         return "You can use: " + ", ".join(dict.fromkeys(["help", *names])) + "."
 
     def refusal(self, name: str) -> Tuple[str, str]:
         """Why ``name`` cannot be run, and the status for it; ("", ok) if it can."""
-        if name not in COMMANDS:
+        if name not in COMMANDS or (COMMANDS[name].listed_only and not self.is_allowed(name)):
             return f"{name} is not a command. {self.offers()}", STATUS_UNKNOWN
         if not self.is_allowed(name):
             return f"{name} is not available in this level. {self.offers()}", STATUS_NOT_ALLOWED

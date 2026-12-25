@@ -34,7 +34,22 @@ def find_host(session: Session, ip: str) -> Host:
         raise CommandError(f"{ip} is not an IP address. An address looks like 10.0.0.5.") from None
     host = session.network.host_by_ip(ip)
     if host is None:
+        if session.lists("nmap"):
+            raise unknown_host(ip)
         raise CommandError(f"No host answers at {ip}. `ping` and `traceroute` help find hosts.")
+    return host
+
+
+def unknown_host(ip: str) -> CommandError:
+    """For an address the player has not found, on a level that has nmap to find it with."""
+    return CommandError(f"No host known at {ip}. `nmap -sn <network>` finds the hosts.")
+
+
+def known_host(session: Session, ip: str) -> Host:
+    """Like ``find_host``. On a level with nmap, the host must have been discovered first."""
+    host = find_host(session, ip)
+    if session.lists("nmap") and host.name not in session.discovered:
+        raise unknown_host(ip)
     return host
 
 
@@ -116,7 +131,7 @@ def run_arp_reply(session: Session, args: List[str]) -> Output:
     if claim_ip == me.ip:
         raise CommandError(f"{claim_ip} is your own address. To intercept the victim you have to claim "
                            "someone else's, the machine it sends its traffic to.")
-    target, claimed = find_host(session, to_ip), find_host(session, claim_ip)
+    target, claimed = known_host(session, to_ip), known_host(session, claim_ip)
     if not target.on_lan:
         raise CommandError(f"{to_ip} is not on your network. ARP only reaches hosts on the same network.")
     net, events = apply(session.network, ForgeArpReply(session.attacker, target.name, claimed.ip))

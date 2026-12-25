@@ -24,12 +24,17 @@ class CommandError(Exception):
 
 @dataclass(frozen=True)
 class Command:
-    """A shell command: its name, usage line, one-line help and run function."""
+    """A shell command: its name, usage line, one-line help and run function.
+
+    A ``listed_only`` command exists only in a level that lists it. Anywhere else it is an
+    unknown command, not one that is "not available in this level".
+    """
 
     name: str
     usage: str
     help_text: str
     run: RunFn
+    listed_only: bool = False
 
 
 COMMANDS: Dict[str, Command] = {}

@@ -57,6 +57,7 @@ READ_ONLY: Dict[str, str] = {
     "help": "Listed the commands you can use.",
     "ip": "You looked up your own IP and MAC address.",
     "arp-scan": "You listed the other hosts on the network.",
+    "nmap": "You looked for hosts on a network.",
     "tcpdump": "You checked for traffic you have intercepted.",
     "arp": "You looked at your own ARP table.",
     "show-arp": "Teaching view: you looked inside a host's ARP table.",
