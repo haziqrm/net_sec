@@ -9,7 +9,7 @@ import pytest
 from playground.engine.actions import RANDOM_SOURCE, Connect, SendSyn
 from playground.engine.engine import apply
 from playground.engine.goals import check_goal
-from playground.engine.protocols.tcp import RANDOM_NETWORK, random_sources
+from playground.engine.protocols.claims import RANDOM_NETWORK, random_sources
 from playground.engine.scenarios import build_network, office_lan
 from playground.engine.state import TcpStack
 from playground.levels.registry import playable

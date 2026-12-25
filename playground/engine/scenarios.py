@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from playground.engine.state import Host, Network, TcpStack
+from playground.engine.state import Host, HostGroup, Network, TcpStack
 
 GATEWAY_IP = "10.0.0.1"
 GATEWAY_MAC = "aa:aa:aa:aa:aa:01"
@@ -62,7 +62,7 @@ def whole_office() -> Network:
 def build_network(spec: Mapping[str, Mapping[str, Any]]) -> Network:
     """A network from plain data: the fields of each ``Host`` by its name, in order.
 
-    ``tcp`` holds the fields of its ``TcpStack``. A level gives its own with
+    ``tcp`` holds the fields of its ``TcpStack``, and ``group`` those of its ``HostGroup``. A level gives its own with
     ``scenario=partial(build_network, SPEC)``.
     """
     hosts = {}
@@ -70,5 +70,7 @@ def build_network(spec: Mapping[str, Mapping[str, Any]]) -> Network:
         fields = dict(fields)
         if fields.get("tcp") is not None:
             fields["tcp"] = TcpStack(**fields["tcp"])
+        if fields.get("group") is not None:
+            fields["group"] = HostGroup(**fields["group"])
         hosts[name] = Host(name, **fields)
     return Network(hosts=hosts)

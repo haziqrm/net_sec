@@ -29,20 +29,17 @@ the frames, which are only shown to a host that saw them.
 from __future__ import annotations
 
 import hashlib
-import ipaddress
-import random
 from dataclasses import replace
 from typing import Optional
 
-from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event, Step
 from playground.engine.protocols.arp import require_host
+from playground.engine.protocols.claims import claimed_sources
 from playground.engine.protocols.link import arrive, carries, is_full, new_tick, send_out, unsent
 from playground.engine.state import Connection, Frame, HalfOpen, Host, Network, Segment
 
 TCP = "TCP"
 CLIENT_SEQ = 1000  # every client starts here
-RANDOM_NETWORK = ipaddress.IPv4Network("198.18.0.0/15")  # made-up sources; no level has a host in it
 
 # Why a connection was refused (``Network.refused``).
 QUEUE_FULL = "queue"
@@ -212,7 +209,7 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
         return fail(net, BLOCKED, "no answer")
     server = net.host(server.name)
     if not listening(server, port):
-        net = carry(net, server.name, server.ip, client.ip, Segment(port, "RST", 0, CLIENT_SEQ + 1))
+        net = carry(net, server.name, dest_ip, client.ip, Segment(port, "RST", 0, CLIENT_SEQ + 1))
         return fail(net, CLOSED, f"nothing listens on port {port}")
     net, entry, event = receive_syn(net, server, client.ip, port, CLIENT_SEQ)
     events += (event,)
@@ -227,13 +224,6 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
              Step("the ACK has the number the server sent, plus one", True), Step("decision", "OPEN"))
     return net, (*events, Event("connected", f"{client_name} is connected to {server.name} on port {port}",
                                 server.name, trace, src=client_name, dst=server.name, ip=dest_ip, port=port))
-
-
-def random_sources(net: Network, count: int) -> tuple[str, ...]:
-    """``count`` different made-up addresses. The same history gives the same ones, but no two
-    floods share theirs: the packets sent so far count too."""
-    rng = random.Random(f"{net.seed}/{len(net.frames)}")
-    return tuple(str(RANDOM_NETWORK[n]) for n in rng.sample(range(1, RANDOM_NETWORK.num_addresses - 1), count))
 
 
 def listening(server: Optional[Host], port: int) -> bool:
@@ -252,10 +242,7 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
     net, count = send_out(net, sender, asked)
     if not count:
         return net, (unsent(sender),)
-    if source_ip == RANDOM_SOURCE:
-        sources = random_sources(net, count)
-    else:
-        sources = (source_ip or sender.ip,) * count
+    sources = claimed_sources(net, sender, source_ip, count)
     kept, barred, answered, lost, news = 0, 0, 0, 0, ()  # news: the address it blocks now, if it does
     batch = len(net.frames)  # no other flood starts at the same frame
     for source in sources:
@@ -274,7 +261,7 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
             kept += event.kind == "half_open"
             answered += event.kind == "cookie"
         elif server is not None:
-            net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1), batch)
+            net = carry(net, server.name, dest_ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1), batch)
     if count == asked:
         sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
     else:

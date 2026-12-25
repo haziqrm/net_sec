@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass, field, replace
 from typing import FrozenSet, Mapping, Optional
 
@@ -56,6 +57,24 @@ class TcpStack:
 
 
 @dataclass(frozen=True)
+class HostGroup:
+    """What makes a host stand for a whole network: ``count`` hosts, at its first addresses.
+
+    Each of them answers a ping to the ``broadcast`` address.
+    """
+
+    network: str
+    broadcast: str
+    count: int
+
+    @property
+    def members(self) -> tuple[str, ...]:
+        """The addresses of the hosts."""
+        first = ipaddress.IPv4Network(self.network).network_address
+        return tuple(str(first + n) for n in range(1, self.count + 1))
+
+
+@dataclass(frozen=True)
 class Host:
     """A machine with its own ARP cache.
 
@@ -65,7 +84,8 @@ class Host:
     host that does not listen for connections; it can still open one. ``uplink`` and
     ``downlink`` are how many packets a tick it can send and get (None: no limit), and ``sent``
     and ``arrived`` how many there were in this tick, those that found the link full included;
-    the rules are in protocols/link.py.
+    the rules are in protocols/link.py. With a ``group`` it stands for several hosts, and ``ip``
+    is the first one's.
     """
 
     name: str
@@ -81,6 +101,7 @@ class Host:
     downlink: Optional[int] = None
     sent: int = 0
     arrived: int = 0
+    group: Optional[HostGroup] = None
 
     def with_arp(self, ip: str, mac: str) -> Host:
         """Return a copy with ``ip -> mac`` set in the ARP table."""
@@ -190,8 +211,12 @@ class Network:
         return self.hosts.get(name)
 
     def host_by_ip(self, ip: str) -> Optional[Host]:
-        """Look up a host by its IP address."""
-        return next((h for h in self.hosts.values() if h.ip == ip), None)
+        """Look up a host by its IP address, or the group it is one of."""
+        return next((h for h in self.hosts.values() if h.ip == ip or (h.group and ip in h.group.members)), None)
+
+    def group_at(self, broadcast: str) -> Optional[Host]:
+        """Look up the host that stands for the network with this broadcast address."""
+        return next((h for h in self.hosts.values() if h.group and h.group.broadcast == broadcast), None)
 
     def host_by_mac(self, mac: str) -> Optional[Host]:
         """Look up a host by its MAC address."""

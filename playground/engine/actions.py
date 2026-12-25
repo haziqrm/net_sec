@@ -103,9 +103,22 @@ class SendAck:
 
 
 @dataclass(frozen=True)
+class SendPing:
+    """Send ``count`` pings to ``dest_ip``, a host or a network's broadcast address.
+
+    ``source_ip`` is who they say they are from, as in ``SendSyn``; the answers go there.
+    """
+
+    sender: str
+    dest_ip: str
+    source_ip: Optional[str] = None
+    count: int = 1
+
+
+@dataclass(frozen=True)
 class Tick:
     """Let one tick pass on a network that speaks TCP. On any other it changes nothing."""
 
 
 Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry, SetForwarding, Connect, SendSyn,
-               SendAck, Tick]
+               SendAck, SendPing, Tick]

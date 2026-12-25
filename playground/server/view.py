@@ -19,6 +19,7 @@ from playground.engine.protocols.link import carries
 from playground.engine.state import BROADCAST, Frame, Host, Network, TcpStack
 from playground.levels.level import PREVENT, PROTECT, Defence, Level, possessive
 from playground.shell.commands.arp import ip_key
+from playground.shell.commands.ping import PING_WHY
 from playground.shell.commands.tcp import TCP_WHY
 from playground.shell.registry import COMMANDS, EXIT_MARKER
 from playground.shell.session import STATUS_OK, Session
@@ -57,6 +58,7 @@ WHY: Dict[str, str] = {
     "dropped": "No host owns that MAC, so the frame went nowhere.",
     "no_entry": "Without an ARP entry the sender does not know which MAC to send to.",
     **TCP_WHY,
+    **PING_WHY,
 }
 
 READ_ONLY: Dict[str, str] = {
@@ -279,17 +281,23 @@ def tcp_flows_json(net: Network, level: Level) -> Json:
     return {"flows": out} if out else {}
 
 
+def shown_ip(h: Host) -> str:
+    """The address on the map: a host's own, or the range of a group."""
+    return h.group.network if h.group else h.ip
+
+
 def topology(net: Network, level: Level) -> Json:
     """What the map is drawn from: hosts, the points where cables meet, and cables."""
     hosts = []
     for name, (x, y) in level.layout.items():
         h = net.host(name)
         hosts.append({
-            "id": name, "name": name, "role": level.roles[name], "ip": h.ip,
+            "id": name, "name": name, "role": level.roles[name], "ip": shown_ip(h),
             # A MAC only matters on the same network, so nobody here can know the others.
             "mac": h.mac if h.on_lan else None,
             "icon": level.icons.get(name, "laptop"), "x": x, "y": y,
             "show_table": name in level.show_tables,
+            **({"group": {"count": h.group.count, "broadcast": h.group.broadcast}} if h.group else {}),
         })
     plan = level.plan
     return {
@@ -311,7 +319,7 @@ def frames_json(net: Network, player: str) -> List[Json]:
     rows: Dict[Any, List[Frame]] = {}
     for at, f in enumerate(net.frames):
         if player in f.seen_by:
-            rows.setdefault(at if f.batch is None else (f.batch, f.dst, f.segment), []).append(f)
+            rows.setdefault(at if f.batch is None else (f.batch, f.dst, f.payload, f.segment), []).append(f)
     return [{"n": n, "src": f.src, "dst": f.dst, "type": f.kind, "payload": f.payload,
              "broadcast": f.dst == BROADCAST, "encrypted": f.encrypted, "fate": f.fate or None,
              **segment_json(same)}
@@ -319,15 +327,13 @@ def frames_json(net: Network, player: str) -> List[Json]:
 
 
 def segment_json(same: List[Frame]) -> Json:
-    """What a TCP frame has beside the rest, and nothing for any other.
+    """What a TCP frame has beside the rest, and nothing but the counts for any other.
 
     ``count`` is there for more than one packet, and ``sources`` if they claim different ones.
     """
     s = same[0].segment
-    if s is None:
-        return {}
     sources = len({f.src for f in same})
-    return {"port": s.port, "flags": s.flags, "seq": s.seq, "ack": s.ack, "data": s.data or None,
+    return {**({"port": s.port, "flags": s.flags, "seq": s.seq, "ack": s.ack, "data": s.data or None} if s else {}),
             **({"count": len(same)} if len(same) > 1 else {}), **({"sources": sources} if sources > 1 else {})}
 
 
@@ -436,7 +442,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
                 "changed": before is not None and before.arp_table.get(ip) != mac,
             })
         hosts.append({
-            "name": name, "role": level.roles[name], "ip": h.ip, "mac": h.mac if h.on_lan else None,
+            "name": name, "role": level.roles[name], "ip": shown_ip(h), "mac": h.mac if h.on_lan else None,
             "arp": rows, "known": name in session.discovered,
         })
     snap = redact({
@@ -556,6 +562,14 @@ def tcp_animation(events: Tuple[Event, ...], at: int, level: Level) -> List[Json
              "label": flags if e.count == 1 else f"{flags} x{e.count}", "path": route(level, a, b)}]
 
 
+def ping_animation(e: Event, level: Level) -> List[Json]:
+    """The pings of a ``send-ping``, or the answers to them, as one moving packet."""
+    label = "echo reply" if e.kind == "ping_replies" else "echo request"
+    outcome = "lost" if e.lost else "echo_reply" if e.kind == "ping_replies" else "echo"
+    return [{"from": e.src, "to": e.dst, "kind": "echo", "outcome": outcome, "count": e.count,
+             "label": label if e.count == 1 else f"{label} x{e.count}", "path": route(level, e.src, e.dst)}]
+
+
 def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...] = ()) -> List[Json]:
     """The packets to move on the map: one per ARP verdict or arrival, from the events.
 
@@ -575,6 +589,9 @@ def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...
             continue
         if e.kind in TCP_WHY:
             out += tcp_animation(events, at, level)
+            continue
+        if e.kind in PING_WHY:
+            out += ping_animation(e, level)
             continue
         if e.kind in ARP_VERDICTS or e.kind == "answered":
             kind, label = "arp", f"{e.ip} is at {e.mac}"
@@ -854,10 +871,13 @@ def ack_feedback(event: Event, level: Level) -> Json:
                changed=True)
 
 
-def with_links(feedback: Json, event: Event, net: Network, level: Level, what: str = "SYN") -> Json:
-    """The feedback on a command, with what its packets did on the limited links they passed."""
+def with_links(feedback: Json, event: Event, net: Network, level: Level, what: str = "SYN", to: Optional[str] = None) -> Json:
+    """The feedback on a command, with what its packets did on the limited links they passed.
+
+    ``to`` is the host they ended up at, if that is not where they were sent.
+    """
     me = net.host(event.src)
-    said, target = [feedback["message"]], net.host(event.dst) if event.dst else None
+    said, target = [feedback["message"]], net.host(to or event.dst) if to or event.dst else None
     if event.asked is not None:
         said.insert(0, f"{event.count} of {event.asked} {what}s left your machine: your link carries {carries(me.uplink)}.")
     if target is not None and target.downlink is not None and target.arrived:
@@ -874,6 +894,31 @@ def with_links(feedback: Json, event: Event, net: Network, level: Level, what: s
 def unsent_feedback(event: Event, net: Network) -> Json:
     """That nothing was sent, because your own link was used up."""
     return _fb("warn", f"Nothing was sent. Your link carries {carries(net.host(event.src).uplink)}, and it has carried them.", NEW_TICK)
+
+
+def ping_feedback(events: Tuple[Event, ...], level: Level, net: Network) -> Json:
+    """Who answered the pings of one ``send-ping``, and where the answers went. Facts only."""
+    ping, last = events[0], events[-1]
+    if last.kind == "ping_no_host":
+        return with_links(_fb("warn", f"No host answers at {ping.ip}.", NOTHING_CHANGED), ping, net, level, "ping")
+    if last.kind == "ping_lost":
+        what = "the ping was" if ping.count == 1 else f"all {ping.count} pings were"
+        return with_links(_fb("warn", f"{_cap(level.whose(ping.dst))} link is full, so {what} lost.", NOTHING_CHANGED), ping, net, level, "ping")
+    many, n = last.hosts > 1, last.count
+    text = f"All {last.hosts} hosts replied" if many else "One host replied"
+    if last.source is None:
+        flow = next(iter(level.flows()), None)
+        text += ", to you" + (f", not to {level.say(flow.dst)}" if flow else "")
+        text += f": the {'ping' if ping.count == 1 else 'pings'} had your own address as the source."
+    else:
+        whose = "Their" if many else "Its"
+        if last.dst:
+            to = f"{level.say(last.dst)}, the claimed source"
+        else:
+            to = "the claimed addresses" if last.source == RANDOM_SOURCE and ping.count > 1 else "the claimed address"
+        text += f". {whose} {'reply' if n == 1 else f'{n} replies'} went to {to}, not to you."
+    return with_links(_fb("success" if last.lost else "info", text, NOTHING_CHANGED), ping, net, level, "ping",
+                      last.dst if last.dst and net.host(last.dst).downlink is not None else None)
 
 
 def tcp_feedback(events: Tuple[Event, ...], level: Level, player: str, net: Network) -> Json:
@@ -954,6 +999,8 @@ def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
         feedback = traffic_feedback(new, level, acted)
     elif last and last.kind in ECHOES:
         feedback = echo_feedback(acted)
+    elif acted and acted[0].kind in PING_WHY:
+        feedback = ping_feedback(acted, level, new.network)
     elif last and last.kind in TCP_WHY:
         feedback = tcp_feedback(acted, level, new.attacker, new.network)
     elif last and last.kind == "forwarding":
