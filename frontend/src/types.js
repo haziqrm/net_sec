@@ -12,6 +12,8 @@
  * @property {number[]} hint_counts  hints per goal step; the text comes from POST /api/hint
  * @property {boolean} has_example   the level has a worked example
  * @property {?Defence} defence     what the level is played against, if anything
+ * @property {Defence[]} [more_defences]  other defences beside it; left out if there are none
+ * @property {string} [find_tip]    shown for a host not discovered yet, instead of the usual tip
  */
 
 /**
@@ -63,11 +65,21 @@
  */
 
 /**
+ * The layout of a map with more hosts than usual, in map units.
+ * @typedef {Object} MapPlan
+ * @property {number} width
+ * @property {number} height
+ * @property {[number, number, number]} label   the strip for a moving packet's label: left, right, y
+ * @property {Record<string, [number, number]>} cards   each ARP card's top left corner
+ */
+
+/**
  * What the map is drawn from. A cable ends at a host or a junction.
  * @typedef {Object} Topology
  * @property {TopologyHost[]} hosts
  * @property {{id: string, x: number, y: number}[]} junctions
  * @property {{id: string, a: string, b: string}[]} links
+ * @property {MapPlan} [plan]        left out on the usual map
  */
 
 /**

@@ -238,7 +238,9 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       termWrite("This is a simulation: nothing touches your real network.", "term-dim");
       termWrite("Type help for commands.", "term-dim");
       logNote("New game started. Read the briefing, then use the terminal.", "info");
-      if (snapshot.level.defence) logNote(`Defence: ${snapshot.level.defence.name}. ${snapshot.level.defence.line}`, "info");
+      for (const d of [snapshot.level.defence, ...(snapshot.level.more_defences || [])]) {
+        if (d) logNote(`Defence: ${d.name}. ${d.line}`, "info");
+      }
     } catch (err) {
       termWrite(err.message, "term-dim");
       logNote(err.message, "error");
@@ -600,7 +602,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
             <NetworkMap ref={map} snap={mapView.snap} tipHost={tip.host} spot={mapView.spot} />
             <HostTip snap={mapView.snap} tip={tip} setTip={setTip} />
           </MapPanel>
-          <DefencePanel defence={level && level.defence} />
+          <DefencePanel defence={level && level.defence} more={level ? level.more_defences : undefined} />
           <MonitorPanel monitor={mapView.snap && mapView.snap.monitor} />
           <CommandPanel commands={level ? level.commands : []} disabled={!!walk} onPick={pickCommand} />
         </div>

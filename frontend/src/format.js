@@ -43,6 +43,9 @@ export function shortMacs(text) {
   return String(text).replace(MAC_RE, "..:$1");
 }
 
+/** "victim" -> "victim's", "accounts" -> "accounts'". @param {string} name */
+export const whose = (name) => name + (name.endsWith("s") ? "'" : "'s");
+
 const LEGEND_ORDER = ["normal", "poisoned", "intercepted", "bypassed"];
 
 /**

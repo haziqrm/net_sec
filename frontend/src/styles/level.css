@@ -151,6 +151,13 @@
 .defence-body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.04rem 0.14rem; padding: 0.08rem 0.18rem; }
 .defence-body h3 { margin: 0; font-size: 0.2rem; text-transform: uppercase; }
 .defence-body p { flex: 1 0 100%; color: var(--chrome); font-size: 0.175rem; line-height: 1.25; }
+/* Several defences: one line for each, so the map keeps its room. */
+.defence-list { margin: 0; padding: 0.07rem 0.18rem; list-style: none; line-height: 1.5; }
+.defence-list li { display: flex; align-items: center; gap: 0.1rem; white-space: nowrap; }
+.defence-list h3 { margin: 0; font-size: 0.17rem; text-transform: uppercase; }
+.defence-list .chip { padding: 0 0.05rem; }
+.defence-list p { color: var(--chrome); font-size: 0.155rem; }
+
 /* ----- address monitor: joined to the defence panel, one line of records and one of alarms ----- */
 .monitor-panel { flex: none; margin-top: calc(-0.15rem - var(--line)); padding: 0.04rem 0.18rem 0.05rem; font-size: 0.165rem; line-height: 1.3; }
 .defence-panel:has(+ .monitor-panel) p { font-size: 0.165rem; } /* stays on its one line */

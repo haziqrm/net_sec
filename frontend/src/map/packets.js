@@ -114,8 +114,15 @@ function trip(geo, names) {
 }
 
 /** Where an outcome mark goes: beside the host, clear of its text and its ARP card. */
-function markSpot(geo, name) {
+function markSpot(geo, name, you = false) {
   const p = geo.pos[name];
+  if (geo.plan) {
+    // Beside the host's upright cable; for you (left, below) under the captured counter, and at
+    // the right edge on the other side, so that it stays on the map.
+    if (p.y < geo.height / 2) return { x: p.x + 20, y: p.y + 94, anchor: "start" };
+    if (you) return { x: p.x + 55, y: p.y + 17, anchor: "start" };
+    return p.x > geo.width - 160 ? { x: p.x + 50, y: p.y - 60, anchor: "end" } : { x: p.x + 16, y: p.y - 62, anchor: "start" };
+  }
   if (low(p)) return { x: p.x - NODE_W / 2 - 10, y: p.y - 8, anchor: "end" };
   return { x: p.x, y: p.y + NODE_H / 2 + 26, anchor: "middle" };
 }
@@ -171,13 +178,14 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   g.append(dot, labelBg, label);
   layer.appendChild(g);
   const width = label.getComputedTextLength() + 16;
-  const lo = geo.span[0] + width / 2 + 8;
-  const hi = geo.span[1] - width / 2 - 8;
+  const [left, right] = geo.plan ? geo.plan.label : geo.span;
+  const lo = left + width / 2 + 8;
+  const hi = right - width / 2 - 8;
   labelBg.setAttribute("width", String(width));
   const place = (p) => {
     at(dot, p);
     const x = lo <= hi ? Math.min(hi, Math.max(lo, p.x)) : (lo + hi) / 2;
-    const y = Math.min(p.y, geo.top) - 24;
+    const y = geo.plan ? geo.plan.label[2] : Math.min(p.y, geo.top) - 24;
     label.setAttribute("x", String(x));
     label.setAttribute("y", String(y));
     labelBg.setAttribute("x", String(x - width / 2));
@@ -202,7 +210,7 @@ async function animatePacket(layer, geo, anim, opts = {}) {
 
   const mark = OUTCOME_MARK[anim.outcome];
   if (mark) {
-    const s = markSpot(geo, anim.to);
+    const s = markSpot(geo, anim.to, anim.outcome === "intercepted" || anim.outcome === "kept");
     const m = svg("g", { class: `packet-mark ${mark.cls}` });
     layer.appendChild(m);
     if (mark.glyph) {
@@ -224,7 +232,7 @@ async function animatePacket(layer, geo, anim, opts = {}) {
         cross.classList.add("blocked-cross");
         m.insertBefore(box, text);
         m.insertBefore(cross, text);
-        text.setAttribute("x", String(s.x - text.getComputedTextLength() / 2));
+        text.setAttribute("x", String(s.anchor === "start" ? s.x : s.x - text.getComputedTextLength() / 2));
       } else {
         m.insertBefore(glyph(left, s.y - GLYPH + 2, GLYPH), text);
       }

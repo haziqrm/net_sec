@@ -131,8 +131,8 @@ ARP_LEVEL_6 = Level(
     # The workstations hang from one cable; you and the gateway join it from below. The
     # server is on the other side of the gateway.
     layout={"reception": (150, 118), "intranet": (480, 118), "accounts": (810, 118),
-            "attacker": (150, 318), "gateway": (430, 318), "server": (880, 318)},
-    junctions={"tap-reception": (150, 222), "tap-gateway": (430, 222), "tap-intranet": (480, 222),
+            "attacker": (150, 318), "gateway": (420, 318), "server": (888, 318)},
+    junctions={"tap-reception": (150, 222), "tap-gateway": (420, 222), "tap-intranet": (480, 222),
                "tap-accounts": (810, 222)},
     links=(
         ("reception-tap", "reception", "tap-reception"),
@@ -147,7 +147,7 @@ ARP_LEVEL_6 = Level(
     ),
     plan=MapPlan(
         width=960, height=392,
-        cards={"reception": (5, 2), "intranet": (335, 2), "accounts": (665, 2), "gateway": (520, 304)},
+        cards={"reception": (5, 2), "intranet": (335, 2), "accounts": (665, 2), "gateway": (508, 304)},
         label=(456, 950, 254),
     ),
     tour_notes={  # these levels have no worked example

@@ -46,7 +46,7 @@ function TipContent({ snap, name }) {
       <>
         {title}
         <div className="tip-note">Not discovered yet.</div>
-        <div className="tip-hint">Try ping or traceroute.</div>
+        <div className="tip-hint">{snap.level.find_tip || "Try ping or traceroute."}</div>
       </>
     );
   }

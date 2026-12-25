@@ -6,10 +6,10 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import { MARK_PATHS } from "../components/Mark.jsx";
 import { IconRects, iconBox } from "../components/PixelIcons.jsx";
-import { shortMacs } from "../format.js";
+import { shortMacs, whose } from "../format.js";
 import { animatePackets } from "./packets.js";
 import {
-  BADGE_HEAD, BADGE_W, CH, NODE_H, NODE_W, ROW_H, VIEW_H, VIEW_W, geometry, low,
+  BADGE_HEAD, BADGE_W, CH, NODE_H, NODE_W, PLAN_BADGE_W, PLAN_ROW_H, ROW_H, VIEW_H, VIEW_W, geometry, low,
 } from "./geometry.js";
 
 /** The drawings a host can have, by the topology's icon name. */
@@ -52,10 +52,10 @@ function Cable({ id, a, b, state, from = 0 }) {
 
 // A cable's state as a plain label: text cut out of the cable by a halo in the map's own
 // background colour, not a filled box.
-function Tag({ x, y, text, cls }) {
+function Tag({ x, y, text, cls, anchor = "middle" }) {
   return (
     <g className={`tag ${cls}`}>
-      <text x={x} y={y + 6} textAnchor="middle" className="tag-text">{text}</text>
+      <text x={x} y={y + 6} textAnchor={anchor} className="tag-text">{text}</text>
     </g>
   );
 }
@@ -79,6 +79,10 @@ function Tags({ snap, geo }) {
       {snap.links.filter((l) => l.label && byId[l.id]).map((l) => {
         const { a, b } = byId[l.id];
         const upright = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+        // A planned map has room beside its short upright cables.
+        if (geo.plan && upright) {
+          return <Tag key={l.id} x={a.x + 16} y={(a.y + b.y) / 2} text={l.label} cls={`tag-${l.state}`} anchor="start" />;
+        }
         // Across an upright cable the label is level with the hosts' names: keep it between them.
         const half = (l.label.length * CH) / 2 - TAG_SLACK;
         const mid = (a.x + b.x) / 2;
@@ -116,29 +120,34 @@ function HostNode({ host, isYou, p, known, described, lit }) {
 }
 
 // ARP card (teaching view). Until the host is discovered it holds no rows.
-function ArpCard({ host, isYou, p, lit }) {
+// ``at`` is where a planned map puts it; there an entry is one line, without whose MAC it is
+// (a wrong one is still green), and the title is short.
+function ArpCard({ host, isYou, p, lit, at }) {
+  const BADGE = at ? PLAN_BADGE_W : BADGE_W;
+  const ROW = at ? PLAN_ROW_H : ROW_H;
   const hidden = !host.known;
   const rows = hidden || !host.arp.length ? [null] : host.arp;
-  const h = BADGE_HEAD + (rows[0] ? rows.length * ROW_H : ROW_H / 2) + 4;
+  const h = BADGE_HEAD + (rows[0] ? rows.length * ROW : ROW_H / 2) + 4;
   let x;
   let y;
-  if (!low(p)) { x = Math.max(0, Math.min(p.x - BADGE_W / 2, VIEW_W - BADGE_W)); y = p.y - NODE_H / 2 - 6 - h; }
+  if (at) [x, y] = at;
+  else if (!low(p)) { x = Math.max(0, Math.min(p.x - BADGE_W / 2, VIEW_W - BADGE_W)); y = p.y - NODE_H / 2 - 6 - h; }
   else { x = p.x + NODE_W / 2 + 20; y = p.y - NODE_H / 2 - 6; }
 
   const changed = !hidden && host.arp.some((r) => r.changed);
   return (
     <g id={`badge-${host.name}`} className={"badge" + (changed ? " badge-changed" : "") + (lit ? " lit" : "")}>
-      {lit && <rect x={x - 3} y={y - 5} width={BADGE_W + 6} height={h + 6} className="spot-ring" />}
-      <rect x={x} y={y} width={BADGE_W} height={h} className="badge-box" />
+      {lit && <rect x={x - 3} y={y - 5} width={BADGE + 6} height={h + 6} className="spot-ring" />}
+      <rect x={x} y={y} width={BADGE} height={h} className="badge-box" />
       <text x={x + 6} y={y + 17} className="badge-title">
-        {isYou ? "your ARP table" : `${host.name}'s ARP table`}
+        {isYou ? "your ARP table" : `${whose(host.name)} ${at ? "table" : "ARP table"}`}
       </text>
       {/* Changed by the last command: a green word, not a filled chip. */}
       {changed && (
-        <text x={x + BADGE_W - 6} y={y + 17} textAnchor="end" className="chip-text">updated</text>
+        <text x={x + BADGE - 6} y={y + 17} textAnchor="end" className="chip-text">updated</text>
       )}
       {rows.map((row, i) => {
-        const ry = y + BADGE_HEAD + i * ROW_H;
+        const ry = y + BADGE_HEAD + i * ROW;
         if (row === null) {
           return (
             <text key="empty" x={x + 6} y={ry + 15} className="badge-empty">
@@ -146,22 +155,22 @@ function ArpCard({ host, isYou, p, lit }) {
             </text>
           );
         }
-        const owner = row.owner ? `${row.owner}'s MAC` : "nobody's MAC";
+        const owner = row.owner ? `${whose(row.owner)} MAC` : "nobody's MAC";
         const { wrong } = row;
         return (
           <g key={i}>
             {row.changed && (
-              <rect x={x} y={ry - 1} width={BADGE_W} height={ROW_H + 1} className="row-changed" />
+              <rect x={x} y={ry - 1} width={BADGE} height={ROW + 1} className="row-changed" />
             )}
-            <text x={x + 6} y={ry + 15} className="badge-row">
+            <text x={x + 6} y={ry + 15} className={at && wrong ? "badge-row owner-bad" : "badge-row"}>
               {row.ip === "?" ? "IP ? MAC ?" : `${row.ip} ${shortMacs(row.mac)}`}
             </text>
-            <text x={x + 6} y={ry + 34} className={wrong ? "badge-row owner-bad" : "badge-row owner"}>{owner}</text>
+            {!at && <text x={x + 6} y={ry + 34} className={wrong ? "badge-row owner-bad" : "badge-row owner"}>{owner}</text>}
             {/* The entry's type, with a lock for a static one. */}
-            <text x={x + BADGE_W - 6} y={ry + 15} textAnchor="end" className={row.locked ? "badge-static" : "badge-row"}>
+            <text x={x + BADGE - 6} y={ry + 15} textAnchor="end" className={row.locked ? "badge-static" : "badge-row"}>
               {row.locked ? "static" : "dynamic"}
             </text>
-            {row.locked && <Use id="icon-lock" x={x + BADGE_W - 6 - 6 * CH - 22} y={ry} w={18} className="lock-icon" />}
+            {row.locked && <Use id="icon-lock" x={x + BADGE - 6 - 6 * CH - 22} y={ry} w={18} className="lock-icon" />}
           </g>
         );
       })}
@@ -170,10 +179,10 @@ function ArpCard({ host, isYou, p, lit }) {
 }
 
 // How many packets you have captured, beside your own host.
-function CapturedCounter({ p, count, lit }) {
+function CapturedCounter({ p, count, lit, plan }) {
   const text = `captured: ${count}`;
-  const x = p.x + NODE_W / 2 + 20;
-  const y = p.y - 60;
+  const x = p.x + (plan ? 55 : NODE_W / 2 + 20);
+  const y = p.y - (plan ? 33 : 60);
   const w = 32 + text.length * CH + 8;
   return (
     <g id="captured-counter" className={"counter" + (count > 0 ? " counter-hit" : "") + (lit ? " lit" : "")}>
@@ -207,7 +216,7 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, tipHost, spot }, ref) 
   return (
     <svg
       id="map"
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+      viewBox={geo ? `0 0 ${geo.width} ${geo.height}` : `0 0 ${VIEW_W} ${VIEW_H}`}
       role="group"
       aria-label="Network map. Hover, focus or tap a host for details."
       className={spot && spot.length ? "spotlit" : undefined}
@@ -224,9 +233,9 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, tipHost, spot }, ref) 
       <g id="layer-badges">
         {snap && snap.topology.hosts.filter((h) => h.show_table).map((h) => (
           <ArpCard key={h.id} host={stateOf[h.name]} isYou={h.id === snap.player} p={geo.pos[h.id]}
-            lit={!!spot && spot.includes(`arp:${h.name}`)} />
+            at={geo.plan ? geo.plan.cards[h.id] : undefined} lit={!!spot && spot.includes(`arp:${h.name}`)} />
         ))}
-        {you && <CapturedCounter p={you} count={snap.captured_count} lit={!!spot && spot.includes("counter")} />}
+        {you && <CapturedCounter p={you} plan={geo.plan} count={snap.captured_count} lit={!!spot && spot.includes("counter")} />}
       </g>
       {snap && <Tags snap={snap} geo={geo} />}
       <g id="layer-packets" ref={packets} />
