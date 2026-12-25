@@ -107,8 +107,8 @@ class Session:
         command = COMMANDS[name]
         try:
             new, output = command.run(base, args)
-        except UsageError:
-            return base, [f"usage: {command.usage}"], STATUS_USAGE
+        except UsageError as exc:
+            return base, [f"usage: {command.usage}" + (f". {exc}" if exc.args else "")], STATUS_USAGE
         except (CommandError, ValueError) as exc:  # ValueError: the engine rejected input
             return base, [str(exc)], STATUS_ERROR
         return new, output, STATUS_OK

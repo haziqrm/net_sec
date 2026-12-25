@@ -15,7 +15,10 @@ RunFn = Callable[["Session", List[str]], Tuple["Session", List[str]]]
 
 
 class UsageError(Exception):
-    """Raised when a command's arguments are wrong; shown as ``usage: <usage>``."""
+    """Raised when a command's arguments are wrong; shown as ``usage: <usage>``.
+
+    A message, if there is one, says what is wrong and is shown after it on the same line.
+    """
 
 
 class CommandError(Exception):
