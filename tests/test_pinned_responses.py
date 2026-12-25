@@ -1,4 +1,4 @@
-"""ARP Levels 1 to 6 must keep answering exactly as they do now, whatever is added beside them.
+"""ARP Levels 1 to 6 and TCP Level 1 must keep answering exactly as they do now, whatever is added beside them.
 
 Every sequence of three commands from a fixed list, the recorded solutions, the hints and the
 worked example are played, and the responses are compared, byte for byte, with the digests in
@@ -44,7 +44,17 @@ WHOLE_OFFICE = (
     "forward off",
     "explain",
 )
-MOVES = {**{f"arp-{n}": OFFICE for n in range(1, 6)}, "arp-6": WHOLE_OFFICE}
+SHOP = (
+    "send-syn --to 203.0.113.7 --port 80 --count 12",
+    "send-syn --to 203.0.113.7 --port 80 --count 3",
+    "send-syn --to 203.0.113.7 --port 443 --count 12",
+    "send-syn --to 203.0.113.30 --port 80",
+    "connect --to 203.0.113.7 --port 80",
+    "connect --to 203.0.113.7 --port 443",
+    "wait",
+    "explain",
+)
+MOVES = {"tcp-1": SHOP, **{f"arp-{n}": OFFICE for n in range(1, 6)}, "arp-6": WHOLE_OFFICE}
 
 # Said once each: help, mistakes, and commands that only other levels have or may get.
 SINGLE = (
@@ -52,6 +62,13 @@ SINGLE = (
     'ping "10.0.0.1', "ping 10.0.0.77", "ping 203.0.113.7", "arp-reply --to 10.0.0.1", "arpspoof", "tcpdump",
     "nmap -sn 10.0.0.0/24", "nmap -sn 192.168.0.0/24", "connect --to 203.0.113.7 --port 80",
     "send-syn --to 203.0.113.7 --port 80 --count 12", "send-ack", "send-data", "send-ping",
+)
+
+# And on a level with TCP commands, how they are written.
+SINGLE_TCP = (
+    "help send-syn", "send-syn", "send-syn --to 203.0.113.7", "send-syn --to 203.0.113.7 --port 80 --from random",
+    "send-syn --to 203.0.113.7 --port 80 --from 203.0.113.30 --count 5", "send-syn --to 192.0.2.9 --port 80",
+    "send-syn --to 203.0.113.99 --port 80", "connect --to 203.0.113.99 --port 80", "connect --to 203.0.113.7 --port 0",
 )
 
 
@@ -89,7 +106,7 @@ def digests(level_id):
     out = {"solution": digest(over_the_api(level_id, level.solution))}
     if level_id == "arp-6":
         out["quiet solution"] = digest(over_the_api(level_id, QUIET_SOLUTION))
-    for line in SINGLE:
+    for line in (*SINGLE, *(SINGLE_TCP if level_id.startswith("tcp-") else ())):
         out[f"only: {line}"] = digest([run_line(level, level.new_session(), line)[1]])
     for line in MOVES[level_id]:
         after, response = run_line(level, level.new_session(), line)
