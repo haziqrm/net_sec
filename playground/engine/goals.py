@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence, Union
 
 from playground.engine.state import Network
 
@@ -42,9 +42,19 @@ def connection_ok(net: Network, host: str) -> bool:
     return host not in net.timeouts
 
 
-def connection_refused(net: Network, host: str, reason: Optional[str] = None) -> bool:
-    """True if ``host`` could not open a TCP connection (for ``reason``, if given; see tcp.py)."""
-    return any(name == host and reason in (None, why) for name, why in net.refused)
+def connection_refused(net: Network, host: str, reason: Union[str, Sequence[str], None] = None) -> bool:
+    """True if ``host`` could not open a TCP connection, for ``reason`` or one of several, if given.
+
+    The reasons are in tcp.py.
+    """
+    reasons = (reason,) if isinstance(reason, str) else reason
+    return any(name == host and (reasons is None or why in reasons) for name, why in net.refused)
+
+
+def address_not_blocked(net: Network, host: str) -> bool:
+    """True if no server has blocked ``host``'s address."""
+    ip = net.host(host).ip
+    return not any(h.tcp is not None and ip in h.tcp.blocked for h in net.hosts.values())
 
 
 def monitor_alarm_raised(net: Network, ip: Optional[str] = None) -> bool:
@@ -58,6 +68,7 @@ GOALS: Mapping[str, Callable[..., bool]] = {
     "connection_failed": connection_failed,
     "connection_ok": connection_ok,
     "connection_refused": connection_refused,
+    "address_not_blocked": address_not_blocked,
     "arp_entry_is": arp_entry_is,
     "all_of": all_of,
     "monitor_alarm_raised": monitor_alarm_raised,

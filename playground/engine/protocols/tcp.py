@@ -12,6 +12,8 @@ What is simplified:
 - A host that gets a SYN/ACK and does not go on with the handshake says nothing, also when it
   sent the SYN itself and when it never sent one. A real one would send a reset, which frees
   the server's place at once.
+- A server with a blocklist counts by the address a packet says it is from, which is all it
+  can see. It never takes an address off the list again; a real one would after a while.
 - Spoofed packets always arrive: no network on the way checks the source address.
 - A server ignores an ACK it was not waiting for. A real one would send a reset.
 - Hosts on the internet reach each other directly. TCP on the local network, where ARP
@@ -41,6 +43,7 @@ RANDOM_NETWORK = ipaddress.IPv4Network("198.18.0.0/15")  # made-up sources; no l
 QUEUE_FULL = "queue"
 CLOSED = "closed"
 NO_HOST = "no_host"
+BLOCKED = "blocked"
 
 Result = tuple[Network, tuple[Event, ...]]
 
@@ -62,6 +65,34 @@ def carry(net: Network, sender_name: str, source_ip: str, dest_ip: str, segment:
         raise ValueError("TCP on the local network is not available yet.")
     seen = frozenset({sender_name} | ({dest.name} if dest else set()))
     return net.with_frame(Frame(source_ip, dest_ip, TCP, describe(segment), seen, segment=segment, batch=batch))
+
+
+def is_blocked(host: Optional[Host], source_ip: str) -> bool:
+    """True if ``host`` has this address on its blocklist, and so drops whatever says it is from it."""
+    return host is not None and host.tcp is not None and source_ip in host.tcp.blocked
+
+
+def check_source(net: Network, server: Host, source_ip: str, port: int) -> tuple[Network, Optional[Event]]:
+    """Have a server with a blocklist look at who a SYN says it is from, before anything else.
+
+    The event says why it drops the SYN, or is None if the address may go on. An address that
+    holds as many half-open connections as it may, and asks for one more, is blocked for good.
+    """
+    stack = server.tcp
+    client = net.host_by_ip(source_ip)
+    about = {"host": server.name, "ip": source_ip, "src": server.name, "dst": client.name if client else None}
+    if is_blocked(server, source_ip):
+        return net, Event("syn_blocked", f"{server.name} has blocked {source_ip}: SYN dropped", trace=(
+            Step(f"{source_ip} is on the blocklist", True), Step("decision", "DROP")), **about)
+    if stack is None or stack.source_limit is None or not listening(server, port):
+        return net, None
+    held = sum(e.client_ip == source_ip for e in stack.half_open)
+    if held < stack.source_limit:
+        return net, None
+    net = net.with_host(replace(server, tcp=replace(stack, blocked=(*stack.blocked, source_ip))))
+    return net, Event("blocked", f"{server.name} blocks {source_ip}: too many half-open connections", trace=(
+        Step(f"half-open connections {source_ip} holds", f"{held} of {stack.source_limit}"),
+        Step("it may have another", False), Step("decision", "BLOCK and drop")), **about)
 
 
 def receive_syn(net: Network, server: Host, source_ip: str, port: int, seq: int,
@@ -94,6 +125,8 @@ def receive_ack(net: Network, server: Host, source_ip: str, port: int, ack: int)
     It does if the server is waiting for this address and ``ack`` is the number it sent plus one.
     """
     stack = server.tcp
+    if is_blocked(server, source_ip):
+        return net, False
     entry = next((e for e in stack.half_open
                   if (e.client_ip, e.port, e.server_seq + 1) == (source_ip, port, ack)), None)
     if entry is None:
@@ -121,6 +154,11 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
 
     if server is None:
         return fail(net, NO_HOST, "no answer")
+    net, stopped = check_source(net, server, client.ip, port)
+    if stopped:
+        events += (stopped,)
+        return fail(net, BLOCKED, "no answer")
+    server = net.host(server.name)
     if not listening(server, port):
         net = carry(net, server.name, server.ip, client.ip, Segment(port, "RST", 0, CLIENT_SEQ + 1))
         return fail(net, CLOSED, f"nothing listens on port {port}")
@@ -157,32 +195,45 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
         sources = random_sources(net, count)
     else:
         sources = (source_ip or sender.ip,) * count
-    kept, batch = 0, len(net.frames)  # no other flood starts at the same frame
+    kept, barred, news = 0, 0, ()  # news: the address it blocks now, if it does
+    batch = len(net.frames)  # no other flood starts at the same frame
     for source in sources:
         net = carry(net, sender_name, source, dest_ip, Segment(port, "SYN", CLIENT_SEQ), batch)
-        if listening(server, port):
+        if server is not None:
+            net, stopped = check_source(net, net.host(server.name), source, port)
+        if server is not None and stopped:
+            barred += 1
+            news += (stopped,) if stopped.kind == "blocked" else ()
+        elif listening(server, port):
             net, entry, _ = receive_syn(net, net.host(server.name), source, port, CLIENT_SEQ, batch)
             kept += entry is not None
         elif server is not None:
             net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1), batch)
     sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
     about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip, "count": count,
-             "kept": kept, "source": None if source_ip == sender.ip else source_ip}
+             "kept": kept, "barred": barred, "source": None if source_ip == sender.ip else source_ip}
     if server is None:
         return net, (Event("syn_no_host", f"{sent}: no answer", trace=(
             Step(f"a host has the address {dest_ip}", False),), **about),)
-    if not listening(server, port):
+    if not listening(server, port) and not barred:
         return net, (Event("syn_closed", f"{sent}: nothing listens on that port", server.name, (
             Step(f"{server.name} listens on port {port}", False), Step("decision", "RESET")), **about),)
     after = net.host(server.name).tcp
-    trace = (Step(f"{server.name} listens on port {port}", True), Step("SYNs it kept a place for", str(kept)),
+    trace = (Step(f"{server.name} listens on port {port}", listening(server, port)), Step("SYNs it kept a place for", str(kept)),
              Step("SYNs it dropped", str(count - kept)),
              Step("half-open connections now", f"{len(after.half_open)} of {after.queue_size}"))
+    if after.source_limit is not None:
+        trace = (*trace, Step("SYNs it dropped because it blocks the address", str(barred)))
     if count == 1:
         did = "kept it and waits for the last ACK" if kept else "had no room and dropped it"
     else:
         did = f"kept {kept} and dropped {count - kept}"
-    return net, (Event("syn_sent", f"{sent}: the server {did}", server.name, trace, **about),)
+    if barred:
+        whose = "your address" if sources[0] == sender.ip else sources[0]
+        did = f"dropped it ({whose} is blocked)" if count == 1 else f"{did} ({whose} is blocked)"
+    elif after.source_limit is not None and 1 < count != kept:
+        did += " (queue full)"
+    return net, (*news, Event("syn_sent", f"{sent}: the server {did}", server.name, trace, **about),)
 
 
 def send_ack(net: Network, sender_name: str, dest_ip: str, port: int, ack: int,
@@ -199,6 +250,9 @@ def send_ack(net: Network, sender_name: str, dest_ip: str, port: int, ack: int,
     if server is None:
         return net, (Event("ack_no_host", f"{sent}: no answer", trace=(
             Step(f"a host has the address {dest_ip}", False),), **about),)
+    if is_blocked(server, source):
+        return net, (Event("ack_blocked", f"{sent}: the server dropped it, because it blocks {source}", server.name, (
+            Step(f"{source} is on the blocklist", True), Step("decision", "DROP")), source=None if source == sender.ip else source, **about),)
     opened = False
     if server.tcp is not None:
         net, opened = receive_ack(net, server, source, port, ack)

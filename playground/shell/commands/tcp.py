@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Dict, List, Tuple
 from playground.engine.actions import RANDOM_SOURCE, Action, Connect, SendAck, SendSyn
 from playground.engine.engine import apply
 from playground.engine.protocols.arp import require_host
-from playground.engine.protocols.tcp import CLOSED, NO_HOST, QUEUE_FULL
+from playground.engine.protocols.tcp import BLOCKED, CLOSED, NO_HOST, QUEUE_FULL
 from playground.shell.registry import Command, UsageError, register
 
 if TYPE_CHECKING:
@@ -30,6 +30,7 @@ WHY = {
     QUEUE_FULL: "the server has no room for another half-open connection",
     CLOSED: "nothing listens on that port",
     NO_HOST: "no answer",
+    BLOCKED: "the server has blocked your address",
 }
 
 # Why each thing happened, for `explain` and the event log. Which part of an ACK was wrong is not said.
@@ -37,6 +38,8 @@ TCP_WHY: Dict[str, str] = {
     "syn": "A connection opens in three steps: SYN, SYN/ACK, ACK. This is the first.",
     "half_open": "A server keeps a place for each connection it has answered until the last ACK arrives.",
     "syn_dropped": "Every place for a half-open connection was taken, so there was none for this one.",
+    "blocked": "The server counts half-open connections for each address and blocks one that has too many.",
+    "syn_blocked": "The server drops every packet from an address it has blocked.",
     "connected": "The last ACK arrived and fitted what the server had sent, so the connection is open.",
     "connect_failed": "Without a SYN/ACK from the server there is no connection.",
     "expired": "The last ACK never came, so the server stopped waiting and the place is free again.",
@@ -45,6 +48,7 @@ TCP_WHY: Dict[str, str] = {
     "syn_no_host": "No host has that address, so nobody answers.",
     "ack_opened": "The server was waiting for an ACK, and this one fitted.",
     "ack_ignored": "A server only takes an ACK that fits a half-open connection it has.",
+    "ack_blocked": "The server drops every packet from an address it has blocked.",
     "ack_no_host": "No host has that address, so nobody answers.",
 }
 

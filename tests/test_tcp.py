@@ -5,10 +5,10 @@ from functools import partial
 
 import pytest
 
-from playground.engine.actions import Connect, Tick
+from playground.engine.actions import Connect, SendAck, SendSyn, Tick
 from playground.engine.engine import apply, run
 from playground.engine.goals import check_goal
-from playground.engine.protocols.tcp import receive_ack, receive_syn
+from playground.engine.protocols.tcp import check_source, receive_ack, receive_syn
 from playground.engine.scenarios import build_network, office_lan
 from playground.engine.state import Connection, Host, TcpStack
 from playground.levels.registry import playable
@@ -165,3 +165,92 @@ def test_one_host_can_speak_arp_and_tcp_but_tcp_on_the_lan_says_it_is_not_there_
     net = net.with_host(replace(net.host("server"), tcp=TcpStack(ports=(80,))))
     with pytest.raises(ValueError, match="not available yet"):
         apply(net, Connect("victim", SERVER, 80))
+
+
+# ----- a blocklist ---------------------------------------------------------------------------
+
+ME = "203.0.113.99"
+
+
+def server(net):
+    return net.host("server").tcp
+
+
+def syns(net, count=1, source=None, port=80):
+    net, events = apply(net, SendSyn("attacker", SERVER, port, source, count))
+    return net, events
+
+
+def test_without_a_limit_nobody_is_blocked():
+    net, events = syns(internet(), 12)
+    assert (server(net).source_limit, server(net).blocked, len(server(net).half_open)) == (None, (), 8)
+    assert kinds(events) == ["syn_sent"] and (events[0].kept, events[0].barred) == (8, 0)
+
+
+def test_the_syn_over_the_limit_blocks_its_address():
+    net, events = syns(internet(source_limit=4), 4)
+    assert server(net).blocked == () and kinds(events) == ["syn_sent"]
+    net, events = syns(net)
+    assert server(net).blocked == (ME,) and len(server(net).half_open) == 4
+    assert kinds(events) == ["blocked", "syn_sent"] and (events[1].kept, events[1].barred) == (0, 1)
+    net, events = syns(net, 3)  # blocked already
+    assert kinds(events) == ["syn_sent"] and (events[0].kept, events[0].barred) == (0, 3)
+    assert server(net).blocked == (ME,)
+
+
+def test_a_blocked_address_gets_no_answer_on_any_port():
+    net, _ = syns(internet(source_limit=1), 2)
+    before = len(net.frames)
+    for port in (80, 443):
+        net, events = syns(net, port=port)
+        assert events[-1].barred == 1 and events[-1].kind == "syn_sent"
+    net, events = apply(net, SendAck("attacker", SERVER, 80, server(net).half_open[0].server_seq + 1))
+    assert kinds(events) == ["ack_blocked"] and server(net).connections == ()
+    net, events = apply(net, Connect("attacker", SERVER, 443))
+    assert kinds(events) == ["syn", "syn_blocked", "connect_failed"] and net.refused == (("attacker", "blocked"),)
+    assert all(f.src == ME for f in net.frames[before:])
+
+
+def test_a_block_outlasts_the_half_open_connections():
+    net, _ = syns(internet(source_limit=4), 5)
+    for _ in range(4):
+        net, _ = apply(net, Tick())
+    assert server(net).half_open == () and server(net).blocked == (ME,)
+    assert syns(net)[1][-1].barred == 1
+
+
+def test_a_closed_port_blocks_nobody():
+    net, events = syns(internet(source_limit=1), 5, port=443)
+    assert kinds(events) == ["syn_closed"] and server(net).blocked == ()
+
+
+def test_a_finished_connection_does_not_count():
+    net = internet(source_limit=1)
+    for _ in range(3):
+        net, events = apply(net, VISIT)
+        assert events[-1].kind == "connected"
+    assert server(net).blocked == ()
+
+
+def test_an_address_is_judged_by_what_the_packet_says():
+    net, _ = syns(internet(source_limit=4), 5, CUSTOMER)
+    assert server(net).blocked == (CUSTOMER,)
+    net, _ = apply(net, VISIT)
+    assert net.refused == (("customer", "blocked"),)
+    assert check_source(net, net.host("server"), ME, 80) == (net, None)
+
+
+@pytest.mark.parametrize("reason, met", [
+    ("queue", False), ("blocked", True), (("queue", "blocked"), True), (["blocked"], True), (["queue", "closed"], False),
+    ([], False), (None, True),
+])
+def test_a_refusal_can_have_one_of_several_reasons(reason, met):
+    net = internet().with_refusal("customer", "blocked")
+    assert check_goal(net, {"type": "connection_refused", "host": "customer", "reason": reason}) is met
+
+
+def test_whether_an_address_is_blocked_is_a_goal():
+    net, _ = syns(internet(source_limit=1), 2)
+    assert check_goal(net, {"type": "address_not_blocked", "host": "attacker"}) is False
+    assert check_goal(net, {"type": "address_not_blocked", "host": "customer"}) is True
+    assert check_goal(office_lan(), {"type": "address_not_blocked", "host": "victim"}) is True

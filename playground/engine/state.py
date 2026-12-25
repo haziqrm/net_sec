@@ -38,6 +38,8 @@ class TcpStack:
     ``ports`` are the ones it listens on. It has room for ``queue_size`` half-open connections
     and gives up on each after ``lifetime`` ticks. ``next_isn`` is the first sequence number
     of its next connection, and ``isn_step`` what it adds for the one after.
+    ``source_limit`` is how many half-open connections one address may hold before the server
+    blocks it (None: it blocks nobody), and ``blocked`` are the addresses it has blocked.
     """
 
     ports: tuple[int, ...] = ()
@@ -47,6 +49,8 @@ class TcpStack:
     connections: tuple[Connection, ...] = ()
     next_isn: int = 5_000_000
     isn_step: int = 64_000
+    source_limit: Optional[int] = None
+    blocked: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
