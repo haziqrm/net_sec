@@ -289,3 +289,52 @@ def test_an_ack_opens_a_connection_only_with_the_cookie_of_its_address():
     after, events = apply(net, SendAck("attacker", SERVER, 80, cookie(net, ME, 80) + 1))
     assert kinds(events) == ["ack_opened"] and server(after).connections[0].client_ip == ME
     assert not receive_ack(net, net.host("server"), ME, 81, cookie(net, ME, 81) + 1)[1]  # nothing listens there
+
+
+# ----- limited links --------------------------------------------------------------------------
+
+def narrow(up=None, down=None, **tcp):
+    server_spec = {**SPEC["server"], "tcp": {"ports": (80,), **tcp}, "downlink": down}
+    return build_network({**SPEC, "server": server_spec, "attacker": {**SPEC["attacker"], "uplink": up}})
+
+
+def test_commands_in_a_tick_share_the_uplink():
+    net, events = syns(narrow(up=3), 2)
+    assert (events[-1].count, events[-1].asked) == (2, None)
+    net, events = syns(net, 12, "random")
+    assert (events[-1].count, events[-1].asked) == (1, 12)
+    before = net
+    for action in (SendSyn("attacker", SERVER, 80), Connect("attacker", SERVER, 80), SendAck("attacker", SERVER, 80, 1)):
+        after, events = apply(before, action)
+        assert after == before and kinds(events) == ["unsent"]
+    net, _ = apply(net, Tick())
+    assert (net.host("attacker").sent, syns(net, 12)[1][-1].count) == (0, 3)
+
+
+def test_a_connection_counts_as_one_packet():
+    net, _ = apply(narrow(up=3, down=6), Connect("attacker", SERVER, 80))
+    assert (net.host("attacker").sent, net.host("server").arrived) == (1, 1)
+
+
+def test_packets_that_find_the_link_full_are_lost():
+    net, events = syns(narrow(down=6, cookies=True), 8)
+    assert (events[-1].answered, events[-1].lost, net.host("server").arrived) == (6, 2, 8)
+    asked = [f for f in net.frames if f.segment.flags == "SYN"]
+    assert [("server" in f.seen_by) for f in asked] == [True] * 6 + [False] * 2
+    net, events = apply(net, VISIT)
+    assert kinds(events) == ["syn", "link_full", "connect_failed"] and net.refused == (("customer", "link"),)
+    net, _ = apply(net, Tick())
+    net, events = apply(net, VISIT)
+    assert net.host("server").arrived == 1 and kinds(events)[-1] == "connected"
+
+
+def test_exactly_as_many_as_fit_leave_no_room_for_the_next():
+    net, events = syns(narrow(down=6, cookies=True), 6)
+    assert events[-1].lost == 0
+    assert kinds(apply(net, VISIT)[1]) == ["syn", "link_full", "connect_failed"]
+
+
+def test_without_limits_nothing_is_counted():
+    net, events = syns(internet(), 12)
+    assert all((h.sent, h.arrived) == (0, 0) for h in net.hosts.values())
+    assert (events[-1].asked, events[-1].lost) == (None, 0)

@@ -40,6 +40,7 @@ QUIET = replace(LEVEL, scheduled=())  # nobody but you
 SYN = f"send-syn --to {SERVER} --port 80"
 ACK = f"send-ack --to {SERVER} --port 80"
 CONNECT = f"connect --to {SERVER} --port 80"
+LINKS = ("ack_lost", "link_full", "syn_lost", "unsent")
 HINT = "A half-open entry is dropped after a few ticks if the ACK never arrives. `wait` lets a tick pass."
 COMING = "It is waiting for ACKs that have not come."
 NEW_FRAME_KEYS = {"port", "flags", "seq", "ack", "data", "count", "sources"}
@@ -315,8 +316,9 @@ def test_every_event_has_a_reason_without_a_number():
              f"{ACK} --ack 1", f"send-syn --to {SERVER} --port 22", "send-syn --to 192.0.2.1 --port 80",
              "send-ack --to 192.0.2.1 --port 80 --ack 1")
     seen = {e["kind"]: e["why"] for r in play(QUIET, *lines)[1] for e in r["events"]}
-    # Those of a blocklist are in test_level_tcp2.py, and those of SYN cookies below.
-    assert set(seen) | {"ack_opened", *BLOCKS, *COOKIES} == set(TCP_WHY) and all(seen.values())
+    # Those of a blocklist are in test_level_tcp2.py, and those of SYN cookies
+    # and of limited links below.
+    assert set(seen) | {"ack_opened", *BLOCKS, *COOKIES, *LINKS} == set(TCP_WHY) and all(seen.values())
     assert not re.search(r"\d", " ".join(TCP_WHY.values()))
 
 
@@ -376,3 +378,55 @@ def test_a_cookie_is_only_in_the_frames_you_saw():
         assert not re.search(f"{secret['customer']}|{secret['customer'] + 1}", json.dumps(r))
         r["snapshot"]["frames"] = []
         assert not re.search(f"{secret['attacker']}|{secret['attacker'] + 1}", json.dumps(r))
+
+
+# ----- limited links ------------------------------------------------------------------------
+
+def narrow(level, up=3, down=6, spec=SPEC):
+    """The level with links that carry ``up`` packets a tick from you and ``down`` to the server."""
+    return replace(level, scenario=partial(build_network, {
+        **spec, "attacker": {**spec["attacker"], "uplink": up}, "server": {**spec["server"], "downlink": down}}))
+
+
+def test_your_link_carries_only_so_much_and_the_page_is_told():
+    _, out = play(narrow(WITH_COOKIES, spec=COOKIE_SPEC), f"{SYN} --count 12", SYN, "wait", SYN)
+    assert [r["output"][0] for r in out[:2]] == [
+        f"3 of 12 SYNs sent to {SERVER} port 80 (your link carries 3 packets a tick): the server answered 3 and kept nothing",
+        "nothing sent: your link carries 3 packets a tick, and has carried 3"]
+    assert out[0]["feedback"] == {
+        "level": "warn", "changed": True, "hint": "The next `wait` ends this tick, and every link is empty again.",
+        "message": "3 of 12 SYNs left your machine: your link carries 3 packets a tick. The server answered without "
+                   "keeping a record. The server's link carried 3 of 6 packets this tick."}
+    assert out[1]["feedback"]["message"] == "Nothing was sent. Your link carries 3 packets a tick, and it has carried them."
+    assert out[1]["animations"] == [] and out[1]["snapshot"]["frames"] == out[0]["snapshot"]["frames"]
+    used = [{(x["name"], x["way"]): (x["used"], x["limit"], x["lost"]) for x in r["snapshot"]["limits"]} for r in out]
+    assert used[0] == used[1] == {("server", "in"): (3, 6, 0), ("attacker", "out"): (3, 3, 0)}
+    assert used[2] == {("server", "in"): (0, 6, 0), ("attacker", "out"): (0, 3, 0)}
+    assert used[3] == {("server", "in"): (1, 6, 0), ("attacker", "out"): (1, 3, 0)}
+
+
+def test_a_full_link_loses_what_comes_after():
+    goal = (GoalStep("Goal", {"type": "connection_refused", "host": "customer", "reason": "link"}),)
+    _, out = play(replace(narrow(LEVEL, up=20, down=6), goal_steps=goal), f"{SYN} --count 7", SYN, CONNECT, "wait", "wait")
+    flood, one, mine, wait, later = out
+    assert flood["output"] == [f"7 SYNs sent to {SERVER} port 80: the server kept 6 and dropped 0, and its full link lost 1"]
+    assert flood["feedback"]["message"].endswith("The server's link carried 6 of 6 packets this tick and lost 1.")
+    assert one["output"] == [f"1 SYN sent to {SERVER} port 80: the server's link is full, so it was lost"]
+    assert mine["output"] == [f"could not connect to {SERVER} port 80: the server's link is full"]
+    assert [[a["outcome"] for a in r["animations"]] for r in out[:4]] == [["lost"]] * 4
+    assert wait["snapshot"]["flows"][0]["reason"] == "link" and wait["snapshot"]["goal"]["met"]
+    assert wait["feedback"]["message"] == ("The customer was refused: the server's link was full, so its SYN was lost. "
+                                           "Goal complete!")
+    assert later["snapshot"]["flows"][0]["state"] == "connected" and later["snapshot"]["goal"]["met"]
+
+
+def test_every_reason_about_a_link_is_given():
+    _, out = play(narrow(QUIET, up=4, down=1), SYN, SYN, CONNECT, f"{ACK} --ack 1", SYN)
+    seen = {e["kind"]: e["why"] for r in out for e in r["events"]}
+    assert set(LINKS) < set(seen) and all(seen.values())
+    assert out[3]["feedback"]["message"] == "The server's link is full, so the ACK was lost."
+
+
+def test_a_level_without_limits_says_nothing_of_them():
+    _, out = play(LEVEL, f"{SYN} --count 12", "wait")
+    assert all("limits" not in r["snapshot"] and "link" not in r["feedback"]["message"] for r in out)

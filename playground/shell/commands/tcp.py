@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Dict, List, Tuple
 from playground.engine.actions import RANDOM_SOURCE, Action, Connect, SendAck, SendSyn
 from playground.engine.engine import apply
 from playground.engine.protocols.arp import require_host
-from playground.engine.protocols.tcp import BLOCKED, CLOSED, NO_HOST, QUEUE_FULL
+from playground.engine.protocols.tcp import BLOCKED, CLOSED, LINK_FULL, NO_HOST, QUEUE_FULL
 from playground.shell.registry import Command, UsageError, register
 
 if TYPE_CHECKING:
@@ -31,6 +31,7 @@ WHY = {
     CLOSED: "nothing listens on that port",
     NO_HOST: "no answer",
     BLOCKED: "the server has blocked your address",
+    LINK_FULL: "the server's link is full",
 }
 
 # Why each thing happened, for `explain` and the event log. Which part of an ACK was wrong is not said.
@@ -51,6 +52,10 @@ TCP_WHY: Dict[str, str] = {
     "ack_opened": "The server was waiting for an ACK, and this one fitted.",
     "ack_ignored": "A server only takes an ACK that fits a half-open connection it has.",
     "ack_blocked": "The server drops every packet from an address it has blocked.",
+    "ack_lost": "A link carries only so many packets a tick. When it is full, whatever comes after is lost.",
+    "link_full": "A link carries only so many packets a tick. When it is full, whatever comes after is lost.",
+    "syn_lost": "A link carries only so many packets a tick. When it is full, whatever comes after is lost.",
+    "unsent": "Your own link carries only so many packets a tick. The rest never leaves your machine.",
     "ack_no_host": "No host has that address, so nobody answers.",
 }
 
@@ -117,6 +122,8 @@ def run_connect(session: Session, args: List[str]) -> Output:
     new, _ = send(session, Connect(session.attacker, ip, port))
     if new.last_events[-1].kind == "connected":
         return new, [f"connected to {ip} port {port}"]
+    if new.last_events[-1].kind == "unsent":
+        return new, [new.last_events[-1].text]
     _, reason = new.network.refused[-1]
     return new, [f"could not connect to {ip} port {port}: {WHY[reason]}"]
 

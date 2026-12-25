@@ -37,6 +37,7 @@ from typing import Optional
 from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event, Step
 from playground.engine.protocols.arp import require_host
+from playground.engine.protocols.link import arrive, carries, is_full, new_tick, send_out, unsent
 from playground.engine.state import Connection, Frame, HalfOpen, Host, Network, Segment
 
 TCP = "TCP"
@@ -48,6 +49,7 @@ QUEUE_FULL = "queue"
 CLOSED = "closed"
 NO_HOST = "no_host"
 BLOCKED = "blocked"
+LINK_FULL = "link"
 
 Result = tuple[Network, tuple[Event, ...]]
 
@@ -59,15 +61,19 @@ def describe(s: Segment) -> str:
 
 
 def carry(net: Network, sender_name: str, source_ip: str, dest_ip: str, segment: Segment,
-          batch: Optional[int] = None) -> Network:
+          batch: Optional[int] = None, takes_room: bool = True) -> Network:
     """Put a segment on the wire. ``source_ip`` is who it says it is from.
 
-    The sender's card sees it, and so does the host at ``dest_ip``. Nobody else does.
+    The sender's card sees it, and so does the host at ``dest_ip``, unless its link is full.
+    Nobody else does. It takes room on that link, except as the rest of a handshake.
     """
     sender, dest = require_host(net, sender_name), net.host_by_ip(dest_ip)
     if sender.on_lan or (dest is not None and dest.on_lan):
         raise ValueError("TCP on the local network is not available yet.")
     seen = frozenset({sender_name} | ({dest.name} if dest else set()))
+    if dest is not None and dest is not sender and takes_room:
+        seen = frozenset({sender_name}) if is_full(dest) else seen
+        net = arrive(net, dest)
     return net.with_frame(Frame(source_ip, dest_ip, TCP, describe(segment), seen, segment=segment, batch=batch))
 
 
@@ -175,7 +181,12 @@ def receive_ack(net: Network, server: Host, source_ip: str, port: int, ack: int)
 
 def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
     """Open a connection the honest way: SYN, SYN/ACK, ACK."""
-    client, server = require_host(net, client_name), net.host_by_ip(dest_ip)
+    client = require_host(net, client_name)
+    net, fit = send_out(net, client, 1)
+    if not fit:
+        return net, (unsent(client),)
+    server = net.host_by_ip(dest_ip)
+    full = is_full(server)
     net = carry(net, client_name, client.ip, dest_ip, Segment(port, "SYN", CLIENT_SEQ))
     events = (Event("syn", f"{client_name} asks {dest_ip} for a connection to port {port}", client_name,
                     src=client_name, dst=server.name if server else None, ip=dest_ip),)
@@ -189,6 +200,12 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
 
     if server is None:
         return fail(net, NO_HOST, "no answer")
+    if full:
+        events += (Event("link_full", f"{server.name}'s link is full: SYN from {client.ip} lost", server.name, (
+            Step(f"packets a tick {server.name}'s link carries", str(server.downlink)), Step("there is room for another", False),
+            Step("decision", "LOST")), src=client_name, dst=server.name, ip=client.ip),)
+        return fail(net, LINK_FULL, "no answer")
+    server = net.host(server.name)
     net, stopped = check_source(net, server, client.ip, port)
     if stopped:
         events += (stopped,)
@@ -201,7 +218,8 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
     events += (event,)
     if entry is None:
         return fail(net, QUEUE_FULL, "no answer")
-    net = carry(net, client_name, client.ip, dest_ip, Segment(port, "ACK", entry.client_next, entry.server_seq + 1))
+    net = carry(net, client_name, client.ip, dest_ip, Segment(port, "ACK", entry.client_next, entry.server_seq + 1),
+                takes_room=False)
     net, _ = receive_ack(net, net.host(server.name), client.ip, port, entry.server_seq + 1)
     net = net.with_try(client_name, dest_ip, port)
     known = f"{server.name} made the number again for {client.ip}" if server.tcp.cookies else f"{server.name} was waiting for {client.ip}"
@@ -225,16 +243,27 @@ def listening(server: Optional[Host], port: int) -> bool:
 
 def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
              source_ip: Optional[str] = None, count: int = 1) -> Result:
-    """Send ``count`` SYNs and answer nothing. One event sums them up, however many there are."""
+    """Send ``count`` SYNs and answer nothing. One event sums them up, however many there are.
+
+    Where the sender's link is limited, only those that fit are sent.
+    """
     sender, server = require_host(net, sender_name), net.host_by_ip(dest_ip)
+    asked = count
+    net, count = send_out(net, sender, asked)
+    if not count:
+        return net, (unsent(sender),)
     if source_ip == RANDOM_SOURCE:
         sources = random_sources(net, count)
     else:
         sources = (source_ip or sender.ip,) * count
-    kept, barred, answered, news = 0, 0, 0, ()  # news: the address it blocks now, if it does
+    kept, barred, answered, lost, news = 0, 0, 0, 0, ()  # news: the address it blocks now, if it does
     batch = len(net.frames)  # no other flood starts at the same frame
     for source in sources:
+        full = server is not None and is_full(net.host(server.name))
         net = carry(net, sender_name, source, dest_ip, Segment(port, "SYN", CLIENT_SEQ), batch)
+        if full:
+            lost += 1
+            continue
         if server is not None:
             net, stopped = check_source(net, net.host(server.name), source, port)
         if server is not None and stopped:
@@ -246,35 +275,45 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
             answered += event.kind == "cookie"
         elif server is not None:
             net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1), batch)
-    sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
+    if count == asked:
+        sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
+    else:
+        sent = f"{count} of {asked} SYNs sent to {dest_ip} port {port} (your link carries {carries(sender.uplink)})"
     about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip, "count": count,
-             "kept": kept, "barred": barred, "answered": answered, "source": None if source_ip == sender.ip else source_ip}
+             "kept": kept, "barred": barred, "answered": answered, "lost": lost, "asked": None if count == asked else asked,
+             "source": None if source_ip == sender.ip else source_ip}
     if server is None:
         return net, (Event("syn_no_host", f"{sent}: no answer", trace=(
             Step(f"a host has the address {dest_ip}", False),), **about),)
+    also = f", and its full link lost {lost}" if lost else ""
+    if lost == count:
+        return net, (Event("syn_lost", f"{sent}: the server's link is full, so {'it was' if count == 1 else 'they were'} lost", server.name, (
+            Step(f"packets a tick {server.name}'s link carries", str(server.downlink)), Step("SYNs it lost", str(lost))), **about),)
     if not listening(server, port) and not barred:
-        return net, (Event("syn_closed", f"{sent}: nothing listens on that port", server.name, (
+        return net, (Event("syn_closed", f"{sent}: nothing listens on that port{also}", server.name, (
             Step(f"{server.name} listens on port {port}", False), Step("decision", "RESET")), **about),)
     after = net.host(server.name).tcp
     if answered:
-        return net, (Event("syn_cookies", f"{sent}: the server answered {'it' if count == 1 else answered} and kept nothing", server.name, (
+        return net, (Event("syn_cookies", f"{sent}: the server answered {'it' if count == 1 else answered} and kept nothing{also}", server.name, (
             Step(f"{server.name} listens on port {port}", True), Step(f"{server.name} uses SYN cookies", True),
             Step("SYNs it answered", str(answered)), Step("half-open connections it keeps", "0")), **about),)
     trace = (Step(f"{server.name} listens on port {port}", listening(server, port)), Step("SYNs it kept a place for", str(kept)),
-             Step("SYNs it dropped", str(count - kept)),
+             Step("SYNs it dropped", str(count - lost - kept)),
              Step("half-open connections now", f"{len(after.half_open)} of {after.queue_size}"))
     if after.source_limit is not None:
         trace = (*trace, Step("SYNs it dropped because it blocks the address", str(barred)))
+    if lost:
+        trace = (*trace, Step("SYNs its full link lost", str(lost)))
     if count == 1:
         did = "kept it and waits for the last ACK" if kept else "had no room and dropped it"
     else:
-        did = f"kept {kept} and dropped {count - kept}"
+        did = f"kept {kept} and dropped {count - lost - kept}"
     if barred:
         whose = "your address" if sources[0] == sender.ip else sources[0]
         did = f"dropped it ({whose} is blocked)" if count == 1 else f"{did} ({whose} is blocked)"
-    elif after.source_limit is not None and 1 < count != kept:
+    elif after.source_limit is not None and 1 < count - lost != kept:
         did += " (queue full)"
-    return net, (*news, Event("syn_sent", f"{sent}: the server {did}", server.name, trace, **about),)
+    return net, (*news, Event("syn_sent", f"{sent}: the server {did}{also}", server.name, trace, **about),)
 
 
 def send_ack(net: Network, sender_name: str, dest_ip: str, port: int, ack: int,
@@ -285,12 +324,20 @@ def send_ack(net: Network, sender_name: str, dest_ip: str, port: int, ack: int,
     """
     sender, server = require_host(net, sender_name), net.host_by_ip(dest_ip)
     source = source_ip or sender.ip
+    net, fit = send_out(net, sender, 1)
+    if not fit:
+        return net, (unsent(sender),)
+    full = is_full(server)
     net = carry(net, sender_name, source, dest_ip, Segment(port, "ACK", CLIENT_SEQ + 1, ack))
     about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip}
     sent = f"ACK sent to {dest_ip} port {port}"
     if server is None:
         return net, (Event("ack_no_host", f"{sent}: no answer", trace=(
             Step(f"a host has the address {dest_ip}", False),), **about),)
+    if full:
+        return net, (Event("ack_lost", f"{sent}: the server's link is full, so it was lost", server.name, (
+            Step(f"packets a tick {server.name}'s link carries", str(server.downlink)), Step("decision", "LOST")), **about),)
+    server = net.host(server.name)
     if is_blocked(server, source):
         return net, (Event("ack_blocked", f"{sent}: the server dropped it, because it blocks {source}", server.name, (
             Step(f"{source} is on the blocklist", True), Step("decision", "DROP")), source=None if source == sender.ip else source, **about),)
@@ -308,15 +355,16 @@ def send_ack(net: Network, sender_name: str, dest_ip: str, port: int, ack: int,
 
 
 def tick(net: Network) -> Result:
-    """Let one tick pass: half-open connections get older, and a server gives up on the oldest.
+    """Let one tick pass: half-open connections get older, a server gives up on the oldest, and
+    links are empty again.
 
     Only on a network with a host that speaks TCP. On any other, nothing changes, not even the clock.
     """
     speakers = [h for h in net.hosts.values() if h.tcp is not None]
     if not speakers:
         return net, ()
-    net, events = replace(net, clock=net.clock + 1), []
-    for host in speakers:
+    net, events = new_tick(replace(net, clock=net.clock + 1)), []
+    for host in (net.host(h.name) for h in speakers):
         older = tuple(replace(e, age=e.age + 1) for e in host.tcp.half_open)
         kept = tuple(e for e in older if e.age < host.tcp.lifetime)
         net = net.with_host(replace(host, tcp=replace(host.tcp, half_open=kept)))

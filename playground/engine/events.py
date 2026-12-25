@@ -29,6 +29,8 @@ class Event:
     them a server kept a place for, and ``source`` who the packets said they were from, if
     that was not the sender; ``barred`` is how many it dropped because it blocks that address, and
     ``answered`` how many it answered without keeping a place.
+    ``asked`` is how many a command wanted to send, if the sender's link did not carry them all,
+    and ``lost`` how many found the link of the host they were for full.
     ``port`` is the server's, when a connection opened.
     """
 
@@ -48,5 +50,7 @@ class Event:
     kept: int = 0
     barred: int = 0
     answered: int = 0
+    asked: Optional[int] = None
+    lost: int = 0
     source: Optional[str] = None
     port: Optional[int] = None

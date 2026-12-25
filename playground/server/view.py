@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
+from playground.engine.protocols.link import carries
 from playground.engine.state import BROADCAST, Frame, Host, Network, TcpStack
 from playground.levels.level import PREVENT, PROTECT, Defence, Level, possessive
 from playground.shell.commands.arp import ip_key
@@ -367,6 +368,19 @@ def tcp_json(net: Network, level: Level) -> Json:
     return {"tcp": shown} if shown else {}
 
 
+def limits_json(net: Network) -> Json:
+    """The limited links and what they have carried in this tick; no key at all without any.
+
+    ``lost`` is how many packets found the link full.
+    """
+    out = []
+    for h in net.hosts.values():
+        for way, limit, count in (("out", h.uplink, h.sent), ("in", h.downlink, h.arrived)):
+            if limit is not None:
+                out.append({"name": h.name, "way": way, "limit": limit, "used": min(count, limit), "lost": max(count - limit, 0)})
+    return {"limits": out} if out else {}
+
+
 def commands_json(level: Level) -> List[Json]:
     """The commands of the level, in its order, for the command list."""
     return [{"name": name, "template": COMMANDS[name].usage_without(level.hidden_flags), "help": COMMANDS[name].help_text}
@@ -452,6 +466,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "clock": net.clock,
         **tcp_json(net, level),
         **tcp_flows_json(net, level),
+        **limits_json(net),
     }, undiscovered(session))
     # A frame or an alarm may repeat an address the player typed; the map does not show it for that.
     if snap["monitor"]:
@@ -506,23 +521,28 @@ def event_json(event: Event, level: Level) -> Json:
 def tcp_packet(events: Tuple[Event, ...], at: int) -> Optional[Tuple[str, str, bool]]:
     """The packet event ``at`` stands for, as (flags, outcome, whether it goes back), if any.
 
-    ``outcome`` is syn, half_open, cookie (answered, nothing kept), dropped, blocked, connected or refused. A flood is one packet
+    ``outcome`` is syn, half_open, cookie (answered, nothing kept), dropped, blocked,
+    lost (the link was full), connected or refused. A flood is one packet
     with a count: blocked if the server dropped any of it for its address, otherwise half_open
-    if it kept a place for any.
+    if it kept a place for any. Lost, if any of it was, comes before all of these.
     """
     e = events[at]
     beside = {x.kind for x in events[max(at - 1, 0):at + 2]}
     if e.kind == "syn":
         if beside & set(BLOCKS):
             return "SYN", "blocked", False
+        if "link_full" in beside:
+            return "SYN", "lost", False
         return "SYN", "dropped" if "syn_dropped" in beside else "syn", False
     if e.kind == "connect_failed":  # a full server says nothing
-        return None if beside & {"syn_dropped", *BLOCKS} else ("RST", "refused", True)
+        return None if beside & {"syn_dropped", "link_full", *BLOCKS} else ("RST", "refused", True)
+    if e.lost:
+        return "SYN", "lost", False
     if e.kind == "syn_sent":
         return "SYN", "blocked" if e.barred else "half_open" if e.kept else "dropped", False
     return {"half_open": ("SYN/ACK", "half_open", False), "cookie": ("SYN/ACK", "cookie", False), "syn_cookies": ("SYN", "cookie", False), "connected": ("ACK", "connected", False),
             "syn_closed": ("SYN", "refused", False), "ack_opened": ("ACK", "connected", False),
-            "ack_ignored": ("ACK", "dropped", False), "ack_blocked": ("ACK", "blocked", False)}.get(e.kind)
+            "ack_ignored": ("ACK", "dropped", False), "ack_lost": ("ACK", "lost", False), "ack_blocked": ("ACK", "blocked", False)}.get(e.kind)
 
 
 def tcp_animation(events: Tuple[Event, ...], at: int, level: Level) -> List[Json]:
@@ -715,6 +735,7 @@ def echo_feedback(events: Tuple[Event, ...]) -> Json:
                "Your machine now knows the MAC it needs to reach it.")
 
 
+NEW_TICK = "The next `wait` ends this tick, and every link is empty again."
 HALF_OPEN_HINT = "A half-open entry is dropped after a few ticks if the ACK never arrives."
 
 
@@ -759,11 +780,14 @@ def syn_feedback(event: Event, level: Level, new_block: bool = False) -> Json:
     """What came of the SYNs of one ``send-syn``; ``new_block`` if it got an address blocked."""
     if event.barred:
         return barred_feedback(event, level, new_block)
+    if event.kind == "syn_lost":
+        what = "the SYN was" if event.count == 1 else f"all {event.count} SYNs were"
+        return _fb("warn", f"{_cap(level.whose(event.dst))} link is full, so {what} lost.", NOTHING_CHANGED)
     if event.kind == "syn_cookies":
         return cookie_feedback(event, level)
     if event.kind == "syn_no_host":
         return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
-    server, n, kept = level.say(event.dst), event.count, event.kept
+    server, n, kept = level.say(event.dst), event.count - event.lost, event.kept
     if event.kind == "syn_closed":
         text = f"Nothing listens on that port. {_cap(server)} sent {'a reset' if n == 1 else f'{n} resets'}."
     elif not kept:
@@ -797,6 +821,8 @@ def connect_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Js
     elif end is not None:
         if "syn_dropped" in kinds:
             why = f"{level.say(end.dst)} had no room for another half-open connection, so it did not answer."
+        elif "link_full" in kinds:
+            why = f"{level.whose(end.dst)} link was full, so {'your' if mine else 'its'} SYN was lost."
         elif kinds & {"blocked", "syn_blocked"}:
             why = blocked_says(level, end.dst, "your address" if mine else "its address")
         elif end.dst is None:
@@ -816,6 +842,8 @@ def ack_feedback(event: Event, level: Level) -> Json:
     """What a server made of the ACK of a ``send-ack``. It never says which part was wrong."""
     if event.kind == "ack_no_host":
         return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
+    if event.kind == "ack_lost":
+        return _fb("warn", f"{_cap(level.whose(event.dst))} link is full, so the ACK was lost.", NOTHING_CHANGED)
     server = _cap(level.say(event.dst))
     if event.kind == "ack_blocked":
         return _fb("warn", _cap(blocked_says(level, event.host, event.source or "your address")), NOTHING_CHANGED)
@@ -826,11 +854,35 @@ def ack_feedback(event: Event, level: Level) -> Json:
                changed=True)
 
 
-def tcp_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Json:
+def with_links(feedback: Json, event: Event, net: Network, level: Level, what: str = "SYN") -> Json:
+    """The feedback on a command, with what its packets did on the limited links they passed."""
+    me = net.host(event.src)
+    said, target = [feedback["message"]], net.host(event.dst) if event.dst else None
+    if event.asked is not None:
+        said.insert(0, f"{event.count} of {event.asked} {what}s left your machine: your link carries {carries(me.uplink)}.")
+    if target is not None and target.downlink is not None and target.arrived:
+        over = target.arrived - target.downlink
+        said.append(f"{_cap(level.whose(target.name))} link carried {min(target.arrived, target.downlink)} of {target.downlink} packets this tick"
+                    + (f" and lost {over}." if over > 0 else "."))
+    elif me is None or me.uplink is None:
+        return feedback
+    # The links did change, whatever else did not.
+    hint = NEW_TICK if feedback["hint"] == NOTHING_CHANGED else feedback["hint"]
+    return {**feedback, "message": " ".join(said), "hint": hint, "changed": True}
+
+
+def unsent_feedback(event: Event, net: Network) -> Json:
+    """That nothing was sent, because your own link was used up."""
+    return _fb("warn", f"Nothing was sent. Your link carries {carries(net.host(event.src).uplink)}, and it has carried them.", NEW_TICK)
+
+
+def tcp_feedback(events: Tuple[Event, ...], level: Level, player: str, net: Network) -> Json:
     """What happened over TCP, in words. Facts only: no advice, and no sequence number."""
     last = events[-1]
+    if last.kind == "unsent":
+        return unsent_feedback(last, net)
     if last.kind.startswith("syn_") and last.kind != "syn_dropped":
-        return syn_feedback(last, level, any(e.kind == "blocked" for e in events))
+        return with_links(syn_feedback(last, level, any(e.kind == "blocked" for e in events)), last, net, level)
     if last.kind.startswith("ack_"):
         return ack_feedback(last, level)
     return connect_feedback(events, level, player)
@@ -903,7 +955,7 @@ def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
     elif last and last.kind in ECHOES:
         feedback = echo_feedback(acted)
     elif last and last.kind in TCP_WHY:
-        feedback = tcp_feedback(acted, level, new.attacker)
+        feedback = tcp_feedback(acted, level, new.attacker, new.network)
     elif last and last.kind == "forwarding":
         feedback = _fb("info", output[0], changed=True)
     elif name == "exit":

@@ -62,7 +62,10 @@ class Host:
     ``gateway`` is the IP it sends to for addresses outside the LAN. ``on_lan`` is False
     for a machine beyond the gateway, which ARP never reaches. ``forwarding`` says whether
     it passes on traffic it receives that was meant for another host. ``tcp`` is None for a
-    host that does not listen for connections; it can still open one.
+    host that does not listen for connections; it can still open one. ``uplink`` and
+    ``downlink`` are how many packets a tick it can send and get (None: no limit), and ``sent``
+    and ``arrived`` how many there were in this tick, those that found the link full included;
+    the rules are in protocols/link.py.
     """
 
     name: str
@@ -74,6 +77,10 @@ class Host:
     on_lan: bool = True
     forwarding: bool = False
     tcp: Optional[TcpStack] = None
+    uplink: Optional[int] = None
+    downlink: Optional[int] = None
+    sent: int = 0
+    arrived: int = 0
 
     def with_arp(self, ip: str, mac: str) -> Host:
         """Return a copy with ``ip -> mac`` set in the ARP table."""
