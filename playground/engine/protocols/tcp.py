@@ -132,7 +132,7 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
     trace = (Step(f"{server.name} was waiting for {client.ip}", True),
              Step("the ACK has the number the server sent, plus one", True), Step("decision", "OPEN"))
     return net, (*events, Event("connected", f"{client_name} is connected to {server.name} on port {port}",
-                                server.name, trace, src=client_name, dst=server.name, ip=dest_ip))
+                                server.name, trace, src=client_name, dst=server.name, ip=dest_ip, port=port))
 
 
 def random_sources(net: Network, count: int) -> tuple[str, ...]:

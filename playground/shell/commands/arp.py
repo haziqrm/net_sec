@@ -19,6 +19,7 @@ from playground.engine.events import Event, Step
 from playground.engine.protocols.arp import require_host
 from playground.engine.protocols.traffic import ENCRYPTED_DATA
 from playground.engine.state import Host, Network
+from playground.shell.commands.tcp import TCP_WHY
 from playground.shell.registry import Command, CommandError, UsageError, register
 
 if TYPE_CHECKING:
@@ -190,20 +191,23 @@ def run_show_arp(session: Session, args: List[str]) -> Output:
 
 
 def run_explain(session: Session, args: List[str]) -> Output:
-    """The checks behind what the last command caused, event by event, as numbered steps."""
+    """The checks behind what the last command caused, event by event, as numbered steps.
+
+    What happened over TCP also has its reason, before the steps.
+    """
     if args:
         raise UsageError
     if not session.last_events:
         return session, ["nothing to explain yet"]
     lines = [TEACHING]
 
-    def add(title: str, trace: Tuple[Step, ...]) -> None:
-        lines.append(title)
+    def add(title: str, trace: Tuple[Step, ...], why: str = "") -> None:
+        lines.extend([title, why] if why else [title])
         lines.extend(f"{i}. {step.check}: {yes_no(step)}" for i, step in enumerate(trace, start=1))
 
     for event in session.last_events:
         if event.trace and event.kind != "alarm":
-            add(event.text, event.trace)
+            add(event.text, event.trace, TCP_WHY.get(event.kind, ""))
     # Then what an address monitor made of each ARP reply, whether or not it raised an alarm.
     for event in session.last_events:
         if event.monitor:

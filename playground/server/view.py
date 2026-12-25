@@ -12,11 +12,13 @@ import shlex
 from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
+from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
 from playground.engine.state import BROADCAST, Frame, Host, Network
 from playground.levels.level import PROTECT, Defence, Level, possessive
 from playground.shell.commands.arp import ip_key
+from playground.shell.commands.tcp import TCP_WHY
 from playground.shell.registry import COMMANDS, EXIT_MARKER
 from playground.shell.session import STATUS_OK, Session
 
@@ -51,6 +53,7 @@ WHY: Dict[str, str] = {
     "timeout": "No answer came back, so the host gave up.",
     "dropped": "No host owns that MAC, so the frame went nowhere.",
     "no_entry": "Without an ARP entry the sender does not know which MAC to send to.",
+    **TCP_WHY,
 }
 
 READ_ONLY: Dict[str, str] = {
@@ -613,6 +616,85 @@ def echo_feedback(events: Tuple[Event, ...]) -> Json:
                "Your machine now knows the MAC it needs to reach it.")
 
 
+HALF_OPEN_HINT = "A half-open entry is dropped after a few ticks if the ACK never arrives."
+
+
+def _count(n: int, what: str) -> str:
+    return f"{n} {what}{'' if n == 1 else 's'}"
+
+
+def syn_feedback(event: Event, level: Level) -> Json:
+    """What came of the SYNs of one ``send-syn``."""
+    if event.kind == "syn_no_host":
+        return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
+    server, n, kept = level.say(event.dst), event.count, event.kept
+    if event.kind == "syn_closed":
+        text = f"Nothing listens on that port. {_cap(server)} sent {'a reset' if n == 1 else f'{n} resets'}."
+    elif not kept:
+        what = "the SYN" if n == 1 else f"all {n} SYNs"
+        return _fb("warn", f"{_cap(server)} had no room for another half-open connection and dropped {what}.",
+                   NOTHING_CHANGED)
+    else:
+        did = f"kept {_count(kept, 'half-open connection')} and dropped {n - kept}" if kept < n \
+            else f"kept {'' if n == 1 else 'all '}{_count(n, 'half-open connection')}"
+        text = f"{_cap(server)} {did}. It is waiting for " \
+            + ("an ACK that has not come." if kept == 1 else "ACKs that have not come.")
+    if event.source:
+        replies = n if event.kind == "syn_closed" else kept
+        to = "the claimed addresses" if event.source == RANDOM_SOURCE and replies > 1 else "the claimed address"
+        text += f" {_cap(level.whose(event.dst))} {'reply' if replies == 1 else 'replies'} went to {to}, not to you."
+    if not kept:
+        return _fb("warn", text, NOTHING_CHANGED)
+    return _fb("success", text, HALF_OPEN_HINT + _tip(level, "wait", " `wait` lets a tick pass."), True)
+
+
+def connect_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Json:
+    """A connection someone tried to open, and what a server gave up on."""
+    said, kinds = [], {e.kind for e in events}
+    end = next((e for e in events if e.kind in ("connected", "connect_failed")), None)
+    mine = end is not None and end.src == player
+    if end is not None and end.kind == "connected":
+        server = level.say(end.dst)
+        said.append(f"You are connected to {server} on port {end.port}. The packet panel shows the three packets: SYN, SYN/ACK, ACK."
+                    if mine else f"{_cap(level.say(end.src))} connected to {server}.")
+    elif end is not None:
+        if "syn_dropped" in kinds:
+            why = f"{level.say(end.dst)} had no room for another half-open connection, so it did not answer."
+        elif end.dst is None:
+            why = f"no host answers at {end.ip}."
+        else:
+            why = f"nothing listens on that port. {_cap(level.say(end.dst))} sent a reset."
+        said.append(_cap(why) if mine else f"{_cap(level.say(end.src))} was refused: {why}")
+    said += [f"{_cap(level.say(e.host))} gave up on {_count(e.count, 'half-open connection')}."
+             for e in events if e.kind == "expired"]
+    changed = bool(kinds & {"connected", "expired"})
+    if mine:
+        return _fb("success" if changed else "warn", " ".join(said), None if changed else NOTHING_CHANGED, changed)
+    return _fb("info", " ".join(said), changed=changed)
+
+
+def ack_feedback(event: Event, level: Level) -> Json:
+    """What a server made of the ACK of a ``send-ack``. It never says which part was wrong."""
+    if event.kind == "ack_no_host":
+        return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
+    server = _cap(level.say(event.dst))
+    if event.kind == "ack_ignored":
+        return _fb("warn", f"{server} ignored it. It was not waiting for that address, or did not expect "
+                           "that number.", NOTHING_CHANGED)
+    return _fb("success", f"{server} was waiting for that address, and the number matched. The connection is open.",
+               changed=True)
+
+
+def tcp_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Json:
+    """What happened over TCP, in words. Facts only: no advice, and no sequence number."""
+    last = events[-1]
+    if last.kind.startswith("syn_") and last.kind != "syn_dropped":
+        return syn_feedback(last, level)
+    if last.kind.startswith("ack_"):
+        return ack_feedback(last, level)
+    return connect_feedback(events, level, player)
+
+
 # ----- the worked example ---------------------------------------------------
 
 def build_frames(level: Level, lines: List[str]) -> Tuple[Session, Json, List[Json]]:
@@ -679,6 +761,8 @@ def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
         feedback = traffic_feedback(new, level, acted)
     elif last and last.kind in ECHOES:
         feedback = echo_feedback(acted)
+    elif last and last.kind in TCP_WHY:
+        feedback = tcp_feedback(acted, level, new.attacker)
     elif last and last.kind == "forwarding":
         feedback = _fb("info", output[0], changed=True)
     elif name == "exit":

@@ -32,6 +32,22 @@ WHY = {
     NO_HOST: "no answer",
 }
 
+# Why each thing happened, for `explain` and the event log. Which part of an ACK was wrong is not said.
+TCP_WHY: Dict[str, str] = {
+    "syn": "A connection opens in three steps: SYN, SYN/ACK, ACK. This is the first.",
+    "half_open": "A server keeps a place for each connection it has answered until the last ACK arrives.",
+    "syn_dropped": "Every place for a half-open connection was taken, so there was none for this one.",
+    "connected": "The last ACK arrived and fitted what the server had sent, so the connection is open.",
+    "connect_failed": "Without a SYN/ACK from the server there is no connection.",
+    "expired": "The last ACK never came, so the server stopped waiting and the place is free again.",
+    "syn_sent": "The server answers each SYN it has a place for, and keeps the place until the last ACK arrives.",
+    "syn_closed": "A host answers a SYN to a port where nothing listens with a reset.",
+    "syn_no_host": "No host has that address, so nobody answers.",
+    "ack_opened": "The server was waiting for an ACK, and this one fitted.",
+    "ack_ignored": "A server only takes an ACK that fits a half-open connection it has.",
+    "ack_no_host": "No host has that address, so nobody answers.",
+}
+
 
 # ----- arguments -------------------------------------------------------------
 
