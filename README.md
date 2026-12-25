@@ -103,6 +103,7 @@ python -m tools.capture levels captures/levels
 python -m tools.capture cards captures/cards
 python -m tools.capture packetpanel captures/packetpanel
 python -m tools.capture monitor captures/monitor
+python -m tools.capture office captures/office
 python -m tools.capture study captures/study
 ```
 
@@ -121,12 +122,13 @@ Run at most three at a time, each with a server and a browser port of its own. `
 - `details` checks the host details tooltip: your own and the victim's addresses are there from the start, the gateway's are nowhere in the page until `traceroute` and `ping` find them, and Reset hides them again; focus, Esc and tap work; the server shows no MAC; Level 3's locked entry says so.
 - `navigation` checks moving between screens: the level's top bar (Home, the breadcrumb "ARP › Level 1", then the goal, Briefing and **?**, fitting at 1280x720 with the goal on one line); leaving a level asks first only when commands have been typed and the goal is not met (Home, the breadcrumb and the browser's Back), and Cancel keeps the game; Play, ARP and the play button lead menu → modules → levels → level and Back retraces them; every screen's address sets its page title, arriving from another screen moves focus to its heading, and Home reaches the menu from every screen; progress is kept in sessionStorage only; and addresses that cannot be played lead somewhere that can.
 - `menu` checks the main menu: only the window title, the logo (with the page's name as its heading for screen readers) and the Play, Instructor Mode and Settings choices, centred in a row, with no other text or pictures and no Home or Back; Instructor Mode is disabled and says "Coming soon" only as a tooltip on hover or focus (and as its description for screen readers); the Tab order and focus rings; and that it fits at both sizes.
-- `screens` checks module selection (four tiles in a row: ARP leads on, DNS, TCP and Firewall are disabled with a "Coming soon" tooltip), level selection (three cards above two centred ones, text inside its card, a square play button for each level, a green border and a drawn tick once it is won in this session) and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
+- `screens` checks module selection (four tiles in a row: ARP leads on, DNS, TCP and Firewall are disabled with a "Coming soon" tooltip), level selection (two rows of three cards, text inside its card, a square play button for each level, a green border and a drawn tick once it is won in this session) and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
 - `start` checks the start screen: it comes first in a new tab whatever address is opened, a code of the wrong form is refused with a message, **Practice without a code** goes on to that address, and it is asked once per tab. The other checks all run as practice, and no check sends a valid code, so none of them writes to the event log.
 - `levels` opens each level at both sizes and checks that nothing is cut off or overlaps, that the command list has the level's commands and that picking one puts it in the terminal with its first gap selected, without running it, and that your own address is shown. Then it plays the recorded solution: the goal moves on step by step, the summary card opens, and Continue goes to the next level that can be played. In Level 5 it also checks that the captured frames show locks and that no plain text or scrambled bytes are on the page, and saves the briefing card, the packet list and the summary card.
 - `cards` checks the briefing card (before the scenario card, once, only on a level that has a briefing) and the summary card (its five fields with the level's texts, "none" shown as such, the Next line, noted once for the event log, opened again from the **Summary** button, gone after Reset).
 - `packetpanel` checks the packet list: empty before the attack, frames numbered in time order, ARP broadcasts marked, captured frames saying whether you forwarded or dropped them, the newest in view, and, in Level 5, a lock on the captured frames only, with no payload.
 - `monitor` plays Level 4 at both sizes and saves it at the start, at the alarm, at the summary and with two alarms. It checks that the monitor's panel sits right under the defence and leaves the map readable; that the gateway's record is hidden until it is discovered; that ordinary traffic and a genuine ARP answer raise no alarm; that a forged reply raises one in the panel, the terminal and the status line while the attack still works; that the same reply raises no second one; and that Reset clears them.
+- `office` plays both recorded solutions of Level 6 at both sizes and saves the scenario card, the map at each stage and the summary card with its Quiet row, once "no" and once "yes". It checks that the map's text is no smaller than Level 4's and that no text on it touches another; that both defences are listed; that no workstation's address is in the page before `nmap -sn`; that only Reception's entry is static and a forged reply to it is rejected; and that nothing of Accounts' traffic is in the page.
 - `study` checks the study profile: level selection shows the study's levels and no other, each one can be won, **Continue** goes to the next study level and after the last one back to the level list, and the address of any other level leads back to the list.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
@@ -168,6 +170,7 @@ The ARP levels share one small office network: the victim (`10.0.0.5`), the gate
 - **Level 3, Around the Lock.** The victim's entry for the gateway is static. Get a reply anyway.
 - **Level 4, Stored Records.** A monitor watches ARP and raises an alarm when a pairing changes. Capture the victim's traffic anyway.
 - **Level 5, Can't Read It.** The victim's traffic is encrypted. Capture it, then cut the connection you cannot read.
+- **Level 6, The Whole Office.** A puzzle that combines the others: three workstations instead of one victim, each protected differently. Find them, then match an attack to each.
 
 The page has a top bar, the network map with the defence (if the level has one) and the command list under it, and the terminal with the packet list and the event log under it.
 
@@ -177,11 +180,11 @@ A level that introduces something new, such as Level 3's static entries, Level 4
 
 - **Top bar**: the Home icon, then the level as a breadcrumb ("ARP › Level 1"; ARP leads to its level selection), and on the right the goal step to do now, with a mark for each step that gets a tick when it is done. **Briefing** opens and closes the briefing drawer (closed when the page loads).
 - **Network map** (left): the victim, the gateway and you share one network, and your cable joins it between them; the server is on the far side of the gateway. The victim's and the gateway's ARP tables are shown in cards above them. This is a teaching view: a real attacker could not see another host's table. When the last command changed it, the card says "updated" and the changed row is highlighted. Each entry says whether it is static or dynamic and whose MAC it is. Your own table is in the host details (below) and in `arp -a`. The box beside YOU counts the packets you have captured. Cables change as the attack goes on, by pattern as well as colour: a solid light cable is normal, short green dashes ("poisoned") mean traffic will now come to you, long green dashes ("intercepted") that it has, and a dim dotted cable ("bypassed") is one the traffic no longer uses. A locked (static) entry has a lock icon. When a packet is sent, a square with a short trail travels along the cables (white for normal traffic, green for the forged reply and for traffic you intercept), its label rides above the cable (only "encrypted" for encrypted traffic), an outline spreads out where it lands (on the cable, just beside the host, so it never covers the host's name or addresses), and the map updates when it arrives. If your system asks for reduced motion, the square appears at its destination instead of travelling, with no trail or outline. A reply the victim rejects leaves a red cross in a box at the victim's end of the cable. The status line under the map sums up the state of the network, and the legend above the map lists only the cable states on the map at that moment. MACs on the map are shortened to their last byte (`..:09`).
-- **Defence**: a panel with the level's defence: its name, what kind it is (prevent, detect or protect) and one line about it. It comes from the level's data, and there is no panel on a level without one. Level 4 adds a strip under it with the monitor's records and its alarms, newest last; an address you have not discovered shows as `?`.
+- **Defence**: a panel with the level's defence: its name, what kind it is (prevent, detect or protect) and one line about it. It comes from the level's data, and there is no panel on a level without one. Level 4 adds a strip under it with the monitor's records and its alarms, newest last; an address you have not discovered shows as `?`. Level 6 lists two defences, a line for each.
 - **Commands**: every command of the level with its template and a line about it. Clicking one puts it in the terminal with the first gap selected; it does not run it.
 - **Packets you see**: the frames your network card saw, oldest first: ARP broadcasts (marked), what was sent to you and what you sent. A frame meant for someone else says whether you forwarded or dropped it. An encrypted frame shows a lock instead of its payload, as in Level 5. The server scrambles encrypted traffic before it records it, so the plain text never reaches the page or the event log.
 - **Host details**: hover over a host, tab to it, or tap it on a touch screen to see its role, full IP and MAC and ARP table (a teaching view for the other hosts) in a tooltip; Esc closes it. A host you have not found yet says "Not discovered yet."
-- **Discovery**: your own IP and MAC are shown beside the terminal, and you know the victim and the server from the start. The gateway's addresses stay hidden, also from the server's answers to the page, until a command such as `traceroute` or `ping` finds them. **Reset** hides them again.
+- **Discovery**: your own IP and MAC are shown beside the terminal, and you know the victim and the server from the start. The gateway's addresses stay hidden, also from the server's answers to the page, until a command such as `traceroute` or `ping` finds them. In Level 6 you know only the server, and `nmap -sn` finds the rest. **Reset** hides them again.
 - **Terminal** (right): the same commands as the terminal version. Type `help` to list them, or pick one from the command list. Up and Down recall earlier commands. The terminal follows the newest line, even when the card below it appears or the window changes size; scroll up to read and it stays put until your next command. After each command, a card under the terminal (the coach slot) repeats what happened and what to try next. It changes at the same moment as the event log line, as soon as the command has run, while the packets are still on their way; × dismisses it. When it is empty it takes no space. **Reset** starts the level again.
 - **Hints**: **Hint** opens a hint for the first goal step you have not done yet, in the same card. A step has up to three hints, from a nudge to the shape of the command, and none of them gives an address. **Next hint** shows the next one; the last one says so, and offers the worked example if the level has one. Dismiss the card and press **Hint** again to see the same hint, not a new one. While a hint is open it stays after your commands until its step is done; then the card goes back to showing the last command. Each new hint adds a line such as "Hint used (step 1, level 2)" to the event log, and the server keeps a list of the hints used in the game (cleared by Reset). The server sends a hint only when it is opened, one at a time and in order, so the page never holds one you have not asked for. Hint is disabled once the goal is met.
 - **Event log** (bottom right): one line per command and one per event, oldest first, with the time since the level started. Click a line to expand it and see why it happened and the checks the simulation made.
@@ -286,8 +289,9 @@ This plays ARP Level 1. To play another level, give its id (`python -m playgroun
 | `ping <ip>` | see if a host answers |
 | `arp -a` | show your own ARP table |
 | `traceroute <ip>` | list the hops to an address |
+| `nmap -sn <network>` | list the hosts that answer on a network (Level 6 only) |
 | `arp-reply --to <ip> --claim <ip>` | send a forged ARP reply: "that address is at my MAC" |
-| `forward on\|off` | pass on what you intercept, or not (Levels 2 to 5; on by default) |
+| `forward on\|off` | pass on what you intercept, or not (Levels 2 to 6; on by default) |
 | `wait` | let time pass until the next event |
 | `explain` | see the checks behind the last command's events |
 
@@ -374,3 +378,42 @@ attacker# wait
 [sim] attacker intercepted encrypted data (16 bytes) from victim meant for 203.0.113.7
 [sim] victim got no answer from 203.0.113.7: the connection timed out
 ```
+
+### The whole office (Level 6)
+
+Nobody has told you the addresses, so look for them first. Then each workstation needs a different attack. Reception's own entry is locked, but the gateway's entry for Reception is not:
+
+```text
+attacker# nmap -sn 10.0.0.0/24
+Nmap scan report for 10.0.0.1
+Host is up.
+MAC Address: aa:aa:aa:aa:aa:01
+Nmap scan report for 10.0.0.9
+Host is up.
+Nmap scan report for 10.0.0.11
+Host is up.
+MAC Address: aa:aa:aa:aa:aa:11
+Nmap scan report for 10.0.0.12
+Host is up.
+MAC Address: aa:aa:aa:aa:aa:12
+Nmap scan report for 10.0.0.13
+Host is up.
+MAC Address: aa:aa:aa:aa:aa:13
+Nmap done: 256 IP addresses (5 hosts up)
+attacker# arp-reply --to 10.0.0.1 --claim 10.0.0.11
+sent to 10.0.0.1: 10.0.0.11 is at aa:aa:aa:aa:aa:09
+[sim] gateway accepts reply: 10.0.0.11 is now at aa:aa:aa:aa:aa:09
+attacker# wait
+[sim] reception -> server: 'GET /visitors' delivered
+[sim] attacker intercepted '200 OK visitors today: 3' from server meant for 10.0.0.11
+[sim] attacker passes it on to reception
+```
+
+The summary card has one more row, **Quiet**: whether you finished without Reception or the Intranet losing a connection. It is a bonus and never needed to complete the level.
+
+What is simplified:
+
+- `nmap -sn` is a model of one use of the real tool. It lists the hosts on your own network and nothing beyond it, takes no other options, and sends nothing you can see in the packet list. The real one sends ARP requests, which a monitor could notice.
+- `arp-reply` works here only on addresses you have found.
+- The workstations take turns: each `wait` is one connection, in the order Reception, Intranet, Accounts, and then round again.
+- Quiet is decided once, when the last goal step is met. What you do afterwards does not change it.
