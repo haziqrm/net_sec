@@ -189,17 +189,19 @@ def link_states(net: Network, level: Level) -> List[Json]:
 
     A diverted flow marks the cables to you. If you pass it on, it is normal traffic from
     there; if you keep it, the cables it no longer reaches are ``bypassed``. A TCP connection
-    marks its cables with its own state. The label names an attack on your own cable, and a
-    bypassed or refused one.
+    marks its cables with its own state. The label names an attack on your own cable, a
+    bypassed one, and the last cable of a refused connection.
     """
     states: Dict[str, set] = {link_id: {"idle"} for link_id, _, _ in level.links}
-    kept = False
+    kept, refusing = False, set()
     for flow in flow_states(net, level):
         usual = _cables(level, flow["src"], flow["dst"])
         used: List[str] = []
         if flow["state"] in ("normal", *TCP_STATES):
             for link_id in usual:
                 states[link_id].add(flow["state"])
+            if flow["state"] == "refused":
+                refusing.add(flow["dst"])
             continue
         if flow["state"] != "none":
             used = _cables(level, flow["src"], level.attacker)
@@ -216,7 +218,7 @@ def link_states(net: Network, level: Level) -> List[Json]:
     for link_id, a, b in level.links:
         state = next(s for s in LINK_ORDER if s in states[link_id])
         label = None
-        if state in ("bypassed", "refused") or (state == "poisoned" and level.attacker in (a, b)):
+        if state == "bypassed" or (state == "refused" and refusing & {a, b}) or (state == "poisoned" and level.attacker in (a, b)):
             label = state
         elif state == "intercepted" and level.attacker in (a, b):
             label = INTERCEPT_LABEL if kept else state

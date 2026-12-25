@@ -264,8 +264,8 @@ def test_the_customers_connection_goes_from_waiting_to_refused_to_connected():
         ("customer", "server", state, reason) for state, reason in
         [("waiting", None)] * 2 + [("refused", "queue")] * 3 + [("connected", None)]]
     cables = [{l["id"]: (l["state"], l["label"]) for l in snap["links"]} for snap in snaps]
-    for state, label, at in (("waiting", None, 0), ("refused", "refused", 2), ("connected", None, 5)):
-        assert cables[at] == {"customer-net": (state, label), "net-server": (state, label), "attacker-net": ("idle", None)}
+    for state, label, at in (("waiting", None, 0), ("refused", "refused", 2), ("connected", None, 5)):  # said once, at the server
+        assert cables[at] == {"customer-net": (state, None), "net-server": (state, label), "attacker-net": ("idle", None)}
     assert [snaps[n]["status"] for n in (0, 2, 5)] == [
         {"state": "normal", "text": "The customer has not connected to the server yet"},
         {"state": "goal", "text": "Goal reached: the server refused the customer"},

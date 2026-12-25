@@ -46,7 +46,7 @@ export function shortMacs(text) {
 /** "victim" -> "victim's", "accounts" -> "accounts'". @param {string} name */
 export const whose = (name) => name + (name.endsWith("s") ? "'" : "'s");
 
-const LEGEND_ORDER = ["normal", "poisoned", "intercepted", "bypassed"];
+const LEGEND_ORDER = ["normal", "poisoned", "intercepted", "bypassed", "waiting", "connected", "refused"];
 
 /**
  * Cable states currently drawn, in legend order (unused cables are not listed).

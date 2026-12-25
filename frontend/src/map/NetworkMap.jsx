@@ -45,7 +45,7 @@ function Cable({ id, a, b, state, from = 0 }) {
     <>
       <path id={id} d={d} className={`cable cable-${state}`} />
       <path d={d} className={"signal" + (attack ? " signal-attack" : "")} data-from={from}
-        data-flow={attack || state === "normal" ? "busy" : "quiet"} />
+        data-flow={attack || state === "normal" || state === "connected" ? "busy" : "quiet"} />
     </>
   );
 }

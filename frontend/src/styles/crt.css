@@ -70,4 +70,4 @@
 .signal[data-flow="busy"] { stroke: var(--fg); stroke-dasharray: 12 20; }
 .signal[data-flow="quiet"] { stroke: var(--chrome); stroke-dasharray: 4 30; opacity: 0.45; }
 .signal-attack[data-flow="busy"] { stroke: var(--green); }
-[data-fx="on"] :is(.cable-normal, .cable-poisoned, .cable-intercepted, .cable-idle) { stroke-opacity: 0.5; }
+[data-fx="on"] :is(.cable-normal, .cable-poisoned, .cable-intercepted, .cable-idle, .cable-connected) { stroke-opacity: 0.5; }

@@ -69,6 +69,9 @@
 .sw-poisoned { background: repeating-linear-gradient(to right, var(--green) 0 0.1rem, transparent 0.1rem 0.19rem); }
 .sw-intercepted { background: repeating-linear-gradient(to right, var(--green) 0 0.17rem, transparent 0.17rem 0.21rem); }
 .sw-bypassed { background: repeating-linear-gradient(to right, var(--chrome) 0 0.05rem, transparent 0.05rem 0.11rem); opacity: 0.6; }
+.sw-waiting { background: repeating-linear-gradient(to right, var(--chrome) 0 0.13rem, transparent 0.13rem 0.2rem); opacity: 0.75; }
+.sw-connected { background: var(--fg); }
+.sw-refused { background: repeating-linear-gradient(to right, var(--chrome) 0 0.03rem, transparent 0.03rem 0.09rem); }
 
 .map-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
 #map { flex: 1; width: 100%; min-width: 0; min-height: 0; }
@@ -82,10 +85,14 @@
 #map text { font-family: var(--mono); }
 .cable { fill: none; stroke: var(--chrome); stroke-width: 5; }
 .cable-bypassed { stroke-dasharray: 5 6; opacity: 0.6; }
+.cable-waiting { stroke-dasharray: 17 12; opacity: 0.75; }
+.cable-connected { stroke: var(--fg); }
+.cable-refused { stroke-dasharray: 3 9; }
 .cable-poisoned { stroke: var(--green); stroke-dasharray: 10 9; }
 .cable-intercepted { stroke: var(--green); stroke-dasharray: 17 4; }
 .tag-text { fill: var(--green); font-size: 19px; paint-order: stroke; stroke: var(--bg); stroke-width: 8px; stroke-linejoin: miter; }
 .tag-bypassed .tag-text { fill: var(--chrome); }
+.tag-refused .tag-text { fill: var(--fg); }
 
 .node-plate { fill: transparent; stroke: none; }
 .node-icon { color: var(--fg); }
