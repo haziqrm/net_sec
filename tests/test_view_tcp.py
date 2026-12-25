@@ -13,7 +13,7 @@ from playground.engine.scenarios import build_network
 from playground.levels.level import PREVENT, Defence, GoalStep, Level
 from playground.levels.registry import MODULES, playable
 from playground.server.app import create_app
-from playground.server.view import NOTHING_CHANGED, run_line, snapshot
+from playground.server.view import BLOCKS, NOTHING_CHANGED, run_line, snapshot
 from playground.shell.commands.tcp import TCP_WHY
 from tests.client import new_client
 
@@ -315,7 +315,8 @@ def test_every_event_has_a_reason_without_a_number():
              f"{ACK} --ack 1", f"send-syn --to {SERVER} --port 22", "send-syn --to 192.0.2.1 --port 80",
              "send-ack --to 192.0.2.1 --port 80 --ack 1")
     seen = {e["kind"]: e["why"] for r in play(QUIET, *lines)[1] for e in r["events"]}
-    assert set(seen) | {"ack_opened"} == set(TCP_WHY) and all(seen.values())
+    # Those of a blocklist are in test_level_tcp2.py.
+    assert set(seen) | {"ack_opened", *BLOCKS} == set(TCP_WHY) and all(seen.values())
     assert not re.search(r"\d", " ".join(TCP_WHY.values()))
 
 

@@ -15,8 +15,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
-from playground.engine.state import BROADCAST, Frame, Host, Network
-from playground.levels.level import PROTECT, Defence, Level, possessive
+from playground.engine.state import BROADCAST, Frame, Host, Network, TcpStack
+from playground.levels.level import PREVENT, PROTECT, Defence, Level, possessive
 from playground.shell.commands.arp import ip_key
 from playground.shell.commands.tcp import TCP_WHY
 from playground.shell.registry import COMMANDS, EXIT_MARKER
@@ -29,6 +29,7 @@ INTERCEPT_LABEL = "not forwarded"  # on your cable, when you keep what you inter
 
 # Events that are a host's answer to an ARP packet, and those that are traffic.
 ARP_VERDICTS = ("accepted", "rejected", "ignored")
+BLOCKS = ("blocked", "syn_blocked", "ack_blocked")  # a server's blocklist at work
 ECHOES = ("echo", "echo_reply", "hop", "hop_reply")
 TRAFFIC = ("delivered", "intercepted", "forwarded", "dropped", "no_entry", "timeout")
 
@@ -355,9 +356,12 @@ def tcp_json(net: Network, level: Level) -> Json:
 
     Nothing here has a sequence number, nor says how a server picks them.
     """
+    def blocklist(stack: TcpStack) -> Json:
+        return {} if stack.source_limit is None else {"limit": stack.source_limit, "blocked": list(stack.blocked)}
+
     shown = [{"name": h.name, "queue_size": h.tcp.queue_size, "lifetime": h.tcp.lifetime,
               "half_open": [{"ip": e.client_ip, "port": e.port, "age": e.age} for e in h.tcp.half_open],
-              "connections": len(h.tcp.connections)}
+              "connections": len(h.tcp.connections), **blocklist(h.tcp)}
              for h in net.hosts.values() if h.name in level.show_tcp and h.tcp is not None]
     return {"tcp": shown} if shown else {}
 
@@ -471,8 +475,8 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 
 def defence_behind(event: Event, level: Level) -> Optional[Defence]:
     """The defence that decided ``event``: the one that refused a forged reply, raised an
-    alarm or kept you from reading what you captured. None if no defence did."""
-    if event.kind == "rejected":
+    alarm, blocked an address or kept you from reading what you captured. None if no defence did."""
+    if event.kind in ("rejected", *BLOCKS):
         return next((d for d in level.defences if d.rejected), None)
     if event.kind == "alarm":
         return next((d for d in level.defences if d.alarmed), None)
@@ -501,20 +505,23 @@ def event_json(event: Event, level: Level) -> Json:
 def tcp_packet(events: Tuple[Event, ...], at: int) -> Optional[Tuple[str, str, bool]]:
     """The packet event ``at`` stands for, as (flags, outcome, whether it goes back), if any.
 
-    ``outcome`` is syn, half_open, dropped, connected or refused. A flood is one packet with a
-    count: half_open if the server kept a place for any of it.
+    ``outcome`` is syn, half_open, dropped, blocked, connected or refused. A flood is one packet
+    with a count: blocked if the server dropped any of it for its address, otherwise half_open
+    if it kept a place for any.
     """
     e = events[at]
     beside = {x.kind for x in events[max(at - 1, 0):at + 2]}
     if e.kind == "syn":
+        if beside & set(BLOCKS):
+            return "SYN", "blocked", False
         return "SYN", "dropped" if "syn_dropped" in beside else "syn", False
     if e.kind == "connect_failed":  # a full server says nothing
-        return None if "syn_dropped" in beside else ("RST", "refused", True)
+        return None if beside & {"syn_dropped", *BLOCKS} else ("RST", "refused", True)
     if e.kind == "syn_sent":
-        return "SYN", "half_open" if e.kept else "dropped", False
+        return "SYN", "blocked" if e.barred else "half_open" if e.kept else "dropped", False
     return {"half_open": ("SYN/ACK", "half_open", False), "connected": ("ACK", "connected", False),
             "syn_closed": ("SYN", "refused", False), "ack_opened": ("ACK", "connected", False),
-            "ack_ignored": ("ACK", "dropped", False)}.get(e.kind)
+            "ack_ignored": ("ACK", "dropped", False), "ack_blocked": ("ACK", "blocked", False)}.get(e.kind)
 
 
 def tcp_animation(events: Tuple[Event, ...], at: int, level: Level) -> List[Json]:
@@ -714,8 +721,35 @@ def _count(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
-def syn_feedback(event: Event, level: Level) -> Json:
-    """What came of the SYNs of one ``send-syn``."""
+def blocklist(level: Level) -> Optional[Defence]:
+    """The defence that keeps a server's blocklist, if the level has one."""
+    return next((d for d in level.defences if d.label == PREVENT and level.show_tcp), None)
+
+
+def blocked_says(level: Level, host: str, whose: str) -> str:
+    """In the defence's words, that ``host`` has blocked ``whose`` address."""
+    defence = blocklist(level)
+    text = defence.rejected if defence else "{host} has blocked {ip}."
+    return text.format(host=level.say(host), ip=whose)
+
+
+def barred_feedback(event: Event, level: Level, new: bool) -> Json:
+    """What came of SYNs a server dropped for their address, which it had blocked or blocks now."""
+    n, kept = event.count, event.kept
+    text = _cap(blocked_says(level, event.host, event.source or "your address"))
+    if kept:
+        text += f" It kept {_count(kept, 'half-open connection')} and dropped {_count(event.barred, 'SYN')} because of the block."
+    else:
+        text += f" It dropped {'the SYN' if n == 1 else f'all {n} SYNs'} because of the block."
+    if event.source and kept:
+        text += f" Its {'reply' if kept == 1 else 'replies'} went to the claimed address, not to you."
+    return _fb("info" if event.source else "warn", text, HALF_OPEN_HINT if kept else None if new else NOTHING_CHANGED, bool(kept) or new)
+
+
+def syn_feedback(event: Event, level: Level, new_block: bool = False) -> Json:
+    """What came of the SYNs of one ``send-syn``; ``new_block`` if it got an address blocked."""
+    if event.barred:
+        return barred_feedback(event, level, new_block)
     if event.kind == "syn_no_host":
         return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
     server, n, kept = level.say(event.dst), event.count, event.kept
@@ -726,7 +760,8 @@ def syn_feedback(event: Event, level: Level) -> Json:
         return _fb("warn", f"{_cap(server)} had no room for another half-open connection and dropped {what}.",
                    NOTHING_CHANGED)
     else:
-        did = f"kept {_count(kept, 'half-open connection')} and dropped {n - kept}" if kept < n \
+        full = " because its queue was full" if blocklist(level) else ""
+        did = f"kept {_count(kept, 'half-open connection')} and dropped {n - kept}{full}" if kept < n \
             else f"kept {'' if n == 1 else 'all '}{_count(n, 'half-open connection')}"
         text = f"{_cap(server)} {did}. It is waiting for " \
             + ("an ACK that has not come." if kept == 1 else "ACKs that have not come.")
@@ -751,6 +786,8 @@ def connect_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Js
     elif end is not None:
         if "syn_dropped" in kinds:
             why = f"{level.say(end.dst)} had no room for another half-open connection, so it did not answer."
+        elif kinds & {"blocked", "syn_blocked"}:
+            why = blocked_says(level, end.dst, "your address" if mine else "its address")
         elif end.dst is None:
             why = f"no host answers at {end.ip}."
         else:
@@ -758,9 +795,9 @@ def connect_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Js
         said.append(_cap(why) if mine else f"{_cap(level.say(end.src))} was refused: {why}")
     said += [f"{_cap(level.say(e.host))} gave up on {_count(e.count, 'half-open connection')}."
              for e in events if e.kind == "expired"]
-    changed = bool(kinds & {"connected", "expired"})
+    changed = bool(kinds & {"connected", "expired", "blocked"})
     if mine:
-        return _fb("success" if changed else "warn", " ".join(said), None if changed else NOTHING_CHANGED, changed)
+        return _fb("success" if "connected" in kinds else "warn", " ".join(said), None if changed else NOTHING_CHANGED, changed)
     return _fb("info", " ".join(said), changed=changed)
 
 
@@ -769,6 +806,8 @@ def ack_feedback(event: Event, level: Level) -> Json:
     if event.kind == "ack_no_host":
         return _fb("warn", f"No host answers at {event.ip}.", NOTHING_CHANGED)
     server = _cap(level.say(event.dst))
+    if event.kind == "ack_blocked":
+        return _fb("warn", _cap(blocked_says(level, event.host, event.source or "your address")), NOTHING_CHANGED)
     if event.kind == "ack_ignored":
         return _fb("warn", f"{server} ignored it. It was not waiting for that address, or did not expect "
                            "that number.", NOTHING_CHANGED)
@@ -780,7 +819,7 @@ def tcp_feedback(events: Tuple[Event, ...], level: Level, player: str) -> Json:
     """What happened over TCP, in words. Facts only: no advice, and no sequence number."""
     last = events[-1]
     if last.kind.startswith("syn_") and last.kind != "syn_dropped":
-        return syn_feedback(last, level)
+        return syn_feedback(last, level, any(e.kind == "blocked" for e in events))
     if last.kind.startswith("ack_"):
         return ack_feedback(last, level)
     return connect_feedback(events, level, player)
