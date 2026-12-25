@@ -15,8 +15,8 @@ def banner(level: Level) -> List[str]:
     """Lines shown when the shell starts."""
     lines = [level.title,
              "This is a simulation: nothing touches your real network. Type help for commands."]
-    if level.defence:
-        lines.append(f"Defence: {level.defence.name}. {level.defence.line}")
+    for defence in level.defences:
+        lines.append(f"Defence: {defence.name}. {defence.line}")
     return lines
 
 

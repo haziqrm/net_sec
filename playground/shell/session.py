@@ -35,6 +35,8 @@ class Session:
     ``last_events`` holds the events from the most recent command that caused any,
     so ``explain`` still works after another command in between.
     ``discovered`` names the hosts whose addresses the player has found out.
+    ``bonus`` is whether the level's bonus was met when the level was completed (None until
+    then, and on a level without one).
     ``allowed`` limits the commands a level offers, in the order to list them (None means
     all of them).
     """
@@ -46,6 +48,7 @@ class Session:
     last_events: Tuple[Event, ...] = ()
     allowed: Optional[Collection[str]] = None
     discovered: FrozenSet[str] = frozenset()
+    bonus: Optional[bool] = None
 
     def discover(self, *names: str) -> Session:
         """A copy in which the player has found the addresses of these hosts."""

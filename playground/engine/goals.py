@@ -37,6 +37,11 @@ def connection_failed(net: Network, host: str) -> bool:
     return host in net.timeouts
 
 
+def connection_ok(net: Network, host: str) -> bool:
+    """True if no connection of ``host``'s has timed out."""
+    return host not in net.timeouts
+
+
 def monitor_alarm_raised(net: Network, ip: Optional[str] = None) -> bool:
     """True if the network has a monitor that has raised an alarm (about ``ip``, if given)."""
     return net.monitor is not None and any(ip in (None, a.ip) for a in net.monitor.alarms)
@@ -46,6 +51,7 @@ GOALS: Mapping[str, Callable[..., bool]] = {
     "arp_poisoned": arp_poisoned,
     "traffic_captured": traffic_captured,
     "connection_failed": connection_failed,
+    "connection_ok": connection_ok,
     "arp_entry_is": arp_entry_is,
     "all_of": all_of,
     "monitor_alarm_raised": monitor_alarm_raised,

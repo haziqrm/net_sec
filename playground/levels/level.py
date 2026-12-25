@@ -100,7 +100,8 @@ class Defence:
     decides: a forged reply it stopped, or traffic it kept you from reading. ``rejected`` is
     the message when it stops a forged reply, with ``{host}`` and ``{ip}`` filled in; a
     defence that never does leaves it empty. ``alarmed`` goes in front of the line under the
-    map once a monitor has raised an alarm.
+    map once a monitor has raised an alarm. ``unread`` is a pointer for the player who has
+    captured encrypted traffic and passed it on.
     """
 
     name: str
@@ -110,6 +111,41 @@ class Defence:
     why: str
     rejected: str = ""
     alarmed: str = ""
+    unread: str = ""
+
+
+@dataclass(frozen=True)
+class Bonus:
+    """Something extra to aim for. It is never needed to complete the level.
+
+    ``spec`` is checked once, at the moment the level is completed, and the result is kept.
+    The summary then has a row ``label`` with ``yes`` or ``no``.
+    """
+
+    label: str
+    spec: Mapping[str, Any]
+    yes: str
+    no: str
+
+
+@dataclass(frozen=True)
+class MapPlan:
+    """A map for more hosts than the usual one has room for.
+
+    ``width`` and ``height`` are its size in map units, and ``cards`` where each ARP card's
+    top left corner goes; a card then has one line for each entry, still with its type.
+    ``label`` is the strip that is free for the label of a moving packet, as (left, right, y).
+    """
+
+    width: int
+    height: int
+    cards: Mapping[str, Tuple[int, int]]
+    label: Tuple[int, int, int]
+
+
+def possessive(name: str) -> str:
+    """"victim" to "victim's", and "Accounts" to "Accounts'"."""
+    return name + ("'" if name.endswith("s") else "'s")
 
 
 @dataclass(frozen=True)
@@ -133,7 +169,8 @@ class Level:
 
     ``goal_steps`` are shown in order; the level is done when all of them are met.
     ``solution`` is a recorded set of shell lines that wins the level. ``defence``
-    describes what the player is up against, if anything.
+    describes what the player is up against, if anything, and ``more_defences`` any others
+    there are beside it. ``bonus`` is something extra to aim for.
     ``static_entries`` are ARP entries locked from the start, as (host, ip, mac).
     ``monitor_records`` are the (ip, mac) pairs an address monitor has on record at the start;
     without any, the network has no monitor.
@@ -141,7 +178,10 @@ class Level:
     before the level; most levels have none. ``summary`` is the card at the end.
     ``allowed`` are the commands, in the order the page lists them.
     ``wrong_replies`` are messages for forged replies that work but do not help, by
-    (host fooled, host claimed).
+    (host fooled, host claimed). ``nothing_poisoned`` replaces the message for traffic that
+    went past you when you have redirected nothing, and ``not_redirected`` the one for when
+    you have, but not this; ``{whose}`` is the host it belongs to ("Reception's").
+    ``names`` say how to name a host in a sentence, without an entry "the victim".
     ``layout`` places each host on the map; ``roles`` labels them. ``links`` are the
     cables, as (id, end, end); an end is a host or one of ``junctions``, the points
     where cables meet. ``traffic`` says what each host's scheduled traffic is called
@@ -150,7 +190,8 @@ class Level:
     their own; the others have to be found.
     ``icons`` are the hosts' drawings (laptop, router, server or hood; laptop if not given) and
     ``show_tables`` the hosts whose ARP table is shown on the map. ``tier`` groups the
-    level on the level-select screen: ``course`` or ``beyond``.
+    level on the level-select screen: ``course`` or ``beyond``. ``plan`` lays out a map
+    with more hosts than usual, and ``find_tip`` is shown for a host not discovered yet.
     ``walkthrough`` is the worked example: the full solution, one captioned line at
     a time, run on its own copy of the network.
     ``intro`` is the scenario card; ``tour_notes`` replace the text of interface-tour
@@ -169,6 +210,8 @@ class Level:
     layout: Mapping[str, Tuple[int, int]]
     solution: Tuple[str, ...]
     defence: Optional[Defence] = None
+    more_defences: Tuple[Defence, ...] = ()
+    bonus: Optional[Bonus] = None
     static_entries: Tuple[Tuple[str, str, str], ...] = ()
     monitor_records: Tuple[Tuple[str, str], ...] = ()
     links: Tuple[Tuple[str, str, str], ...] = ()
@@ -184,6 +227,24 @@ class Level:
     summary: Optional[Summary] = None
     wrong_replies: Mapping[Tuple[str, str], str] = field(default_factory=dict)
     tour_notes: Mapping[str, str] = field(default_factory=dict)
+    nothing_poisoned: str = ""
+    not_redirected: str = ""
+    names: Mapping[str, str] = field(default_factory=dict)
+    plan: Optional[MapPlan] = None
+    find_tip: str = ""
+
+    @property
+    def defences(self) -> Tuple[Defence, ...]:
+        """Every defence of the level, in the order to show them."""
+        return ((self.defence,) if self.defence else ()) + self.more_defences
+
+    def say(self, name: str) -> str:
+        """A host's name in a sentence: "the victim", or what the level calls it."""
+        return self.names.get(name, f"the {name}")
+
+    def whose(self, name: str) -> str:
+        """The same, as an owner: "the victim's", "Accounts'"."""
+        return possessive(self.say(name))
 
     def new_session(self) -> Session:
         """A fresh shell session for this level."""

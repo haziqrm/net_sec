@@ -144,7 +144,8 @@ class Game:
         if goal["met"] and not self.completed:
             self.completed = True
             self.record("level_complete", seconds=round(self.now() - self.started, 1),
-                        commands=self.commands, hints=self.hints)
+                        commands=self.commands, hints=self.hints,
+                        **({"bonus": self.session.bonus} if self.level.bonus else {}))
 
     def check(self, game: Optional[int]) -> None:
         """Refuse a request made for a game that has since been replaced."""

@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import re
 import shlex
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
 from playground.engine.state import BROADCAST, Host, Network
-from playground.levels.level import Level
+from playground.levels.level import PROTECT, Defence, Level, possessive
 from playground.shell.commands.arp import ip_key
 from playground.shell.registry import COMMANDS, EXIT_MARKER
 from playground.shell.session import STATUS_OK, Session
@@ -107,10 +108,10 @@ def goal_json(net: Network, level: Level) -> Json:
     return {"text": level.goal_text, "met": bool(steps) and all(s["met"] for s in steps), "steps": steps}
 
 
-def _name_at(net: Network, ip: Optional[str]) -> str:
+def _name_at(net: Network, level: Level, ip: Optional[str]) -> str:
     """The host that really owns ``ip``, for use in a sentence: "the gateway"."""
     host = net.host_by_ip(ip) if ip else None
-    return f"the {host.name}" if host else str(ip)
+    return level.say(host.name) if host else str(ip)
 
 
 def _cap(text: str) -> str:
@@ -223,7 +224,10 @@ def _flow_status(net: Network, level: Level, goal_met: bool) -> Json:
     taken = [f for f in flows if f["state"] == "intercepted"]
     fooled = next((f for f in flows if f["state"] == "poisoned"), None)
     if taken:
-        whose = f"{taken[0]['src']}'s traffic" if len(taken) == 1 else "both directions"
+        # Each connection is a workstation's: count those, unless it is one, there and back.
+        owners = {f["dst"] if f["answers"] else f["src"] for f in taken}
+        whose = f"traffic of {len(owners)} hosts" if len(owners) > 1 \
+            else f"{possessive(taken[0]['src'])} traffic" if len(taken) == 1 else "both directions"
         text = f"{whose} captured, " + ("not forwarded" if taken[0]["lost"] else "passed on")
         return {"state": "goal", "text": f"Goal reached, {text}" if goal_met else _cap(text)}
     if fooled:
@@ -248,8 +252,11 @@ def topology(net: Network, level: Level) -> Json:
             "icon": level.icons.get(name, "laptop"), "x": x, "y": y,
             "show_table": name in level.show_tables,
         })
+    plan = level.plan
     return {
         "hosts": hosts,
+        **({"plan": {"width": plan.width, "height": plan.height, "label": list(plan.label),
+                     "cards": {name: list(at) for name, at in plan.cards.items()}}} if plan else {}),
         "junctions": [{"id": name, "x": x, "y": y} for name, (x, y) in level.junctions.items()],
         "links": [{"id": link_id, "a": a, "b": b} for link_id, a, b in level.links],
     }
@@ -283,18 +290,29 @@ def commands_json(level: Level) -> List[Json]:
             for name in level.allowed]
 
 
-def summary_json(level: Level) -> Optional[Json]:
+def summary_json(level: Level, bonus: Optional[bool] = None) -> Optional[Json]:
     s = level.summary
     if s is None:
         return None
     rows = [("Attack", s.attack), *s.extra, ("Defence", s.defence), ("Weakness type", s.weakness),
             ("Cost", s.cost), ("In practice", s.practice)]
+    if level.bonus and bonus is not None:
+        rows.append((level.bonus.label, level.bonus.yes if bonus else level.bonus.no))
     return {"rows": [{"label": label, "text": text} for label, text in rows], "next": s.next}
 
 
-def defence_json(level: Level) -> Optional[Json]:
-    d = level.defence
+def defence_json(d: Optional[Defence]) -> Optional[Json]:
     return {"name": d.name, "line": d.line, "label": d.label} if d else None
+
+
+def extras_json(level: Level) -> Json:
+    """What only some levels have: left out, not empty, on the others."""
+    out: Json = {}
+    if level.more_defences:
+        out["more_defences"] = [defence_json(d) for d in level.more_defences]
+    if level.find_tip:
+        out["find_tip"] = level.find_tip
+    return out
 
 
 def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> Json:
@@ -333,7 +351,8 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
             "has_example": bool(level.walkthrough),
             "intro": {"text": level.intro.text, "scene": list(level.intro.scene)},
             "tour_notes": dict(level.tour_notes),
-            "defence": defence_json(level),
+            "defence": defence_json(level.defence),
+            **extras_json(level),
         },
         "topology": topology(net, level),
         "player": level.attacker,
@@ -344,7 +363,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "captured_count": sum(1 for c in net.captured if c.by == session.attacker),
         "goal": goal,
         # Only once the level is won: it says how.
-        "summary": summary_json(level) if goal["met"] else None,
+        "summary": summary_json(level, session.bonus) if goal["met"] else None,
         "status": status_json(net, level, goal["met"]),
         "teaching_view": True,
         "clock": net.clock,
@@ -370,14 +389,23 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 
 # ----- events and animations ----------------------------------------------
 
+def defence_behind(event: Event, level: Level) -> Optional[Defence]:
+    """The defence that decided ``event``: the one that refused a forged reply, raised an
+    alarm or kept you from reading what you captured. None if no defence did."""
+    if event.kind == "rejected":
+        return next((d for d in level.defences if d.rejected), None)
+    if event.kind == "alarm":
+        return next((d for d in level.defences if d.alarmed), None)
+    if event.kind == "intercepted" and event.encrypted:
+        return next((d for d in level.defences if d.label == PROTECT), None)
+    return None
+
+
 def event_json(event: Event, level: Level) -> Json:
     why = WHY.get(event.kind, "")
-    if event.kind == "rejected" and level.defence and level.defence.rejected:
-        why = level.defence.why
-    elif event.kind == "alarm" and level.defence:
-        why = level.defence.why
-    elif event.kind == "intercepted" and event.encrypted and level.defence:
-        why = f"{why} {level.defence.why}"
+    defence = defence_behind(event, level)
+    if defence:
+        why = f"{why} {defence.why}" if event.kind == "intercepted" else defence.why
     return {
         "kind": event.kind,
         "text": event.text,
@@ -465,32 +493,34 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
     net = new.network
     who, ip, mac = verdict.host, verdict.ip, verdict.mac
     if verdict.kind == "rejected":
-        text = (level.defence and level.defence.rejected) or "The {host} refused your reply about {ip}."
+        defence = defence_behind(verdict, level)
+        text = defence.rejected if defence else "The {host} refused your reply about {ip}."
         return _fb("warn", text.format(host=who, ip=ip), NOTHING_CHANGED)
+    the_host = level.say(who)
     if verdict.kind == "ignored":
-        return _fb("warn", f"The {who} has no entry for {ip} and did not ask for one, so it ignored your reply.",
-                   f"{ip} is not on this network, so the {who} never looks up its MAC. " + NOTHING_CHANGED
+        return _fb("warn", f"{_cap(the_host)} has no entry for {ip} and did not ask for one, so it ignored your reply.",
+                   f"{ip} is not on this network, so {the_host} never looks up its MAC. " + NOTHING_CHANGED
                    if (owner := net.host_by_ip(ip)) and not owner.on_lan else NOTHING_CHANGED)
     if not changes:
-        return _fb("info", f"The {who} accepted the reply, but it already had that entry.",
+        return _fb("info", f"{_cap(the_host)} accepted the reply, but it already had that entry.",
                    NOTHING_CHANGED)
     owner = net.host_by_mac(mac)
     if owner is None:
-        return _fb("warn", f"The {who} now thinks {ip} is at {mac}, a MAC nobody owns.",
+        return _fb("warn", f"{_cap(the_host)} now thinks {ip} is at {mac}, a MAC nobody owns.",
                    "Its traffic for that IP will be dropped."
                    + _tip(level, "ip", " ip addr shows your own MAC."), True)
     if owner.name != new.attacker:
-        return _fb("warn", f"The {who} now thinks {ip} is at {owner.name}'s MAC.",
+        return _fb("warn", f"{_cap(the_host)} now thinks {ip} is at {possessive(owner.name)} MAC.",
                    "That MAC is not yours, so the traffic will not come to you."
                    + _tip(level, "ip", " Check ip addr."), True)
 
     flows = level.flows()
-    claimed, claimed_host = _name_at(net, ip), net.host_by_ip(ip)
+    claimed, claimed_host = _name_at(net, level, ip), net.host_by_ip(ip)
     claimed_name = claimed_host.name if claimed_host else ""
     mine = next((f for f in flows if (f.via, f.hop) == (who, ip)), None)
     if (mine or not flows) and (who, claimed_name) not in level.wrong_replies:
-        carries = f"The {mine.src}'s" if mine else "Its"
-        return _fb("success", f"The {who} now believes {claimed} is at your MAC.",
+        carries = _cap(level.whose(mine.src)) if mine else "Its"
+        return _fb("success", f"{_cap(the_host)} now believes {claimed} is at your MAC.",
                    f"{carries} next {level.traffic.get(mine.src if mine else who, 'traffic')} will come to you."
                    + _tip(level, "wait", " Try wait."), True)
     if (who, claimed_name) in level.wrong_replies:
@@ -498,13 +528,13 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
     # The reply worked, but not on an entry this level is about.
     wanted = next((f for f in flows if f.via == who), None)
     if wanted is not None:
-        real = _name_at(net, wanted.hop)
-        return _fb("warn", f"The {who} now sends traffic for {ip} to you.",
-                   f"The {who}'s {level.traffic.get(who, 'traffic')} goes to {real}, "
-                   f"so claim {real}'s IP.", True)
+        real = _name_at(net, level, wanted.hop)
+        return _fb("warn", f"{_cap(the_host)} now sends traffic for {ip} to you.",
+                   f"{_cap(level.whose(who))} {level.traffic.get(who, 'traffic')} goes to {real}, "
+                   f"so claim {possessive(real)} IP.", True)
     want = flows[0]
-    return _fb("warn", f"You poisoned the {who}'s ARP table.",
-               f"The goal is the {want.src}'s traffic to the {want.dst}, so poison the {want.via}.", True)
+    return _fb("warn", f"You poisoned {level.whose(who)} ARP table.",
+               f"The goal is {level.whose(want.src)} traffic to {level.say(want.dst)}, so poison {level.say(want.via)}.", True)
 
 
 def traffic_feedback(new: Session, level: Level, events: Tuple[Event, ...]) -> Json:
@@ -512,7 +542,7 @@ def traffic_feedback(new: Session, level: Level, events: Tuple[Event, ...]) -> J
     def what(e: Event) -> str:
         # Without the key you cannot tell what it is, only whose it is.
         kind = "traffic" if e.encrypted else level.traffic.get(e.src, "traffic")
-        return f"the {e.src}'s {kind}"
+        return f"{level.whose(e.src)} {kind}"
 
     mine = [e for e in events if e.kind == "intercepted" and e.dst == new.attacker]
     failed = next((e for e in events if e.kind == "timeout"), None)
@@ -524,24 +554,31 @@ def traffic_feedback(new: Session, level: Level, events: Tuple[Event, ...]) -> J
             unread = " It is encrypted, so you cannot read it." if len(mine) == 1 \
                 else " They are encrypted, so you cannot read them."
         if new.network.host(new.attacker).forwarding:
+            pointer = next((d.unread for d in (defence_behind(e, level) for e in mine) if d and d.unread), "")
+            if pointer:
+                return _fb("success", f"You captured {taken} and passed {them} on.{unread}", pointer, True)
             missed = next((e for e in events if e.kind == "delivered"), None)
             return _fb("success", f"You captured {taken} and passed {them} on.{unread}",
-                       _cap(f"{what(missed)} went past you, straight to the {missed.dst}.") if missed
+                       _cap(f"{what(missed)} went past you, straight to {level.say(missed.dst)}.") if missed
                        else "Nobody noticed anything.", True)
         return _fb("success", f"You captured {taken} and did not pass {them} on.{unread}",
-                   f"The {failed.src}'s connection timed out." if failed
-                   else f"It never reached the {mine[0].hop}.", True)
+                   f"{_cap(level.whose(failed.src))} connection timed out." if failed
+                   else f"It never reached {level.say(mine[0].hop)}.", True)
     event = next((e for e in events if e.kind in TRAFFIC), events[-1])
     if event.kind == "intercepted":
-        return _fb("warn", f"{_cap(what(event))} went to the {event.dst}, not to you or the {event.hop}.",
+        return _fb("warn", f"{_cap(what(event))} went to {level.say(event.dst)}, not to you or {level.say(event.hop)}.",
                    _tip(level, "ip", "Use your own MAC from ip addr. ") + NOTHING_CHANGED)
     if event.kind == "delivered":
-        return _fb("info", f"The {event.src}'s traffic went to the real {event.hop}. You captured nothing. "
+        redirected = any(f["state"] != "normal" for f in flow_states(new.network, level))
+        text = level.not_redirected if redirected else level.nothing_poisoned
+        if text:
+            return _fb("info", text.format(whose=_cap(level.whose(event.src))), NOTHING_CHANGED)
+        return _fb("info", f"{_cap(level.whose(event.src))} traffic went to the real {event.hop}. You captured nothing. "
                            "Redirect it first.", NOTHING_CHANGED)
     if event.kind == "dropped":
         return _fb("warn", f"{_cap(what(event))} went to a MAC nobody owns and was dropped.",
                    _tip(level, "ip", "Use your own MAC from ip addr. ") + NOTHING_CHANGED)
-    return _fb("warn", f"The {event.src} found no host at {event.ip}, so nothing was sent.", NOTHING_CHANGED)
+    return _fb("warn", f"{_cap(level.say(event.src))} found no host at {event.ip}, so nothing was sent.", NOTHING_CHANGED)
 
 
 def echo_feedback(events: Tuple[Event, ...]) -> Json:
@@ -607,6 +644,9 @@ def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
     name = words[0] if words else ""
     output = [o for o in output if o != EXIT_MARKER]
     changes = arp_changes(session.network, new.network)
+    # The bonus is settled once, at the moment the level is completed.
+    if level.bonus and new.bonus is None and goal_json(new.network, level)["met"]:
+        new = replace(new, bonus=check_goal(new.network, level.bonus.spec))
 
     events = new_events(session, new)
     # A monitor's alarm is a report beside what happened: the feedback is about the rest.
