@@ -71,9 +71,10 @@ def test_the_real_levels_in_both_profiles():
     assert full == {**study, "arp-4": "available", "arp-5": "available", "arp-6": "available", "dns-1": "coming_soon", "tcp-1": "coming_soon", "firewall-1": "coming_soon"}
 
 
-def test_the_study_refuses_level_4_the_way_it_refuses_level_5():
+@pytest.mark.parametrize("level_id", ["arp-4", "arp-5", "arp-6"])
+def test_the_study_refuses_the_later_levels_like_one_that_does_not_exist(level_id):
     client = new_client(create_app(profile="study"))
-    four, five = (client.post("/api/reset", json={"level": level}) for level in ("arp-4", "arp-5"))
-    assert four.status_code == five.status_code != 200
-    assert four.text.replace("arp-4", "arp-5") == five.text
-    assert can_play(new_client(create_app(profile="full")), "arp-4")
+    refused, unknown = (client.post("/api/reset", json={"level": level}) for level in (level_id, "arp-99"))
+    assert (refused.status_code, refused.json()) == (unknown.status_code, unknown.json())
+    assert refused.status_code == 422
+    assert can_play(new_client(create_app(profile="full")), level_id)
