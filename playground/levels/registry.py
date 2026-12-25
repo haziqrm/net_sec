@@ -19,6 +19,7 @@ from playground.levels.arp_level2 import ARP_LEVEL_2
 from playground.levels.arp_level3 import ARP_LEVEL_3
 from playground.levels.arp_level4 import ARP_LEVEL_4
 from playground.levels.arp_level5 import ARP_LEVEL_5
+from playground.levels.arp_level6 import ARP_LEVEL_6
 from playground.levels.level import COURSE, Level
 
 AVAILABLE = "available"
@@ -84,6 +85,8 @@ MODULES: Tuple[Module, ...] = (
                    "A monitor watches every ARP reply. Capture the traffic anyway.", ARP_LEVEL_4),
         LevelEntry("arp-5", 5, "Can't Read It",
                    "Intercept encrypted traffic. What can you still do?", ARP_LEVEL_5),
+        LevelEntry("arp-6", 6, "The Whole Office",
+                   "Three workstations, each protected differently. Get past them all.", ARP_LEVEL_6),
     )),
     Module("dns", "DNS", PLACEHOLDER, 2, (_soon("dns", 1),)),
     Module("tcp", "TCP", PLACEHOLDER, 3, (_soon("tcp", 1),)),
