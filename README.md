@@ -111,6 +111,7 @@ python -m tools.capture packetpanel captures/packetpanel
 python -m tools.capture monitor captures/monitor
 python -m tools.capture office captures/office
 python -m tools.capture tcp captures/tcp
+python -m tools.capture tcp2 captures/tcp2
 python -m tools.capture study captures/study
 ```
 
@@ -129,7 +130,7 @@ Run at most three at a time, each with a server and a browser port of its own. `
 - `details` checks the host details tooltip: your own and the victim's addresses are there from the start, the gateway's are nowhere in the page until `traceroute` and `ping` find them, and Reset hides them again; focus, Esc and tap work; the server shows no MAC; Level 3's locked entry says so.
 - `navigation` checks moving between screens: the level's top bar (Home, the breadcrumb "ARP › Level 1", then the goal, Briefing and **?**, fitting at 1280x720 with the goal on one line); leaving a level asks first only when commands have been typed and the goal is not met (Home, the breadcrumb and the browser's Back), and Cancel keeps the game; Play, ARP and the play button lead menu → modules → levels → level and Back retraces them; every screen's address sets its page title, arriving from another screen moves focus to its heading, and Home reaches the menu from every screen; progress is kept in sessionStorage only; and addresses that cannot be played lead somewhere that can.
 - `menu` checks the main menu: only the window title, the logo (with the page's name as its heading for screen readers) and the Play, Instructor Mode and Settings choices, centred in a row, with no other text or pictures and no Home or Back; Instructor Mode is disabled and says "Coming soon" only as a tooltip on hover or focus (and as its description for screen readers); the Tab order and focus rings; and that it fits at both sizes.
-- `screens` checks module selection (four tiles in a row: ARP and TCP lead on, DNS and Firewall are disabled with a "Coming soon" tooltip), level selection (for ARP two rows of three cards, text inside its card, a square play button for each level, a green border and a drawn tick once it is won in this session; for TCP five cards, of which only Level 1 can be played) and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
+- `screens` checks module selection (four tiles in a row: ARP and TCP lead on, DNS and Firewall are disabled with a "Coming soon" tooltip), level selection (for ARP two rows of three cards, text inside its card, a square play button for each level, a green border and a drawn tick once it is won in this session; for TCP five cards, of which only Levels 1 and 2 can be played) and Settings (motion with the explicit choice winning over the system's, the worked example's starting speed, Replay the introduction and Reset progress; the theme choice still works but is not shown), with Home top left, Back top right, no placeholder text and no illustrations on each.
 - `start` checks the start screen: it comes first in a new tab whatever address is opened, a code of the wrong form is refused with a message, **Practice without a code** goes on to that address, and it is asked once per tab. The other checks all run as practice, and no check sends a valid code, so none of them writes to the event log.
 - `levels` opens each level at both sizes and checks that nothing is cut off or overlaps, that the command list has the level's commands and that picking one puts it in the terminal with its first gap selected, without running it, and that your own address is shown. Then it plays the recorded solution: the goal moves on step by step, the summary card opens, and Continue goes to the next level that can be played. In Level 5 it also checks that the captured frames show locks and that no plain text or scrambled bytes are on the page, and saves the briefing card, the packet list and the summary card.
 - `cards` checks the briefing card (before the scenario card, once, only on a level that has a briefing) and the summary card (its five fields with the level's texts, "none" shown as such, the Next line, noted once for the event log, opened again from the **Summary** button, gone after Reset).
@@ -137,6 +138,7 @@ Run at most three at a time, each with a server and a browser port of its own. `
 - `monitor` plays Level 4 at both sizes and saves it at the start, at the alarm, at the summary and with two alarms. It checks that the monitor's panel sits right under the defence and leaves the map readable; that the gateway's record is hidden until it is discovered; that ordinary traffic and a genuine ARP answer raise no alarm; that a forged reply raises one in the panel, the terminal and the status line while the attack still works; that the same reply raises no second one; and that Reset clears them.
 - `office` plays both recorded solutions of Level 6 at both sizes and saves the scenario card, the map at each stage and the summary card with its Quiet row, once "no" and once "yes". It checks that the map's text is no smaller than Level 4's and that no text on it touches another; that both defences are listed; that no workstation's address is in the page before `nmap -sn`; that traffic you did not capture passes without its contents being shown; that only Reception's entry is static and a forged reply to it is rejected; and that nothing of Accounts' traffic is in the page.
 - `tcp` plays TCP Level 1 at both sizes: the scenario card, eight empty slots at the start, `connect` as three numbered rows that can be read without scrolling, a flood as one "SYN x12" on the map and one row in the packet list, the queue at 8 of 8, the customer's dropped SYN, the refused cables, the goal, the summary and the status line, which still says how the level was won after the queue has emptied and the customer has got in. It also plays a flood that is too small and a closed port, checks that `--from` is neither listed nor taken, and, with answers changed on their way to the page, that a flood from many sources fits and that an outcome the page does not know draws no mark. At each stage no text on the map is under 10.7 px and nothing overlaps or is cut off.
+- `tcp2` plays TCP Level 2 at both sizes: the briefing card and the scenario card, the defence panel with its label and the queue joined to it, the limit in words and nobody blocked, and `--from` in the command list. Then the flood of Level 1, which gets four places and your address on the blocklist while the customer still connects, and a block that stays when the queue has emptied. Then every way to win: from a blocked address (bonus "no"), with a different source for every packet ("12 sources" in the packet list, bonus "yes") and by claiming the customer's address (bonus "yes"), each with its summary card. It checks that a packet stopped by the block has a boxed cross on the cable and one dropped by a full queue has not, and that five blocked addresses, more than there is room for, do not move the map. At each stage no text on the map is under 10.7 px and nothing overlaps or is cut off.
 - `study` checks the study profile: level selection shows the study's levels and no other, each one can be won, **Continue** goes to the next study level and after the last one back to the level list, the address of any other level leads back to the list, and there is no TCP tile or TCP level.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
@@ -158,9 +160,9 @@ Every screen has its own address, so a level can be linked to and the browser's 
 A new tab starts with the **start screen**, which asks for a participant code or lets you practise without one (see [Running a study](#running-a-study)); the address you opened follows.
 
 - `#/` **Main menu**: the logo and three choices, **Play**, **Instructor Mode** (not built yet: dimmed, with "Coming soon" on hover or focus) and **Settings**.
-- `#/modules` **Module selection**: ARP, DNS, TCP and Firewall. ARP is built and TCP has its first level; the others say "Coming soon" on hover or focus.
+- `#/modules` **Module selection**: ARP, DNS, TCP and Firewall. ARP is built and TCP has its first two levels; the others say "Coming soon" on hover or focus.
 - `#/arp`, `#/tcp` **Level selection**: one card per level with its name, a line about it and a play button. With more than three levels the cards are smaller, and levels of different tiers (`course`, `beyond`) are grouped under a heading. A level gets a green border and a tick once you have won it in this browser session.
-- `#/arp/1` to `#/arp/6` and `#/tcp/1` **The levels** (below).
+- `#/arp/1` to `#/arp/6`, `#/tcp/1` and `#/tcp/2` **The levels** (below).
 - `#/settings` **Settings**: motion (System, Reduced, Full; an explicit choice is used instead of the system's setting), the worked example's starting speed, **Replay the introduction** and **Reset progress**. Motion and speed are kept in this browser; progress is kept for this session only.
 
 Every screen but the menu has the Home icon top left, and the screens outside a level have **Back** top right. Leaving a level asks first if you have typed commands and not yet reached the goal, because the game is lost on leaving.
@@ -180,9 +182,10 @@ The ARP levels share one small office network: the victim (`10.0.0.5`), the gate
 - **Level 5, Can't Read It.** The victim's traffic is encrypted. Capture it, then cut the connection you cannot read.
 - **Level 6, The Whole Office.** A puzzle that combines the others: three workstations instead of one victim, each protected differently. Find them, then match an attack to each.
 
-The TCP module has one level so far, on the internet with no local network: a customer (`203.0.113.30`), a web server (`203.0.113.7`) and you (`192.0.2.9`). It can be played in the `full` profile only; the other four TCP levels are listed but not built, and no TCP level is in the study.
+The TCP module has two levels so far, both on the internet with no local network: a customer (`203.0.113.30`), a web server (`203.0.113.7`) and you (`192.0.2.9`). They can be played in the `full` profile only; the other three TCP levels are listed but not built, and no TCP level is in the study.
 
 - **TCP Level 1, The Half-Open Door.** The server keeps a record for every connection request it has answered. Fill its queue, so that it refuses the next customer.
+- **TCP Level 2, Spoofed Sources.** The server blocks any address that holds too many half-open connections. Make it refuse the next customer anyway.
 
 The page has a top bar, the network map with the defence (if the level has one) and the command list under it, and the terminal with the packet list and the event log under it.
 
@@ -307,14 +310,14 @@ This plays ARP Level 1. To play another level, give its id (`python -m playgroun
 | `wait` | let time pass until the next event |
 | `explain` | see the checks behind the last command's events |
 
-TCP Level 1 has `help`, `wait` and `explain`, and two commands of its own:
+The TCP levels have `help`, `wait` and `explain`, and two commands of their own:
 
 | Command | What it does |
 | --- | --- |
 | `connect --to <ip> --port <n>` | open a connection, with all three packets of the handshake |
-| `send-syn --to <ip> --port <n> [--count <n>]` | ask for connections and never finish them |
+| `send-syn --to <ip> --port <n> [--from <ip>\|random] [--count <n>]` | ask for connections and never finish them; `--from` (Level 2 only) claims another source address, or a different one for every packet |
 
-`send-syn` can also claim another source address (`--from <ip>|random`), but this level neither shows nor takes that option. A third command, `send-ack --to <ip> --port <n> [--from <ip>] --ack <n>`, is built and tested, but no level has it yet, so typing it says that it is not a command.
+TCP Level 1 hides `--from`: it neither shows nor takes that option. Level 2 shows it. A third command, `send-ack --to <ip> --port <n> [--from <ip>] --ack <n>`, is built and tested, but no level has it yet, so typing it says that it is not a command.
 
 ### The attack (Level 1)
 
@@ -459,3 +462,34 @@ What is simplified:
 
 - Time passes one tick per `wait`. The customer tries once in each, and the server gives up on a half-open connection after three. Real servers wait for seconds, answer again before they give up, and have room for many more.
 - The level is won the first time the customer is refused. The queue empties if you stop, and the customer gets in again; the level stays won.
+
+### Spoofed sources (TCP Level 2)
+
+The network is the same, but the server now has a blocklist. It counts the half-open connections each source address holds, and one that holds four and asks for another is blocked. The flood of Level 1 runs into it:
+
+```text
+attacker# send-syn --to 203.0.113.7 --port 80 --count 12
+12 SYNs sent to 203.0.113.7 port 80: the server kept 4 and dropped 8 (your address is blocked)
+```
+
+A source address is only a claim in the packet, so there are two ways round the list. Give every packet a different source, and the queue fills with nobody blocked:
+
+```text
+attacker# send-syn --to 203.0.113.7 --port 80 --from random --count 12
+12 SYNs sent to 203.0.113.7 port 80: the server kept 8 and dropped 4 (queue full)
+```
+
+Or claim the customer's address, and the server blocks the customer:
+
+```text
+attacker# send-syn --to 203.0.113.7 --port 80 --from 203.0.113.30 --count 5
+5 SYNs sent to 203.0.113.7 port 80: the server kept 4 and dropped 1 (203.0.113.30 is blocked)
+```
+
+Either way the customer is refused on the next `wait`. The panel under the defence shows the limit and the addresses that are blocked, the newest three first. The summary card has a bonus row, **Not blocked**: whether your own address was never blocked. It is not needed to finish the level.
+
+What is simplified:
+
+- A block never expires. Real blocklists usually let an address back in after a while.
+- The random sources come from `198.18.0.0/15`, a range set aside for testing. They are made from a fixed seed and the number of packets sent so far, so the same commands always give the same addresses.
+- The bonus is decided once, when the level is won. What you do afterwards does not change it.
