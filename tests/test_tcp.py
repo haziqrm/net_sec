@@ -163,5 +163,5 @@ def test_a_misspelt_field_is_an_error():
 def test_one_host_can_speak_arp_and_tcp_but_tcp_on_the_lan_says_it_is_not_there_yet():
     net = office_lan()
     net = net.with_host(replace(net.host("server"), tcp=TcpStack(ports=(80,))))
-    with pytest.raises(ValueError, match="not modelled yet"):
+    with pytest.raises(ValueError, match="not available yet"):
         apply(net, Connect("victim", SERVER, 80))

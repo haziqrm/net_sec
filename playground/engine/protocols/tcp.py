@@ -9,6 +9,11 @@ What is simplified:
   server's port. Several half-open ones from one address stand for different source ports.
 - Time moves in ticks, one for each ``wait``. A handshake that works takes no time.
 - A server without room drops the SYN, and the client fails at once instead of trying again.
+- A host that gets a SYN/ACK and does not go on with the handshake says nothing, also when it
+  sent the SYN itself and when it never sent one. A real one would send a reset, which frees
+  the server's place at once.
+- Spoofed packets always arrive: no network on the way checks the source address.
+- A server ignores an ACK it was not waiting for. A real one would send a reset.
 - Hosts on the internet reach each other directly. TCP on the local network, where ARP
   decides where a packet goes, is not modelled yet.
 
@@ -18,15 +23,19 @@ the frames, which are only shown to a host that saw them.
 
 from __future__ import annotations
 
+import ipaddress
+import random
 from dataclasses import replace
 from typing import Optional
 
+from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.events import Event, Step
 from playground.engine.protocols.arp import require_host
 from playground.engine.state import Connection, Frame, HalfOpen, Host, Network, Segment
 
 TCP = "TCP"
 CLIENT_SEQ = 1000  # every client starts here
+RANDOM_NETWORK = ipaddress.IPv4Network("198.18.0.0/15")  # made-up sources; no level has a host in it
 
 # Why a connection was refused (``Network.refused``).
 QUEUE_FULL = "queue"
@@ -49,7 +58,7 @@ def carry(net: Network, sender_name: str, source_ip: str, dest_ip: str, segment:
     """
     sender, dest = require_host(net, sender_name), net.host_by_ip(dest_ip)
     if sender.on_lan or (dest is not None and dest.on_lan):
-        raise ValueError("TCP on the local network is not modelled yet")
+        raise ValueError("TCP on the local network is not available yet.")
     seen = frozenset({sender_name} | ({dest.name} if dest else set()))
     return net.with_frame(Frame(source_ip, dest_ip, TCP, describe(segment), seen, segment=segment))
 
@@ -108,7 +117,7 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
 
     if server is None:
         return fail(net, NO_HOST, "no answer")
-    if server.tcp is None or port not in server.tcp.ports:
+    if not listening(server, port):
         net = carry(net, server.name, server.ip, client.ip, Segment(port, "RST", 0, CLIENT_SEQ + 1))
         return fail(net, CLOSED, f"nothing listens on port {port}")
     net, entry, event = receive_syn(net, server, client.ip, port, CLIENT_SEQ)
@@ -121,6 +130,79 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
              Step("the ACK has the number the server sent, plus one", True), Step("decision", "OPEN"))
     return net, (*events, Event("connected", f"{client_name} is connected to {server.name} on port {port}",
                                 server.name, trace, src=client_name, dst=server.name, ip=dest_ip))
+
+
+def random_sources(net: Network, count: int) -> tuple[str, ...]:
+    """``count`` different made-up addresses: the same ones for the same seed and clock."""
+    rng = random.Random(f"{net.seed}/{net.clock}")
+    return tuple(str(RANDOM_NETWORK[n]) for n in rng.sample(range(1, RANDOM_NETWORK.num_addresses - 1), count))
+
+
+def listening(server: Optional[Host], port: int) -> bool:
+    """True if there is a host and it takes connections on ``port``."""
+    return server is not None and server.tcp is not None and port in server.tcp.ports
+
+
+def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
+             source_ip: Optional[str] = None, count: int = 1) -> Result:
+    """Send ``count`` SYNs and answer nothing. One event sums them up, however many there are."""
+    sender, server = require_host(net, sender_name), net.host_by_ip(dest_ip)
+    if source_ip == RANDOM_SOURCE:
+        sources = random_sources(net, count)
+    else:
+        sources = (source_ip or sender.ip,) * count
+    kept = 0
+    for source in sources:
+        net = carry(net, sender_name, source, dest_ip, Segment(port, "SYN", CLIENT_SEQ))
+        if listening(server, port):
+            net, entry, _ = receive_syn(net, net.host(server.name), source, port, CLIENT_SEQ)
+            kept += entry is not None
+        elif server is not None:
+            net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1))
+    sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
+    about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip}
+    if server is None:
+        return net, (Event("syn_no_host", f"{sent}: no answer", trace=(
+            Step(f"a host has the address {dest_ip}", False),), **about),)
+    if not listening(server, port):
+        return net, (Event("syn_closed", f"{sent}: nothing listens on that port", server.name, (
+            Step(f"{server.name} listens on port {port}", False), Step("decision", "RESET")), **about),)
+    after = net.host(server.name).tcp
+    trace = (Step(f"{server.name} listens on port {port}", True), Step("SYNs it kept a place for", str(kept)),
+             Step("SYNs it dropped", str(count - kept)),
+             Step("half-open connections now", f"{len(after.half_open)} of {after.queue_size}"))
+    if count == 1:
+        did = "kept it and waits for the last ACK" if kept else "had no room and dropped it"
+    else:
+        did = f"kept {kept} and dropped {count - kept}"
+    return net, (Event("syn_sent", f"{sent}: the server {did}", server.name, trace, **about),)
+
+
+def send_ack(net: Network, sender_name: str, dest_ip: str, port: int, ack: int,
+             source_ip: Optional[str] = None) -> Result:
+    """Send the last ACK of a handshake that was perhaps never seen.
+
+    When the server ignores it, nothing says whether the address or the number was wrong.
+    """
+    sender, server = require_host(net, sender_name), net.host_by_ip(dest_ip)
+    source = source_ip or sender.ip
+    net = carry(net, sender_name, source, dest_ip, Segment(port, "ACK", CLIENT_SEQ + 1, ack))
+    about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip}
+    sent = f"ACK sent to {dest_ip} port {port}"
+    if server is None:
+        return net, (Event("ack_no_host", f"{sent}: no answer", trace=(
+            Step(f"a host has the address {dest_ip}", False),), **about),)
+    opened = False
+    if server.tcp is not None:
+        net, opened = receive_ack(net, server, source, port, ack)
+    trace = (Step(f"{server.name} was waiting for that address and expected that number", opened),
+             Step("decision", "OPEN" if opened else "IGNORE"))
+    if opened:
+        return net, (Event("ack_opened", f"{sent}: the server opened a connection with {source}",
+                           server.name, trace, **about),)
+    text = (f"{sent}: the server ignored it. It was not waiting for that address "
+            "or did not expect that number.")
+    return net, (Event("ack_ignored", text, server.name, trace, **about),)
 
 
 def tick(net: Network) -> Result:

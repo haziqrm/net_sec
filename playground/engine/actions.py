@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Union
 
+RANDOM_SOURCE = "random"
+
 
 @dataclass(frozen=True)
 class ForgeArpReply:
@@ -75,8 +77,35 @@ class Connect:
 
 
 @dataclass(frozen=True)
+class SendSyn:
+    """Send ``count`` SYNs to ``port`` at ``dest_ip`` and never answer the SYN/ACKs.
+
+    ``source_ip`` is who they say they are from: None for the sender's own address, or
+    ``RANDOM_SOURCE`` for a different made-up address on each.
+    """
+
+    sender: str
+    dest_ip: str
+    port: int
+    source_ip: Optional[str] = None
+    count: int = 1
+
+
+@dataclass(frozen=True)
+class SendAck:
+    """Send the last part of a handshake. ``source_ip`` None is the sender's own address."""
+
+    sender: str
+    dest_ip: str
+    port: int
+    ack: int
+    source_ip: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class Tick:
     """Let one tick pass on a network that speaks TCP. On any other it changes nothing."""
 
 
-Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry, SetForwarding, Connect, Tick]
+Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry, SetForwarding, Connect, SendSyn,
+               SendAck, Tick]
