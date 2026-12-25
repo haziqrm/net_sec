@@ -13,7 +13,7 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Dict, List, Tuple
 
-from playground.engine.actions import ForgeArpReply
+from playground.engine.actions import ForgeArpReply, Tick
 from playground.engine.engine import apply
 from playground.engine.events import Event, Step
 from playground.engine.protocols.arp import require_host
@@ -138,16 +138,22 @@ def run_wait(session: Session, args: List[str]) -> Output:
 
     The schedule repeats: the action moves to the back of the queue, so the victim
     logs in again on every wait and a student can retry after a mistake.
+    Where hosts speak TCP a tick passes after it, also when nothing is scheduled.
     """
     if args:
         raise UsageError
-    if not session.scheduled:
-        return session, ["nothing happens"]
-    action, rest = session.scheduled[0], session.scheduled[1:]
-    new_net, events = apply(session.network, action)
+    new_net, scheduled, events = session.network, session.scheduled, ()
+    if scheduled:
+        action, rest = scheduled[0], scheduled[1:]
+        new_net, events = apply(new_net, action)
+        scheduled = (*rest, action)
+    new_net, passed = apply(new_net, Tick())
+    events += passed
+    if not events:
+        return replace(session, network=new_net, scheduled=scheduled), ["nothing happens"]
     if session.unseen:
         events = tuple(hide_contents(e, session.unseen) if e.kind in PASSED_BY else e for e in events)
-    new = replace(session, network=new_net, scheduled=(*rest, action), last_events=events)
+    new = replace(session, network=new_net, scheduled=scheduled, last_events=events)
     return new, [f"{SIM} {e.text}" for e in events]
 
 

@@ -42,6 +42,11 @@ def connection_ok(net: Network, host: str) -> bool:
     return host not in net.timeouts
 
 
+def connection_refused(net: Network, host: str, reason: Optional[str] = None) -> bool:
+    """True if ``host`` could not open a TCP connection (for ``reason``, if given; see tcp.py)."""
+    return any(name == host and reason in (None, why) for name, why in net.refused)
+
+
 def monitor_alarm_raised(net: Network, ip: Optional[str] = None) -> bool:
     """True if the network has a monitor that has raised an alarm (about ``ip``, if given)."""
     return net.monitor is not None and any(ip in (None, a.ip) for a in net.monitor.alarms)
@@ -52,6 +57,7 @@ GOALS: Mapping[str, Callable[..., bool]] = {
     "traffic_captured": traffic_captured,
     "connection_failed": connection_failed,
     "connection_ok": connection_ok,
+    "connection_refused": connection_refused,
     "arp_entry_is": arp_entry_is,
     "all_of": all_of,
     "monitor_alarm_raised": monitor_alarm_raised,

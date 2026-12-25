@@ -1,4 +1,4 @@
-"""Immutable network state: Host, Captured, Frame, Monitor, Network."""
+"""Immutable network state: Host, TcpStack, Captured, Frame, Monitor, Network."""
 
 from __future__ import annotations
 
@@ -7,12 +7,56 @@ from typing import FrozenSet, Mapping, Optional
 
 
 @dataclass(frozen=True)
+class HalfOpen:
+    """A connection a server has answered but not heard the last ACK of.
+
+    ``client_next`` is the sequence number it expects next and ``server_seq`` the one it sent.
+    ``age`` is in ticks.
+    """
+
+    client_ip: str
+    port: int
+    client_next: int
+    server_seq: int
+    age: int = 0
+
+
+@dataclass(frozen=True)
+class Connection:
+    """An open connection, as the server has it: the next sequence number each side will send."""
+
+    client_ip: str
+    port: int
+    client_next: int
+    server_next: int
+
+
+@dataclass(frozen=True)
+class TcpStack:
+    """What a host that speaks TCP keeps. The rules are in protocols/tcp.py.
+
+    ``ports`` are the ones it listens on. It has room for ``queue_size`` half-open connections
+    and gives up on each after ``lifetime`` ticks. ``next_isn`` is the first sequence number
+    of its next connection, and ``isn_step`` what it adds for the one after.
+    """
+
+    ports: tuple[int, ...] = ()
+    queue_size: int = 8
+    lifetime: int = 3
+    half_open: tuple[HalfOpen, ...] = ()
+    connections: tuple[Connection, ...] = ()
+    next_isn: int = 5_000_000
+    isn_step: int = 64_000
+
+
+@dataclass(frozen=True)
 class Host:
     """A machine with its own ARP cache.
 
     ``gateway`` is the IP it sends to for addresses outside the LAN. ``on_lan`` is False
     for a machine beyond the gateway, which ARP never reaches. ``forwarding`` says whether
-    it passes on traffic it receives that was meant for another host.
+    it passes on traffic it receives that was meant for another host. ``tcp`` is None for a
+    host that does not listen for connections; it can still open one.
     """
 
     name: str
@@ -23,6 +67,7 @@ class Host:
     gateway: Optional[str] = None
     on_lan: bool = True
     forwarding: bool = False
+    tcp: Optional[TcpStack] = None
 
     def with_arp(self, ip: str, mac: str) -> Host:
         """Return a copy with ``ip -> mac`` set in the ARP table."""
@@ -52,11 +97,22 @@ BROADCAST = "broadcast"
 
 
 @dataclass(frozen=True)
+class Segment:
+    """The TCP part of a frame. ``port`` is the server's, in both directions."""
+
+    port: int
+    flags: str
+    seq: int
+    ack: Optional[int] = None
+    data: str = ""
+
+
+@dataclass(frozen=True)
 class Frame:
     """One frame on the wire and the hosts whose network card saw it.
 
     ``src`` and ``dst`` are addresses (``dst`` may be ``BROADCAST``) and ``kind`` the
-    protocol. ``fate`` says what a host that intercepted it did: forwarded or dropped.
+    protocol. ``segment`` is set on TCP frames. ``fate`` says what a host that intercepted it did: forwarded or dropped.
     """
 
     src: str
@@ -66,6 +122,7 @@ class Frame:
     seen_by: FrozenSet[str]
     encrypted: bool = False
     fate: str = ""
+    segment: Optional[Segment] = None
 
 
 CHANGED = "changed ethernet address"  # the one kind of alarm there is
@@ -109,6 +166,7 @@ class Network:
     frames: tuple[Frame, ...] = ()
     timeouts: tuple[str, ...] = ()  # hosts whose connection failed, once for each failure
     monitor: Optional[Monitor] = None  # most networks have none
+    refused: tuple[tuple[str, str], ...] = ()  # TCP connections that failed, as (host, reason)
 
     def host(self, name: str) -> Optional[Host]:
         """Look up a host by name."""
@@ -137,6 +195,10 @@ class Network:
     def with_timeout(self, name: str) -> Network:
         """Return a copy that remembers that ``name``'s connection failed."""
         return replace(self, timeouts=(*self.timeouts, name))
+
+    def with_refusal(self, name: str, reason: str) -> Network:
+        """Return a copy that remembers why ``name`` could not connect."""
+        return replace(self, refused=(*self.refused, (name, reason)))
 
     def lan(self) -> tuple[Host, ...]:
         """The hosts on the local network: those a broadcast reaches."""

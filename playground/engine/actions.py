@@ -65,4 +65,18 @@ class SetForwarding:
     on: bool
 
 
-Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry, SetForwarding]
+@dataclass(frozen=True)
+class Connect:
+    """Open a TCP connection from ``client`` to ``port`` at ``dest_ip``, the honest way."""
+
+    client: str
+    dest_ip: str
+    port: int
+
+
+@dataclass(frozen=True)
+class Tick:
+    """Let one tick pass on a network that speaks TCP. On any other it changes nothing."""
+
+
+Action = Union[ForgeArpReply, Ping, Traceroute, SendTraffic, SetStaticEntry, SetForwarding, Connect, Tick]

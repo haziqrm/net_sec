@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from playground.engine.state import Host, Network
+from typing import Any, Mapping
+
+from playground.engine.state import Host, Network, TcpStack
 
 GATEWAY_IP = "10.0.0.1"
 GATEWAY_MAC = "aa:aa:aa:aa:aa:01"
@@ -55,3 +57,18 @@ def whole_office() -> Network:
     attacker = Host("attacker", ATTACKER_IP, ATTACKER_MAC, gateway=GATEWAY_IP, forwarding=True)
     server = Host("server", SERVER_IP, SERVER_MAC, on_lan=False)
     return Network(hosts={h.name: h for h in (*stations, gateway, server, attacker)})
+
+
+def build_network(spec: Mapping[str, Mapping[str, Any]]) -> Network:
+    """A network from plain data: the fields of each ``Host`` by its name, in order.
+
+    ``tcp`` holds the fields of its ``TcpStack``. A level gives its own with
+    ``scenario=partial(build_network, SPEC)``.
+    """
+    hosts = {}
+    for name, fields in spec.items():
+        fields = dict(fields)
+        if fields.get("tcp") is not None:
+            fields["tcp"] = TcpStack(**fields["tcp"])
+        hosts[name] = Host(name, **fields)
+    return Network(hosts=hosts)

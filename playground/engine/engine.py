@@ -6,13 +6,14 @@ from dataclasses import replace
 from typing import Iterable
 
 from playground.engine.actions import (
-    Action, ForgeArpReply, Ping, SendTraffic, SetForwarding, SetStaticEntry, Traceroute,
+    Action, Connect, ForgeArpReply, Ping, SendTraffic, SetForwarding, SetStaticEntry, Tick, Traceroute,
 )
 from playground.engine.events import Event
 from playground.engine.monitor import observe
 from playground.engine.packets import forge_reply
 from playground.engine.protocols.arp import receive_arp, require_host
 from playground.engine.protocols.icmp import ping, traceroute
+from playground.engine.protocols.tcp import connect, tick
 from playground.engine.protocols.traffic import send_traffic
 from playground.engine.state import Frame, Network
 
@@ -63,6 +64,12 @@ def _apply(net: Network, action: Action) -> tuple[Network, tuple[Event, ...]]:
         host = require_host(net, action.host)
         text = f"{host.name} " + ("passes on" if action.on else "drops") + " the traffic it intercepts"
         return net.with_host(replace(host, forwarding=action.on)), (Event("forwarding", text, host.name),)
+
+    if isinstance(action, Connect):
+        return connect(net, action.client, action.dest_ip, action.port)
+
+    if isinstance(action, Tick):
+        return tick(net)
 
     raise TypeError(f"unknown action: {action!r}")
 
