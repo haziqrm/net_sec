@@ -306,6 +306,18 @@ def monitor_json(net: Network) -> Optional[Json]:
                        for a in m.alarms]}
 
 
+def tcp_json(net: Network, level: Level) -> Json:
+    """The half-open connections of the servers the level shows; no key at all without any.
+
+    Nothing here has a sequence number, nor says how a server picks them.
+    """
+    shown = [{"name": h.name, "queue_size": h.tcp.queue_size, "lifetime": h.tcp.lifetime,
+              "half_open": [{"ip": e.client_ip, "port": e.port, "age": e.age} for e in h.tcp.half_open],
+              "connections": len(h.tcp.connections)}
+             for h in net.hosts.values() if h.name in level.show_tcp and h.tcp is not None]
+    return {"tcp": shown} if shown else {}
+
+
 def commands_json(level: Level) -> List[Json]:
     """The commands of the level, in its order, for the command list."""
     return [{"name": name, "template": COMMANDS[name].usage, "help": COMMANDS[name].help_text}
@@ -389,6 +401,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "status": status_json(net, level, goal["met"]),
         "teaching_view": True,
         "clock": net.clock,
+        **tcp_json(net, level),
     }, undiscovered(session))
     # A frame or an alarm may repeat an address the player typed; the map does not show it for that.
     if snap["monitor"]:
@@ -440,6 +453,36 @@ def event_json(event: Event, level: Level) -> Json:
     }
 
 
+def tcp_packet(events: Tuple[Event, ...], at: int) -> Optional[Tuple[str, str, bool]]:
+    """The packet event ``at`` stands for, as (flags, outcome, whether it goes back), if any.
+
+    ``outcome`` is syn, half_open, dropped, connected or refused. A flood is one packet with a
+    count: half_open if the server kept a place for any of it.
+    """
+    e = events[at]
+    beside = {x.kind for x in events[max(at - 1, 0):at + 2]}
+    if e.kind == "syn":
+        return "SYN", "dropped" if "syn_dropped" in beside else "syn", False
+    if e.kind == "connect_failed":  # a full server says nothing
+        return None if "syn_dropped" in beside else ("RST", "refused", True)
+    if e.kind == "syn_sent":
+        return "SYN", "half_open" if e.kept else "dropped", False
+    return {"half_open": ("SYN/ACK", "half_open", False), "connected": ("ACK", "connected", False),
+            "syn_closed": ("SYN", "refused", False), "ack_opened": ("ACK", "connected", False),
+            "ack_ignored": ("ACK", "dropped", False)}.get(e.kind)
+
+
+def tcp_animation(events: Tuple[Event, ...], at: int, level: Level) -> List[Json]:
+    """The moving packet of event ``at``, however many it stands for; [] if it has none."""
+    e, packet = events[at], tcp_packet(events, at)
+    if packet is None:
+        return []
+    flags, outcome, back = packet
+    a, b = (e.dst, e.src) if back else (e.src, e.dst)
+    return [{"from": a, "to": b, "kind": "tcp", "outcome": outcome, "count": e.count,
+             "label": flags if e.count == 1 else f"{flags} x{e.count}", "path": route(level, a, b)}]
+
+
 def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...] = ()) -> List[Json]:
     """The packets to move on the map: one per ARP verdict or arrival, from the events.
 
@@ -448,7 +491,7 @@ def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...
     """
     out = []
     passed_on = any(e.kind == "forwarded" for e in events)
-    for e in events:
+    for at, e in enumerate(events):
         if e.kind == "asked":
             # A broadcast: one packet to every other host on the LAN, all at the same time.
             out += [{"from": e.src, "to": h.name, "kind": "arp", "outcome": "asked",
@@ -456,6 +499,9 @@ def animations_for(events: Tuple[Event, ...], level: Level, lan: Tuple[Host, ...
                     for h in lan if h.name != e.src]
             continue
         if e.src is None or e.dst is None:
+            continue
+        if e.kind in TCP_WHY:
+            out += tcp_animation(events, at, level)
             continue
         if e.kind in ARP_VERDICTS or e.kind == "answered":
             kind, label = "arp", f"{e.ip} is at {e.mac}"

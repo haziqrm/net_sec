@@ -190,7 +190,8 @@ class Level:
     ``known`` are the hosts whose addresses the player knows from the start, besides
     their own; the others have to be found.
     ``icons`` are the hosts' drawings (laptop, router, server or hood; laptop if not given) and
-    ``show_tables`` the hosts whose ARP table is shown on the map. ``tier`` groups the
+    ``show_tables`` the hosts whose ARP table is shown on the map. ``show_tcp`` are the servers
+    whose half-open connections are shown. ``tier`` groups the
     level on the level-select screen: ``course`` or ``beyond``. ``plan`` lays out a map
     with more hosts than usual, and ``find_tip`` is shown for a host not discovered yet.
     ``walkthrough`` is the worked example: the full solution, one captioned line at
@@ -234,6 +235,7 @@ class Level:
     names: Mapping[str, str] = field(default_factory=dict)
     plan: Optional[MapPlan] = None
     find_tip: str = ""
+    show_tcp: FrozenSet[str] = frozenset()
 
     @property
     def defences(self) -> Tuple[Defence, ...]:
