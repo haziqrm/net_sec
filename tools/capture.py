@@ -28,6 +28,7 @@ Usage:
     python -m tools.capture office  <out_dir>   # Level 6's map, defences and both solutions
     python -m tools.capture tcp     <out_dir>   # TCP Level 1: the handshake, the flood, the queue and the win
     python -m tools.capture tcp2    <out_dir>   # TCP Level 2: the blocklist and both ways round it
+    python -m tools.capture tcp3    <out_dir>   # TCP Level 3: the links, the amplifier and the ping that wins
     python -m tools.capture study   <out_dir>   # the study profile offers its own levels only (starts its own server)
 
 Options:
@@ -55,6 +56,7 @@ from playground.engine.protocols.traffic import scramble
 from playground.levels.arp_level6 import QUIET_SOLUTION
 from playground.levels.registry import STUDY, STUDY_LEVELS, playable
 from playground.levels.tcp_level2 import CUSTOMER_SOLUTION
+from playground.levels.tcp_level3 import OLD_FLOOD
 
 PORT = 9333
 THEMES = ("dark",)  # the page has one theme
@@ -65,7 +67,7 @@ CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 ]
-TCP_LEVEL, TCP_LEVEL_2 = playable()["tcp-1"], playable()["tcp-2"]
+TCP_LEVEL, TCP_LEVEL_2, TCP_LEVEL_3 = (playable()[f"tcp-{n}"] for n in (1, 2, 3))
 LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3, 4, 5, 6)}
 SOLUTION = list(LEVELS[1].solution)  # Level 1's: traceroute, ping, arp -a, the forged reply, wait
 SCOUT, ATTACK = SOLUTION[:3], SOLUTION[3]
@@ -327,6 +329,14 @@ def run_states(page, out):
             page.shot(os.path.join(out, f"{theme}-{w}x{h}-4-rejected.png"))
             if big:
                 page.shot(os.path.join(out, f"{theme}-closeup-4-rejected.png"), ".map-panel")
+            for n, level in enumerate((TCP_LEVEL, TCP_LEVEL_2, TCP_LEVEL_3), start=1):
+                page.open(theme, w, h, briefing=False, at=f"#/tcp/{n}")
+                page.shot(os.path.join(out, f"{theme}-{w}x{h}-tcp{n}-1-start.png"))
+                page.type(level.solution[:1])
+                page.shot(os.path.join(out, f"{theme}-{w}x{h}-tcp{n}-2-mid-attack.png"))
+                page.type(level.solution[1:])
+                page.close_summary()
+                page.shot(os.path.join(out, f"{theme}-{w}x{h}-tcp{n}-3-goal.png"))
     return 0
 
 
@@ -1753,7 +1763,7 @@ def run_navigation(page, out):
               f"progress is kept in sessionStorage only ({r})")
 
         # Addresses that cannot be played lead somewhere that can.
-        for addr, to in (("#/arp/7", "#/arp"), ("#/tcp/3", "#/tcp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
+        for addr, to in (("#/arp/7", "#/arp"), ("#/tcp/4", "#/tcp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
             page.open(theme, 1280, 720, at=addr)
             time.sleep(0.5)
             check(page.eval("location.hash") == to, f"{addr} leads to {to} ({page.eval('location.hash')})")
@@ -1891,16 +1901,17 @@ def run_screens(page, out):
                 check(r["tick"] == won and r["done"] == won, f"{where}: tick and green border only once completed ({r['tick']}, {r['done']})")
                 r = page.eval("[2, 3, 4, 5, 6].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
                 check(r == ["#/arp/2", "#/arp/3", "#/arp/4", "#/arp/5", "#/arp/6"], f"{where}: Levels 2 to 6 can be played too ({r})")
-        # The TCP module: one level to play, the others still to come.
+        # The TCP module: three levels to play, the others still to come.
         page.open(theme, 1280, 720, at="#/tcp")
         page.shot(os.path.join(out, f"{theme}-1280x720-levels-tcp.png"))
         r = frame("tcp levels", "Level Selection", "#/modules")
         check(same_text(r["lines"], ["Level select", "Back", "Level", "Selection", "Level 1: The Half-Open Door",
                                      "Fill the server's queue and refuse the next customer.", "Level 2: Spoofed Sources",
-                                     "The server blocks greedy sources. Fill it anyway.", "Level 3", "Level 4", "Level 5"]),
+                                     "The server blocks greedy sources. Fill it anyway.", "Level 3: Past the Cookies",
+                                     "The server survives a flood. Find another way to overload it.", "Level 4", "Level 5"]),
               f"tcp levels: five cards ({r['lines']})")
-        check(page.eval("[...document.querySelectorAll('.level-card a')].map(e => e.getAttribute('href'))") == ["#/tcp/1", "#/tcp/2"],
-              "tcp levels: only Levels 1 and 2 can be played")
+        check(page.eval("[...document.querySelectorAll('.level-card a')].map(e => e.getAttribute('href'))") == ["#/tcp/1", "#/tcp/2", "#/tcp/3"],
+              "tcp levels: only Levels 1 to 3 can be played")
         # Winning the level puts the tick there; resetting the session takes it away.
         page.open(theme, 1280, 720, briefing=False)
         page.eval("sessionStorage.removeItem('progress.v1'); 1")
@@ -2423,6 +2434,7 @@ SHOP_CROWDED = """(() => { const bad = [], hit = (a, b) => a.l < b.r && b.l < a.
       texts.forEach(t => inside('#map', t, 0.25));
       none('map', texts.map(t => [t.textContent, box(t, 0.25)]));
       document.querySelectorAll('#defence-panel h3, #defence-panel p').forEach(e => inside('#defence-panel', e, 0));
+      document.querySelectorAll('#link-panel h3, #link-panel p').forEach(e => inside('#link-panel', e, 0));
       const slots = [...document.querySelectorAll('.queue-slots li')];
       document.querySelectorAll('.queue-panel h3, .queue-panel h4, .queue-panel p, .queue-panel li').forEach(e => inside('.queue-panel', e, 0));
       slots.forEach(e => { if (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight) bad.push('cut off: ' + e.textContent); });
@@ -2713,6 +2725,139 @@ def run_tcp2(page, out):
     return 1 if failures else 0
 
 
+# ----- tcp3: TCP Level 3, SYN cookies, the links and the ping that gets past them ------
+
+def run_tcp3(page, out):
+    """TCP Level 3: the old flood stops at your own link, then one ping wins, at both sizes."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    level = TCP_LEVEL_3
+    ping, wait = level.solution
+    flood = OLD_FLOOD[0]
+    status = "document.getElementById('status-line').textContent"
+    coach = "document.getElementById('coach').textContent"
+    terminal = "document.getElementById('term-out').textContent"
+    rows = "[...document.querySelectorAll('#summary-rows > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent])"
+    fits = "(() => { const r = document.getElementById('%s').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"
+    links = """[...document.querySelectorAll('#link-panel li')].map(e => [e.querySelector('h3').textContent, e.querySelectorAll('.is-used').length,
+      e.querySelectorAll('.link-cells span').length, e.querySelector('p').textContent, e.classList.contains('is-full')])"""
+    empty = [["server's link", 0, 6, "0 of 6 packets this tick", False], ["Your link", 0, 3, "0 of 3 packets this tick", False]]
+    height = "document.querySelector('.map-panel').getBoundingClientRect().height"
+
+    def look(what):
+        size, bad = page.eval(SHOP_SMALLEST), page.eval(SHOP_CROWDED)
+        check(size >= 10.7 - 0.05, f"{where}, {what}: no map text is under 10.7 px ({size:.2f})")
+        check(bad == [], f"{where}, {what}: nothing overlaps or is cut off ({bad})")
+
+    def full_link(shot):
+        """While the packets move: the mark of a full link, which is not that of a full queue or a block."""
+        seen = page.wait_for("!!document.querySelector('#layer-packets .mark-lost')", 8)
+        r = page.eval("[document.querySelector('#layer-packets .mark-lost')?.textContent, !!document.querySelector('#layer-packets .full-cells'), !!document.querySelector('#layer-packets .blocked-cross')]")
+        size, bad = page.eval(SHOP_SMALLEST), page.eval(SHOP_CROWDED)
+        page.shot(os.path.join(out, shot), ".map-panel")
+        check(seen and r == ["link full", True, False], f"{where}: the map says 'link full', with filled cells on the cable and no cross ({r})")
+        check(size >= 10.7 - 0.05 and bad == [], f"{where}: large enough, and it covers nothing ({size:.2f}, {bad})")
+        page.settle()
+
+    for w, h in ((1920, 1080), (1280, 720)):
+        where = f"{w}x{h}"
+        page.open("dark", w, h, briefing=False, intro=True, at="#/tcp/3")
+        check(page.eval("document.getElementById('briefing-card').open") and page.eval("document.getElementById('briefing-card-text').textContent.trim()") == level.briefing,
+              f"{where}: the level opens on its briefing card, with the level's text")
+        check(page.eval(fits % "briefing-card"), f"{where}: which fits")
+        page.shot(os.path.join(out, f"{where}-1-briefing.png"))
+        page.click("briefing-card-go", 0.5)
+        check(page.eval("document.getElementById('intro-dialog').open") and page.eval("document.getElementById('intro-text').textContent") == level.intro.text,
+              f"{where}: then the scenario card")
+        page.shot(os.path.join(out, f"{where}-2-scenario.png"))
+
+        page.open("dark", w, h, briefing=False, at="#/tcp/3")
+        r = page.eval("['defence-name', 'defence-label', 'defence-line'].map(i => document.getElementById(i).textContent)")
+        check(r == [level.defence.name, "prevent", level.defence.line], f"{where}: the defence panel names it, with its label ({r})")
+        check(page.eval("document.getElementById('queue-server').textContent") == "The server keeps no half-open connections" and page.eval("!document.querySelector('.queue-slots')"),
+              f"{where}: the queue panel says that nothing is kept, and has no slots")
+        check(page.eval(links) == empty, f"{where}: both links are empty, as cells and in words ({page.eval(links)})")
+        r = page.eval("[...document.querySelectorAll('#node-amplifier text')].map(e => e.textContent)")
+        check(r == ["Amplifier", "198.51.100.0/24", "8 hosts"], f"{where}: the amplifier has its range and how many hosts it is ({r})")
+        r = page.rect("#node-amplifier .node-plate")
+        page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        r = page.eval("document.getElementById('map-tip').innerText")
+        check("198.51.100.255" in r and "198.51.100.0/24" in r and "8" in r, f"{where}: and its broadcast address in the tooltip ({r!r})")
+        page.shot(os.path.join(out, f"{where}-3-tooltip.png"))
+        page.mouse(2, 2)
+        r = page.eval("[...document.querySelectorAll('.command code')].map(e => e.textContent)")
+        check(len(r) == 6 and "send-ping --to <ip> [--from <ip>|random] [--count <n>]" in r, f"{where}: the six commands, send-ping among them ({r})")
+        check(page.eval(status) == f"Status: {level.defence.status}", f"{where}: the status line is the defence's ({page.eval(status)!r})")
+        look("start")
+        tall = page.eval(height)
+        page.shot(os.path.join(out, f"{where}-4-start.png"))
+
+        # What won Level 2.
+        page.type([flood])
+        check(page.eval(links) == [["server's link", 3, 6, "3 of 6 packets this tick", False], ["Your link", 3, 3, "3 of 3 packets this tick", True]],
+              f"{where}: of the old flood three packets fit your link ({page.eval(links)})")
+        check("your link carries 3 packets a tick" in page.eval(terminal) and "answered 3 and kept nothing" in page.eval(terminal), f"{where}: the terminal says why")
+        check("3 of 12 SYNs left your machine" in page.eval(coach) and "without keeping a record" in page.eval(coach), f"{where}: and so does the card ({page.eval(coach)!r})")
+        r = page.eval(SHOP_PACKETS)
+        check([x[1:4] for x in r] == [["3 sources", "203.0.113.7", "TCP SYN port 80 x3 seq 1000"]], f"{where}: one row in the packet panel ({r})")
+        check(page.eval(height) == tall, f"{where}: the map keeps its size")
+        look("old flood")
+        page.shot(os.path.join(out, f"{where}-5-old-flood.png"))
+        page.type([wait])
+        check(page.eval(status) == "Status: The customer is connected to the server" and page.eval("document.getElementById('goal-now').textContent") != "Goal reached",
+              f"{where}: the customer still gets in ({page.eval(status)!r})")
+        check(page.eval(links) == empty, f"{where}: and the links are empty again")
+
+        # Pings that do not help.
+        page.type([ping.split(" --from")[0]])
+        r = page.eval(SHOP_PACKETS)[-2:]
+        check([x[1:] for x in r] == [["192.0.2.9", "198.51.100.255", "ICMP", "echo request"], ["8 sources", "192.0.2.9", "ICMP", "echo reply x8"]],
+              f"{where}: without --from the replies come to you, as one row ({r})")
+        check("to you, not to the server" in page.eval(coach), f"{where}: and the card says so ({page.eval(coach)!r})")
+        look("own ping")
+        page.shot(os.path.join(out, f"{where}-6-own-ping.png"))
+        page.type([wait, ping.replace("198.51.100.255", "198.51.100.1")])
+        check(page.eval(links)[0][1:4] == [1, 6, "1 of 6 packets this tick"], f"{where}: a ping to one host gets the server one reply ({page.eval(links)})")
+        page.type([wait])
+        check(page.eval("!document.getElementById('summary-card').open"), f"{where}: neither wins")
+
+        # The one that does.
+        before = len(page.eval(SHOP_PACKETS))
+        page.send(ping)
+        seen = page.wait_for("[...document.querySelectorAll('#layer-packets .packet-label')].some(e => e.textContent === 'echo reply x8')", 8)
+        check(seen and page.eval(SHOP_SMALLEST) >= 10.65 and page.eval(SHOP_CROWDED) == [], f"{where}: the eight replies move as one packet, 'echo reply x8', and cover nothing")
+        page.shot(os.path.join(out, f"{where}-7-replies.png"), ".map-panel")
+        full_link(f"{where}-8-link-full.png")
+        check(page.eval(links) == [["server's link", 6, 6, "6 of 6 packets this tick, 2 lost", True], ["Your link", 1, 3, "1 of 3 packets this tick", False]],
+              f"{where}: one packet from you fills the server's link ({page.eval(links)})")
+        r = page.eval(SHOP_PACKETS)
+        check(len(r) == before + 1 and r[-1][1:] == ["203.0.113.7", "198.51.100.255", "ICMP", "echo request"], f"{where}: you see your request and not the replies ({r[-1]})")
+        look("link full")
+        page.shot(os.path.join(out, f"{where}-9-ping.png"))
+        page.send(wait)
+        full_link(f"{where}-10-customer-lost.png")
+        check(page.wait_for("document.getElementById('summary-card').open", 6), f"{where}: the level is won")
+        s = level.summary
+        check(page.eval(rows) == [["Attack", s.attack], ["Defence", s.defence], ["Weakness type", s.weakness], ["Cost", s.cost], ["In practice", s.practice], ["Also in practice", s.also]],
+              f"{where}: the summary has the level's texts, with two rows about practice")
+        check(page.eval(fits % "summary-card"), f"{where}: it fits")
+        page.shot(os.path.join(out, f"{where}-11-summary.png"))
+        page.click("summary-close", 0.3)
+        check(page.eval(status) == "Status: Goal reached: the server refused the customer", f"{where}: the status line says how it was won ({page.eval(status)!r})")
+        look("won")
+        page.type([wait])
+        check(page.eval("document.getElementById('goal-now').textContent") == "Goal reached", f"{where}: it stays won when the customer gets in again")
+        page.click("reset-btn", 1.0)
+        check(page.eval(links) == empty, f"{where}: Reset empties the links")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 # ----- study: the levels the study profile offers ------------------------------------
 
 def serve(profile):
@@ -2765,7 +2910,7 @@ def run_study(page, out):
             page.open("dark", 1280, 720, at=f"#/arp/{n}")
             time.sleep(0.5)
             check(page.eval("location.hash") == "#/arp", f"#/arp/{n} leads back to the level list ({page.eval('location.hash')})")
-        for addr in ("#/tcp", "#/tcp/1", "#/tcp/2"):
+        for addr in ("#/tcp", "#/tcp/1", "#/tcp/2", "#/tcp/3"):
             page.open("dark", 1280, 720, at=addr)
             time.sleep(0.5)
             check(page.eval("location.hash") == "#/modules" and "TCP" not in page.eval("document.body.innerText"),
@@ -2900,7 +3045,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "office", "tcp", "tcp2", "study"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "office", "tcp", "tcp2", "tcp3", "study"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -2911,7 +3056,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "office": run_office, "tcp": run_tcp, "tcp2": run_tcp2, "study": run_study}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "office": run_office, "tcp": run_tcp, "tcp2": run_tcp2, "tcp3": run_tcp3, "study": run_study}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
