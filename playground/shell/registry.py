@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Dict, List, Tuple
+from typing import TYPE_CHECKING, Callable, Collection, Dict, List, Tuple
 
 if TYPE_CHECKING:
     from playground.shell.session import Session
@@ -38,6 +39,10 @@ class Command:
     help_text: str
     run: RunFn
     listed_only: bool = False
+
+    def usage_without(self, flags: Collection[str]) -> str:
+        """The usage line, leaving out the optional ``flags``: ``[--from <ip>]``."""
+        return re.sub(r" \[(--[\w-]+)[^\]]*\]", lambda m: "" if m[1] in flags else m[0], self.usage)
 
 
 COMMANDS: Dict[str, Command] = {}

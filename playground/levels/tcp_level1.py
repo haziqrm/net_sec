@@ -46,6 +46,7 @@ TCP_LEVEL_1 = Level(
         ),
     ),
     allowed=("help", "connect", "send-syn", "wait", "explain"),
+    hidden_flags=frozenset({"--from"}),  # claiming another source is for the next level
     scenario=partial(build_network, NETWORK),
     scheduled=(Connect("customer", SERVER_IP, 80),),
     attacker="attacker",

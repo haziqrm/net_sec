@@ -39,7 +39,7 @@ class Session:
     then, and on a level without one). ``unseen`` stands in for the contents of traffic the
     attacker did not capture; without it, `wait` shows what every packet says.
     ``allowed`` limits the commands a level offers, in the order to list them (None means
-    all of them).
+    all of them), and ``hidden_flags`` the options of theirs that it does not have.
     """
 
     network: Network
@@ -51,6 +51,7 @@ class Session:
     discovered: FrozenSet[str] = frozenset()
     bonus: Optional[bool] = None
     unseen: str = ""
+    hidden_flags: FrozenSet[str] = frozenset()
 
     def discover(self, *names: str) -> Session:
         """A copy in which the player has found the addresses of these hosts."""
@@ -106,9 +107,12 @@ class Session:
             return base, [refused], status
         command = COMMANDS[name]
         try:
+            hidden = next((a for a in args if a in self.hidden_flags), None)
+            if hidden:
+                raise UsageError(f"There is no {hidden} here.")
             new, output = command.run(base, args)
         except UsageError as exc:
-            return base, [f"usage: {command.usage}" + (f". {exc}" if exc.args else "")], STATUS_USAGE
+            return base, [f"usage: {command.usage_without(self.hidden_flags)}" + (f". {exc}" if exc.args else "")], STATUS_USAGE
         except (CommandError, ValueError) as exc:  # ValueError: the engine rejected input
             return base, [str(exc)], STATUS_ERROR
         return new, output, STATUS_OK

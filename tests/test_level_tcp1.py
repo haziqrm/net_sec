@@ -118,6 +118,18 @@ def test_commands_of_other_steps_are_not_there():
         assert play(line)[0]["status"] == status
 
 
+@pytest.mark.parametrize("source", ["random", "203.0.113.30"])
+def test_claiming_a_source_is_neither_shown_nor_taken(source):
+    template = "send-syn --to <ip> --port <n> [--count <n>]"
+    shown = {c["name"]: c["template"] for c in snapshot(LEVEL.new_session(), LEVEL)["level"]["commands"]}
+    assert shown["send-syn"] == template
+    helped, tried = play("help send-syn", f"{FLOOD} --from {source}")
+    assert helped["output"][0] == f"usage: {template}"
+    assert (tried["status"], tried["output"]) == ("usage", [f"usage: {template}. There is no --from here."])
+    assert tried["feedback"]["message"] == f"send-syn is written like this: {template}"
+    assert tried["snapshot"]["tcp"][0]["half_open"] == [] and tried["snapshot"]["frames"] == []
+
+
 def test_the_source_is_kept_but_not_sent():
     assert (LEVEL.tier, LEVEL.source) == ("course", "Textbook p258")
     assert "p258" not in json.dumps(play(*LEVEL.solution))

@@ -179,7 +179,8 @@ class Level:
     without any, the network has no monitor.
     ``briefing`` introduces something new (such as a defence) on a card of its own, once,
     before the level; most levels have none. ``summary`` is the card at the end.
-    ``allowed`` are the commands, in the order the page lists them.
+    ``allowed`` are the commands, in the order the page lists them. ``hidden_flags`` are
+    options of theirs that this level neither shows nor takes.
     ``wrong_replies`` are messages for forged replies that work but do not help, by
     (host fooled, host claimed). ``nothing_poisoned`` replaces the message for traffic that
     went past you when you have redirected nothing, and ``not_redirected`` the one for when
@@ -241,6 +242,7 @@ class Level:
     find_tip: str = ""
     show_tcp: FrozenSet[str] = frozenset()
     source: str = ""
+    hidden_flags: FrozenSet[str] = frozenset()
 
     @property
     def defences(self) -> Tuple[Defence, ...]:
@@ -264,7 +266,7 @@ class Level:
             network = replace(network, monitor=Monitor(dict(self.monitor_records)))
         return Session(
             network, attacker=self.attacker, scheduled=self.scheduled, allowed=self.allowed,
-            unseen=self.unseen, discovered=self.known | {self.attacker},
+            unseen=self.unseen, hidden_flags=self.hidden_flags, discovered=self.known | {self.attacker},
         )
 
     def flows(self) -> Tuple[Flow, ...]:

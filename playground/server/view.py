@@ -364,7 +364,7 @@ def tcp_json(net: Network, level: Level) -> Json:
 
 def commands_json(level: Level) -> List[Json]:
     """The commands of the level, in its order, for the command list."""
-    return [{"name": name, "template": COMMANDS[name].usage, "help": COMMANDS[name].help_text}
+    return [{"name": name, "template": COMMANDS[name].usage_without(level.hidden_flags), "help": COMMANDS[name].help_text}
             for name in level.allowed]
 
 
@@ -588,7 +588,7 @@ def error_feedback(status: str, name: str, output: List[str], net: Network, leve
     if status in ("unknown", "not_allowed"):
         return _fb("error", first, NOTHING_CHANGED)
     if status == "usage":
-        return _fb("error", f"{name} is written like this: {COMMANDS[name].usage}", NOTHING_CHANGED)
+        return _fb("error", f"{name} is written like this: {COMMANDS[name].usage_without(level.hidden_flags)}", NOTHING_CHANGED)
     if first.startswith("invalid mac"):
         hint = "A MAC is six pairs of hex digits, like aa:bb:cc:dd:ee:ff." \
             + _tip(level, "ip", " ip addr shows yours.")

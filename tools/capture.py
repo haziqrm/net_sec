@@ -2525,7 +2525,7 @@ def run_tcp(page, out):
         look(f"{where}, afterwards")
         page.shot(os.path.join(out, f"{where}-9-afterwards.png"))
 
-        # A flood that is too small, a port nobody listens on, and claimed sources.
+        # A flood that is too small, and a port nobody listens on.
         page.click("reset-btn", 1.0)
         page.type([flood.replace("12", "3")])
         check(page.eval(queue)["slots"] == ["192.0.2.9 age 0"] * 3 + ["empty"] * 5, f"{where}: three SYNs use three slots")
@@ -2533,13 +2533,27 @@ def run_tcp(page, out):
         check(page.eval(status) == "Status: The customer is connected to the server" and not page.eval("document.getElementById('summary-card').open"),
               f"{where}: and the customer still gets in ({page.eval(status)!r})")
         moving(connect.replace("80", "443"), "refused", f"{where}-11-refused.png")
-        page.click("reset-btn", 1.0)
-        page.type([flood + " --from random"])
-        r, q = page.eval(packets), page.eval(queue)
-        check([x[1:4] for x in r] == [["12 sources", "203.0.113.7", "TCP SYN port 80 x12 seq 1000"]] and len(set(q["slots"])) == 8,
-              f"{where}: claimed sources are one row and eight different slots ({r}, {q['slots']})")
-        look(f"{where}, claimed sources")
-        page.shot(os.path.join(out, f"{where}-12-sources.png"))
+
+    # Claimed sources belong to a later level, but the page can show them: the addresses are
+    # changed on their way to the page, to the longest ones there are.
+    where = "1280x720"
+    page.type([flood + " --from random"])
+    check("There is no --from here." in page.eval("document.getElementById('term-out').textContent") and "--from" not in page.eval("document.getElementById('command-panel').textContent"),
+          "--from is neither listed nor taken")
+    page.open("dark", 1280, 720, briefing=False, at="#/tcp/1")
+    page.eval("""(() => { const f = window.fetch;
+      window.fetch = async (u, o) => { const r = await f(u, o); if (!String(u).includes('/api/command')) return r;
+        const body = await r.json(), snap = body.snapshot;
+        snap.frames = snap.frames.filter(x => x.count).map(x => ({...x, src: '198.18.100.100', sources: x.count}));
+        snap.tcp[0].half_open.forEach((e, i) => { e.ip = `198.18.100.10${i}`; });
+        return new Response(JSON.stringify(body), {status: r.status, headers: {'Content-Type': 'application/json'}}); };
+      return 1; })()""")
+    page.type([flood])
+    r, q = page.eval(packets), page.eval(queue)
+    check([x[1:4] for x in r] == [["12 sources", "203.0.113.7", "TCP SYN port 80 x12 seq 1000"]] and q["slots"] == [f"198.18.100.10{i} age 0" for i in range(8)],
+          f"many sources are one row and eight different slots ({r}, {q['slots']})")
+    look("many sources")
+    page.shot(os.path.join(out, f"{where}-12-sources.png"))
 
     # An outcome the page does not know is drawn without a mark: the answer is changed on its way to the page.
     page.open("dark", 1280, 720, briefing=False, at="#/tcp/1")

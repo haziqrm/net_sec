@@ -20,7 +20,7 @@ def run_help(session: Session, args: List[str]) -> Tuple[Session, List[str]]:
         if refused:
             return session, [refused]
         command = COMMANDS[name]
-        return session, [f"usage: {command.usage}", f"  {command.help_text}"]
+        return session, [f"usage: {command.usage_without(session.hidden_flags)}", f"  {command.help_text}"]
     names = [name for name in sorted(COMMANDS) if session.is_allowed(name)]
     width = max(len(name) for name in names)
     lines = ["Commands:"]
