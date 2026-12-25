@@ -70,12 +70,12 @@ def test_the_arp_levels_run_from_1_to_6(client):
     assert arp[4]["blurb"] == "Intercept encrypted traffic. What can you still do?"
 
 
-def test_the_tcp_module_has_one_level_to_play_and_four_to_come(client):
+def test_the_tcp_module_has_two_levels_to_play_and_three_to_come(client):
     tcp = client.get("/api/levels").json()["modules"][2]
     assert tcp["status"] == "available" and tcp["blurb"] == "How connections open, and how they are attacked."
     assert [(lv["id"], lv["title"], lv["status"], lv["tier"]) for lv in tcp["levels"]] == [
         ("tcp-1", "The Half-Open Door", "available", "course"),
-        ("tcp-2", "Spoofed Sources", "coming_soon", "course"),
+        ("tcp-2", "Spoofed Sources", "available", "course"),
         ("tcp-3", "Past the Cookies", "coming_soon", "course"),
         ("tcp-4", "Guess the Number", "coming_soon", "course"),
         ("tcp-5", "Random Numbers", "coming_soon", "course")]

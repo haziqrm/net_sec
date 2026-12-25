@@ -6,6 +6,7 @@ import re
 import pytest
 
 from playground.levels.registry import playable
+from playground.shell.registry import COMMANDS
 from tests.classic import CLASSIC as LEVEL, classic_client
 
 IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
@@ -23,9 +24,11 @@ def test_hints_never_contain_addresses(level, text):
 
 
 @pytest.mark.parametrize("level, text", ALL_HINTS)
-def test_code_in_hints_starts_with_a_command_of_the_level(level, text):
+def test_code_in_hints_starts_with_a_command_or_an_option_of_the_level(level, text):
+    usage = " ".join(COMMANDS[name].usage_without(level.hidden_flags) for name in level.allowed)
+    options = re.findall(r"--[\w-]+", usage)
     for code in re.findall(r"`([^`]+)`", text):
-        assert code.split()[0] in level.allowed, code
+        assert code.split()[0] in (*level.allowed, *options), code
 
 
 @pytest.fixture
