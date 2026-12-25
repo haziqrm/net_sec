@@ -20,7 +20,9 @@ def test_every_goal_step_has_hints():
 
 @pytest.mark.parametrize("level, text", ALL_HINTS)
 def test_hints_never_contain_addresses(level, text):
-    assert not IP.search(text) and not MAC.search(text), text
+    # A broadcast address is no host's, and the map says it.
+    shown = {h.group.broadcast for h in level.scenario().hosts.values() if h.group}
+    assert not set(IP.findall(text)) - shown and not MAC.search(text), text
 
 
 @pytest.mark.parametrize("level, text", ALL_HINTS)

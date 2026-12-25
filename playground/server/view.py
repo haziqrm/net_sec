@@ -398,7 +398,7 @@ def summary_json(level: Level, bonus: Optional[bool] = None) -> Optional[Json]:
     if s is None:
         return None
     rows = [("Attack", s.attack), *s.extra, ("Defence", s.defence), ("Weakness type", s.weakness),
-            ("Cost", s.cost), ("In practice", s.practice)]
+            ("Cost", s.cost), ("In practice", s.practice), *([("Also in practice", s.also)] if s.also else [])]
     if level.bonus and bonus is not None:
         rows.append((level.bonus.label, level.bonus.yes if bonus else level.bonus.no))
     return {"rows": [{"label": label, "text": text} for label, text in rows], "next": s.next}

@@ -73,7 +73,8 @@ class Intro:
 class Summary:
     """The card at the end of a level: what you did and what it says about the defence.
 
-    ``extra`` are rows only this level has, as (label, text), shown under the attack.
+    ``extra`` are rows only this level has, as (label, text), shown under the attack, and
+    ``also`` is a second row about practice, if there is more to say.
     ``next`` leads on to the next level.
     """
 
@@ -84,6 +85,7 @@ class Summary:
     practice: str = "none"
     next: str = ""
     extra: Tuple[Tuple[str, str], ...] = ()
+    also: str = ""
 
 
 # What a defence does about an attack.

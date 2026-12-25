@@ -23,6 +23,7 @@ from playground.levels.arp_level6 import ARP_LEVEL_6
 from playground.levels.level import COURSE, Level
 from playground.levels.tcp_level1 import TCP_LEVEL_1
 from playground.levels.tcp_level2 import TCP_LEVEL_2
+from playground.levels.tcp_level3 import TCP_LEVEL_3
 
 AVAILABLE = "available"
 COMING_SOON = "coming_soon"
@@ -96,7 +97,7 @@ MODULES: Tuple[Module, ...] = (
                    "Fill the server's queue and refuse the next customer.", TCP_LEVEL_1),
         LevelEntry("tcp-2", 2, "Spoofed Sources", "The server blocks greedy sources. Fill it anyway.", TCP_LEVEL_2),
         LevelEntry("tcp-3", 3, "Past the Cookies",
-                   "The server survives a flood. Find another way to overload it."),
+                   "The server survives a flood. Find another way to overload it.", TCP_LEVEL_3),
         LevelEntry("tcp-4", 4, "Guess the Number", "The server trusts one machine. Pretend to be it."),
         LevelEntry("tcp-5", 5, "Random Numbers", "The numbers are random now. Take over a session anyway."),
     )),
