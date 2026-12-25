@@ -187,6 +187,25 @@
 .queue-slots span, .queue-slots .is-free { color: var(--chrome); }
 .queue-slots .is-free { border-style: dashed; }
 
+/* With a blocklist it is joined to the defence panel, the slots are lower and the command
+   list is only as tall as it needs to be, so that the map keeps its room. */
+.queue-panel.has-blocklist { margin-top: calc(-0.15rem - var(--line)); padding: 0.03rem 0.18rem 0.05rem; font-size: 0.16rem; line-height: 1.2; }
+.has-blocklist .queue-head { margin-bottom: 0.03rem; }
+.has-blocklist .queue-slots { gap: 0.04rem; }
+.has-blocklist .queue-slots li { height: 0.39rem; min-height: 0; padding: 0 0.09rem; line-height: 1.1; }
+.defence-panel:has(+ .has-blocklist) .defence-body { gap: 0 0.14rem; padding: 0.04rem 0.18rem; }
+.defence-panel:has(+ .has-blocklist) p { font-size: 0.165rem; }
+.has-blocklist + .command-panel .command-list { min-height: 0; padding: 0.03rem 0.08rem; }
+.has-blocklist + .command-panel .command { padding-block: 0; }
+.queue-blocks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.12rem; margin-top: 0.03rem; color: var(--chrome); }
+.queue-blocks p { flex: 1 0 100%; margin: 0; }
+.queue-blocks h4, .queue-blocks ul, .queue-blocks > span { display: flex; align-items: center; height: 0.24rem; } /* the same with and without chips */
+.queue-blocks h4 { margin: 0; font-size: inherit; font-weight: 400; text-transform: uppercase; }
+.queue-blocks ul { display: flex; align-items: center; gap: 0.08rem; margin: 0; padding: 0; list-style: none; }
+.queue-blocks .chip { padding: 0 0.05rem; font-size: inherit; line-height: 1.1; }
+/* The map is a little smaller here, so its smallest words are as large as the addresses. */
+.map-panel:has(~ .has-blocklist) :is(.tag-text, .packet-label, .packet-mark) { font-size: 21.5px; }
+
 /* ----- command list: click one to put it in the terminal ----- */
 .command-panel { flex: none; }
 /* As tall as eight commands on every level, so the map keeps its size. */
@@ -291,6 +310,7 @@
 #packets .tcp-count { text-transform: none; }
 .tcp-numbers, .tcp-data { display: block; }
 .tcp-numbers { color: var(--chrome); }
+#packets td.is-long { font-size: 0.155rem; letter-spacing: -0.06em; } /* an address of 14 or 15 characters stays in its column */
 .packet-fate { display: inline-block; white-space: nowrap; color: var(--chrome); text-transform: uppercase; }
 .packet-locked { display: inline-flex; align-items: center; gap: 0.06rem; color: var(--chrome); }
 .packet-empty { padding: 0.08rem 0.14rem; color: var(--chrome); font-size: 0.175rem; }

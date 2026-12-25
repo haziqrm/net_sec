@@ -122,6 +122,8 @@
  * @property {number} lifetime      ticks until it gives up on one
  * @property {{ip: string, port: number, age: number}[]} half_open   oldest first
  * @property {number} connections   how many are open
+ * @property {number} [limit]       this and blocked only on a server with a blocklist: how many one address may hold
+ * @property {string[]} [blocked]   the addresses it has blocked, oldest first
  */
 
 /**
