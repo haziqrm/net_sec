@@ -51,11 +51,14 @@ function TipContent({ snap, name }) {
     );
   }
   const count = snap.captured_count;
+  const group = snap.topology.hosts.find((h) => h.name === name)?.group;
   return (
     <>
       {title}
       <Field label="role" value={host.role} />
-      <Field label="IP" value={host.ip} />
+      <Field label={group ? "network" : "IP"} value={host.ip} />
+      {group && <Field label="hosts" value={group.count} />}
+      {group && <Field label="broadcast" value={group.broadcast} />}
       {host.mac && <Field label="MAC" value={host.mac} />}
       {isYou ? (
         <>

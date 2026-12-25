@@ -13,7 +13,7 @@ import {
 } from "./geometry.js";
 
 /** The drawings a host can have, by the topology's icon name. */
-const HOST_ICONS = ["laptop", "router", "server", "hood"];
+const HOST_ICONS = ["laptop", "router", "server", "hood", "hosts"];
 export const hostIcon = (icon) => `icon-${HOST_ICONS.includes(icon) ? icon : "laptop"}`;
 
 function Icons() {
@@ -113,6 +113,7 @@ function HostNode({ host, isYou, p, known, described, lit }) {
       <text x={p.x} y={p.y + 57} textAnchor="middle" className="node-addr">
         {!known ? "IP ?|MAC ?" : host.mac ? `${host.ip}|${shortMacs(host.mac)}` : host.ip}
       </text>
+      {host.group && <text x={p.x} y={p.y + 79} textAnchor="middle" className="node-addr">{host.group.count} hosts</text>}
       {/* The worked example's highlight: a drawn outline, not only a colour. */}
       {lit && <rect x={x - 6} y={y - 1} width={NODE_W + 12} height={NODE_H + 5} className="spot-ring" />}
     </g>
