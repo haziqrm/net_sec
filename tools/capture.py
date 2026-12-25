@@ -2335,6 +2335,11 @@ def run_office(page, out):
         page.shot(os.path.join(out, f"{where}-2-start.png"))
         page.type(["wait"])
         check(level.nothing_poisoned in page.eval("document.getElementById('coach').textContent"), f"{where}: waiting too early says why nothing was captured")
+        page.type(["wait"])
+        check("unseen traffic" in page.eval(terminal) and "blue42" not in page.eval("document.documentElement.outerHTML"),
+              f"{where}: the login passes by without being shown")
+        page.shot(os.path.join(out, f"{where}-2-unseen.png"))
+        page.click("reset-btn", 1.0)
 
         page.type(level.solution[:1])
         text = page.eval(terminal)

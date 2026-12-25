@@ -128,7 +128,7 @@ Run at most three at a time, each with a server and a browser port of its own. `
 - `cards` checks the briefing card (before the scenario card, once, only on a level that has a briefing) and the summary card (its five fields with the level's texts, "none" shown as such, the Next line, noted once for the event log, opened again from the **Summary** button, gone after Reset).
 - `packetpanel` checks the packet list: empty before the attack, frames numbered in time order, ARP broadcasts marked, captured frames saying whether you forwarded or dropped them, the newest in view, and, in Level 5, a lock on the captured frames only, with no payload.
 - `monitor` plays Level 4 at both sizes and saves it at the start, at the alarm, at the summary and with two alarms. It checks that the monitor's panel sits right under the defence and leaves the map readable; that the gateway's record is hidden until it is discovered; that ordinary traffic and a genuine ARP answer raise no alarm; that a forged reply raises one in the panel, the terminal and the status line while the attack still works; that the same reply raises no second one; and that Reset clears them.
-- `office` plays both recorded solutions of Level 6 at both sizes and saves the scenario card, the map at each stage and the summary card with its Quiet row, once "no" and once "yes". It checks that the map's text is no smaller than Level 4's and that no text on it touches another; that both defences are listed; that no workstation's address is in the page before `nmap -sn`; that only Reception's entry is static and a forged reply to it is rejected; and that nothing of Accounts' traffic is in the page.
+- `office` plays both recorded solutions of Level 6 at both sizes and saves the scenario card, the map at each stage and the summary card with its Quiet row, once "no" and once "yes". It checks that the map's text is no smaller than Level 4's and that no text on it touches another; that both defences are listed; that no workstation's address is in the page before `nmap -sn`; that traffic you did not capture passes without its contents being shown; that only Reception's entry is static and a forged reply to it is rejected; and that nothing of Accounts' traffic is in the page.
 - `study` checks the study profile: level selection shows the study's levels and no other, each one can be won, **Continue** goes to the next study level and after the last one back to the level list, and the address of any other level leads back to the list.
 
 The script turns on focus emulation, because a headless page never has focus and focus events would not fire otherwise. Use `--browser PATH` if Edge or Chrome is not found, and `--url` for a different address (for example `--url http://127.0.0.1:5173/` for the dev server). The `captures/` folder is ignored by git.
@@ -404,7 +404,7 @@ attacker# arp-reply --to 10.0.0.1 --claim 10.0.0.11
 sent to 10.0.0.1: 10.0.0.11 is at aa:aa:aa:aa:aa:09
 [sim] gateway accepts reply: 10.0.0.11 is now at aa:aa:aa:aa:aa:09
 attacker# wait
-[sim] reception -> server: 'GET /visitors' delivered
+[sim] reception -> server: unseen traffic delivered
 [sim] attacker intercepted '200 OK visitors today: 3' from server meant for 10.0.0.11
 [sim] attacker passes it on to reception
 ```
@@ -416,4 +416,5 @@ What is simplified:
 - `nmap -sn` is a model of one use of the real tool. It lists the hosts on your own network and nothing beyond it, takes no other options, and sends nothing you can see in the packet list. The real one sends ARP requests, which a monitor could notice.
 - `arp-reply` works here only on addresses you have found.
 - The workstations take turns: each `wait` is one connection, in the order Reception, Intranet, Accounts, and then round again.
+- `wait` shows what a packet says only if you captured it; the rest is "unseen traffic". Levels 1 to 5 show every packet.
 - Quiet is decided once, when the last goal step is met. What you do afterwards does not change it.
