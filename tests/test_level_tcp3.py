@@ -126,7 +126,7 @@ def test_the_start():
     assert snap["level"]["commands"][3]["template"] == "send-ping --to <ip> [--from <ip>|random] [--count <n>]"
     assert snap["level"]["defence"] == {"name": "SYN cookies", "label": "prevent",
                                         "line": "The server keeps nothing for a half-open connection."}
-    assert snap["status"]["text"] == "Defended, the server stores nothing while it waits"
+    assert snap["status"]["text"] == "Defended, the server keeps no records"
     assert (LEVEL.tier, LEVEL.source) == ("course", "Textbook pp256 to 259")
     (amplifier,) = [h for h in snap["topology"]["hosts"] if h["name"] == "amplifier"]
     assert (amplifier["ip"], amplifier["group"]) == ("198.51.100.0/24", {"count": 8, "broadcast": ALL})

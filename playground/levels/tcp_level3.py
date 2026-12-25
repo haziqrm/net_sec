@@ -51,7 +51,7 @@ TCP_LEVEL_3 = shop_level(
         name="SYN cookies",
         line="The server keeps nothing for a half-open connection.",
         label=PREVENT,
-        status="Defended, the server stores nothing while it waits",
+        status="Defended, the server keeps no records",
         rejected="{host} answered without keeping a record.",
         why="The server hides what it needs in the number of its answer. Only a final ACK with that number opens a "
             "connection, so there is nothing to remember and no queue to fill.",
