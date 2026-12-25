@@ -1,0 +1,30 @@
+// Queue panel, where other levels have their defence and monitor: a server's half-open
+// connections, one slot for each it has room for. A slot in use shows who the server is
+// waiting for and for how many ticks. Only a level that shows a server's queue has it.
+import { whose } from "../format.js";
+
+/** @param {{servers: import("../types").TcpServer[]|undefined}} props */
+export default function QueuePanel({ servers }) {
+  if (!servers) return null;
+  return servers.map((s) => {
+    const used = s.half_open.length;
+    const slots = Array.from({ length: s.queue_size }, (_, i) => s.half_open[i] || null);
+    const id = `queue-${s.name}`;
+    return (
+      <section key={s.name} id={id} className={"panel plate queue-panel" + (used === s.queue_size ? " is-full" : "")}
+        aria-label={`${whose(s.name)} half-open connections`}>
+        <div className="queue-head">
+          <h3>{whose(s.name)} half-open connections</h3>
+          <p className="queue-used" aria-live="polite">{used} of {s.queue_size} used</p>
+        </div>
+        <ol className="queue-slots">
+          {slots.map((e, i) => (
+            <li key={i} className={e ? "is-used" : "is-free"}>
+              {e ? <>{e.ip} <span>age {e.age}</span></> : "empty"}
+            </li>
+          ))}
+        </ol>
+      </section>
+    );
+  });
+}

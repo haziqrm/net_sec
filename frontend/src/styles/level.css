@@ -175,6 +175,18 @@
 .command { display: flex; gap: 0.2rem; width: 100%; padding: 0.012rem 0.1rem; border: 0; text-align: left; text-transform: none; font-size: 0.185rem; line-height: 1.12; white-space: nowrap; }
 .command code { min-width: 1.75rem; color: var(--green); }
 .command span { color: var(--chrome); }
+/* ----- a server's half-open connections: a slot for each it has room for ----- */
+.queue-panel { flex: none; padding: 0.07rem 0.18rem 0.11rem; font-size: 0.165rem; line-height: 1.3; }
+.queue-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.06rem; color: var(--chrome); text-transform: uppercase; }
+.queue-head h3 { margin: 0; font-size: inherit; font-weight: 400; }
+.queue-head p { margin: 0; color: var(--fg); }
+/* Full is a reversed plate, like the monitor's alarm. */
+.is-full .queue-used { padding: 0 0.05rem; background: var(--fg); color: var(--bg); }
+.queue-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.06rem; margin: 0; padding: 0; list-style: none; }
+.queue-slots li { display: grid; align-content: center; min-height: 0.5rem; padding: 0.02rem 0.09rem; border: var(--line-nested) solid var(--chrome); line-height: 1.2; white-space: nowrap; }
+.queue-slots span, .queue-slots .is-free { color: var(--chrome); }
+.queue-slots .is-free { border-style: dashed; }
+
 .command:focus-visible { outline-offset: -2px; }
 
 .chip { padding: 0.02rem 0.08rem; border: var(--line-nested) solid var(--green); color: var(--green); font-size: 0.155rem; line-height: 1.2; text-transform: uppercase; }
