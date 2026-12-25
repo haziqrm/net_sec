@@ -1,7 +1,7 @@
 // Packet panel: every frame your network card saw, oldest first: ARP broadcasts, what was
 // sent to you and what you sent. A frame meant for someone else says what you did with it.
 // The payload of an encrypted frame is not shown. A TCP packet shows its flags, port and
-// numbers; the packets of a flood are one row, with how many there are.
+// numbers; the packets of a flood, or of several pings, are one row, with how many there are.
 import { useLayoutEffect, useRef } from "react";
 import Mark from "./Mark.jsx";
 import { Hexagon } from "./PixelIcons.jsx";
@@ -35,6 +35,7 @@ function Row({ frame: f }) {
           <td>{f.type}</td>
           <td className="packet-payload">
             {f.encrypted ? <span className="packet-locked"><Mark name="lock" />encrypted</span> : f.payload}
+            {f.count > 1 && <> <span className="chip tcp-count">x{f.count}</span></>}
             {f.fate && <> <span className={`packet-fate fate-${f.fate}`}>{f.fate}</span></>}
           </td>
         </>

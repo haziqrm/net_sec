@@ -5,7 +5,7 @@
 // A packet is a square with two smaller, fainter squares behind it: white for normal
 // traffic, green when it is part of the attack. When it lands, a square outline spreads
 // out from where it arrived. A rejected packet leaves a red cross in a box on the cable
-// where it was stopped. With reduced motion nothing travels: the square is shown at its
+// where it was stopped, and one that found a link full three filled cells there. With reduced motion nothing travels: the square is shown at its
 // destination for a moment, with no trail and no outline, and then the mark appears.
 // @ts-check
 import { reducedMotion } from "../prefs.js";
@@ -28,7 +28,9 @@ const TRAIL = [{ size: 15, opacity: 0.6 }, { size: 9.4, opacity: 0.35 }]; // nea
 const TRAIL_GAP = 0.09; // how far behind each trailing square is, as a share of the trip
 const BLOCKED = 25.3; // side of the blocked-reply marker
 // The outcome under the host: a drawn tick or cross (not a text glyph) and a word. What a
-// defence ``stopped`` also gets a boxed cross on the cable.
+// defence ``stopped`` also gets a boxed cross on the cable, and what a full link lost a box of
+// filled cells: ``onCable`` is the drawing there.
+const LOST = { text: "link full", cls: "mark-lost", glyph: "full", onCable: true };
 const OUTCOME_MARK = {
   accepted: { text: "accepted", cls: "mark-ok", glyph: "tick" },
   delivered: { text: "delivered", cls: "mark-ok", glyph: "tick" },
@@ -36,6 +38,7 @@ const OUTCOME_MARK = {
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured", cls: "mark-captured" },
   kept: { text: "captured, dropped", cls: "mark-captured" },
+  lost: LOST,
 };
 /** The same for TCP packets. Any other outcome has no mark. */
 const TCP_MARK = {
@@ -43,6 +46,7 @@ const TCP_MARK = {
   blocked: { text: "blocked", cls: "mark-bad", glyph: "cross", stopped: true },
   refused: { text: "refused", cls: "mark-bad", glyph: "cross" },
   connected: { text: "connected", cls: "mark-ok", glyph: "tick" },
+  lost: LOST,
 };
 /** What a forged reply can come to, and traffic that ended up with the attacker. */
 const ATTACK = new Set(["accepted", "rejected", "ignored", "intercepted", "kept", "forwarded"]);
@@ -168,7 +172,7 @@ async function animatePacket(layer, geo, anim, opts = {}) {
 
   // The forged reply, and traffic that ends up with the attacker, are the attack.
   // So is a flood.
-  const attack = anim.kind === "tcp" ? anim.count > 1 : ATTACK.has(anim.outcome);
+  const attack = anim.kind === "tcp" || anim.count ? anim.count > 1 : ATTACK.has(anim.outcome);
   const single = anim.kind === "tcp" && anim.count === 1; // the steps of a handshake
   const travel = single || anim.kind === "echo" || anim.outcome === "asked" || anim.outcome === "answered" ? QUICK_MS : TRAVEL_MS;
   const g = svg("g", { class: `packet ${attack ? "packet-attack" : "packet-normal"}` });
@@ -233,13 +237,13 @@ async function animatePacket(layer, geo, anim, opts = {}) {
       const glyph = (x, y, size) => svg("path", {
         d: MARK_PATHS[mark.glyph], transform: `translate(${x} ${y}) scale(${size / 12})`, class: "mark-glyph",
       });
-      if (mark.stopped) {
-        // The blocked packet: a red cross in a box on the cable, where the packet stopped.
+      if (mark.stopped || mark.onCable) {
+        // A box on the cable, where the packet stopped: with a red cross for a blocked one.
         const end = path[path.length - 1];
-        const box = square(BLOCKED, { class: "blocked-box" });
+        const box = square(BLOCKED, { class: mark.onCable ? "full-box" : "blocked-box" });
         at(box, end);
         const cross = glyph(end.x - 7, end.y - 7, 14);
-        cross.classList.add("blocked-cross");
+        cross.classList.add(mark.onCable ? "full-cells" : "blocked-cross");
         m.insertBefore(box, text);
         m.insertBefore(cross, text);
         text.setAttribute("x", String(s.anchor === "start" ? s.x : s.x - text.getComputedTextLength() / 2));
