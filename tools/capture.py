@@ -25,6 +25,7 @@ Usage:
     python -m tools.capture cards   <out_dir>   # the briefing card and the end-of-level summary
     python -m tools.capture packetpanel <out_dir>  # the list of packets your machine saw
     python -m tools.capture monitor <out_dir>   # Level 4's records and alarms, played to the end
+    python -m tools.capture office  <out_dir>   # Level 6's map, defences and both solutions
     python -m tools.capture study   <out_dir>   # the study profile offers its own levels only (starts its own server)
 
 Options:
@@ -49,6 +50,7 @@ import time
 import urllib.request
 
 from playground.engine.protocols.traffic import scramble
+from playground.levels.arp_level6 import QUIET_SOLUTION
 from playground.levels.registry import STUDY, STUDY_LEVELS, playable
 
 PORT = 9333
@@ -60,7 +62,7 @@ CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 ]
-LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3, 4, 5)}
+LEVELS = {n: playable()[f"arp-{n}"] for n in (1, 2, 3, 4, 5, 6)}
 SOLUTION = list(LEVELS[1].solution)  # Level 1's: traceroute, ping, arp -a, the forged reply, wait
 SCOUT, ATTACK = SOLUTION[:3], SOLUTION[3]
 WRONG_WAY = [ATTACK]  # in Level 3 the victim's entry is locked, so this is rejected
@@ -1747,7 +1749,7 @@ def run_navigation(page, out):
               f"progress is kept in sessionStorage only ({r})")
 
         # Addresses that cannot be played lead somewhere that can.
-        for addr, to in (("#/arp/6", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
+        for addr, to in (("#/arp/7", "#/arp"), ("#/dns", "#/modules"), ("#/nowhere/1", "#/modules")):
             page.open(theme, 1280, 720, at=addr)
             time.sleep(0.5)
             check(page.eval("location.hash") == to, f"{addr} leads to {to} ({page.eval('location.hash')})")
@@ -1863,13 +1865,14 @@ def run_screens(page, out):
                                              "Level 2: In the Middle", "Intercept both directions, then cut the connection.",
                                              "Level 3: Around the Lock", "The victim's entry is locked. Get a reply anyway.",
                                              "Level 4: Stored Records", "A monitor watches every ARP reply. Capture the traffic anyway.",
-                                             "Level 5: Can't Read It", "Intercept encrypted traffic. What can you still do?"]),
-                      f"{where}: five cards, real text only ({r['lines']})")
-                r = page.eval("""(() => { const c = [1, 2, 3, 4, 5].map(n => 'arp-' + n).map(i => document.getElementById('level-' + i).getBoundingClientRect());
+                                             "Level 5: Can't Read It", "Intercept encrypted traffic. What can you still do?",
+                                             "Level 6: The Whole Office", "Three workstations, each protected differently. Get past them all."]),
+                      f"{where}: six cards, real text only ({r['lines']})")
+                r = page.eval("""(() => { const c = [1, 2, 3, 4, 5, 6].map(n => 'arp-' + n).map(i => document.getElementById('level-' + i).getBoundingClientRect());
                   const p = document.getElementById('play-arp-1');
                   const row = (l) => l.every((b, i) => Math.abs(b.top - l[0].top) < 1 && (i === 0 || b.left > l[i - 1].right));
                   return {three: row(c.slice(0, 3)), below: row(c.slice(3)) && c[3].top > c[0].bottom
-                            && Math.abs((c[3].left + c[4].right) / 2 - innerWidth / 2) < 2,
+                            && [0, 1, 2].every(i => Math.abs(c[i].left - c[i + 3].left) < 2),
                           inside: ['.level-name', '.level-blurb'].every(q => [...document.querySelectorAll('.level-card ' + q)].every(e => {
                             const p = e.closest('.level-card').getBoundingClientRect(), t = document.createRange(); t.selectNode(e.firstChild);
                             const b = t.getBoundingClientRect(); return b.left >= p.left && b.right <= p.right && b.bottom <= p.bottom; })),
@@ -1877,12 +1880,12 @@ def run_screens(page, out):
                           square: Math.abs(p.getBoundingClientRect().width - p.getBoundingClientRect().height) < 1,
                           done: getComputedStyle(document.getElementById('level-arp-1')).borderTopColor === 'rgb(64, 255, 0)',
                           tick: !!document.querySelector('#level-arp-1 .level-done')}; })()""")
-                check(r["three"] and r["below"] and r["inside"], f"{where}: three cards on the first row, two centred below, text inside them")
+                check(r["three"] and r["below"] and r["inside"], f"{where}: two rows of three cards, in line, text inside them")
                 check(r["play"] == "#/arp/1" and r["name"] == "Play Level 1: Who's the Router?" and r["square"],
                       f"{where}: a square play button opens Level 1 ({r['name']})")
                 check(r["tick"] == won and r["done"] == won, f"{where}: tick and green border only once completed ({r['tick']}, {r['done']})")
-                r = page.eval("[2, 3, 4, 5].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
-                check(r == ["#/arp/2", "#/arp/3", "#/arp/4", "#/arp/5"], f"{where}: Levels 2 to 5 can be played too ({r})")
+                r = page.eval("[2, 3, 4, 5, 6].map(n => document.getElementById('play-arp-' + n)?.getAttribute('href'))")
+                check(r == ["#/arp/2", "#/arp/3", "#/arp/4", "#/arp/5", "#/arp/6"], f"{where}: Levels 2 to 6 can be played too ({r})")
         # Winning the level puts the tick there; resetting the session takes it away.
         page.open(theme, 1280, 720, briefing=False)
         page.eval("sessionStorage.removeItem('progress.v1'); 1")
@@ -2126,6 +2129,8 @@ def run_cards(page, out):
         rows = page.eval("[...document.querySelectorAll('#summary-rows > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent])")
         labels = [label for label, _ in rows]
         order = [x for x in labels if x in ("Attack", "Defence", "Weakness type", "Cost", "In practice")]
+        bonus = [level.bonus.label] if level.bonus else []
+        check(labels[-1:] == (bonus or ["In practice"]) and labels.count("Quiet") == len(bonus), f"and the bonus only where there is one ({labels})")
         check(order == ["Attack", "Defence", "Weakness type", "Cost", "In practice"], f"its five fields, in order ({labels})")
         got = dict(rows)
         plain = lambda t: (t or "none").replace("`", "")
@@ -2275,6 +2280,107 @@ def run_monitor(page, out):
         page.shot(os.path.join(out, f"{where}-4-two-alarms.png"))
         page.click("reset-btn", 1.0)
         check(page.eval(panel)["alarms"] == ["none"], f"{where}: Reset clears the alarms")
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+# ----- office: Level 6's three workstations -------------------------------------------
+
+def run_office(page, out):
+    """Level 6: its map, its two defences, nmap, and both recorded solutions played to the end."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    level = LEVELS[6]
+    secret = [t for a in level.scheduled if a.encrypted for t in (a.payload, a.reply)]
+    leaks = "%s.filter(t => document.documentElement.outerHTML.includes(t))" % json.dumps(secret + [scramble(t) for t in secret])
+    terminal = "document.getElementById('term-out').textContent"
+    ticks = "[...document.querySelectorAll('#goal-ticks li')].map(e => e.classList.contains('met'))"
+    table = "document.getElementById('badge-%s').textContent"
+    smallest = """(() => { const map = document.getElementById('map'), k = map.getScreenCTM().a;
+      return Math.min(...[...map.querySelectorAll('text')].map(t => parseFloat(getComputedStyle(t).fontSize) * k)); })()"""
+    # Texts on the map that touch another one or leave the drawing.
+    crowded = """(() => { const map = document.getElementById('map'), m = map.getBoundingClientRect(), bad = [];
+      const texts = [...map.querySelectorAll('text')].filter(t => t.textContent.trim() && t.getBoundingClientRect().width > 0);
+      const box = (t) => { const r = t.getBoundingClientRect(); return {l: r.left + 1, r: r.right - 1, t: r.top + r.height * 0.25, b: r.bottom - r.height * 0.25}; };
+      texts.forEach((t, i) => { const a = box(t);
+        if (a.l < m.left - 1 || a.r > m.right + 1 || a.t < m.top || a.b > m.bottom) bad.push(t.textContent + ' (outside)');
+        texts.slice(i + 1).forEach(u => { const b = box(u);
+          if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) bad.push(t.textContent + ' / ' + u.textContent); }); });
+      return bad; })()"""
+    quiet = "[...document.querySelectorAll('#summary-rows > div')].filter(d => d.querySelector('dt').textContent === 'Quiet').map(d => d.querySelector('dd').textContent)"
+    stations = ("reception", "intranet", "accounts")
+
+    for w, h in ((1920, 1080), (1280, 720)):
+        where = f"{w}x{h}"
+        page.open("dark", w, h, briefing=False, at="#/arp/4")
+        least = page.eval(smallest)
+        page.open("dark", w, h, briefing=False, intro=True, at="#/arp/6")
+        check(page.eval("document.getElementById('intro-dialog').open") and not page.eval("document.getElementById('briefing-card').open"),
+              f"{where}: the scenario card comes first, with no briefing card")
+        check(level.intro.text in page.eval("document.getElementById('intro-dialog').textContent"), f"{where}: with the level's text")
+        page.shot(os.path.join(out, f"{where}-1-scenario.png"))
+
+        page.open("dark", w, h, briefing=False, at="#/arp/6")
+        size = page.eval(smallest)
+        check(size >= least - 0.05, f"{where}: the map's smallest text is no smaller than Level 4's ({size:.1f} px, {least:.1f} px)")
+        r = page.eval("[...document.querySelectorAll('#defence-panel li')].map(li => ['h3', '.chip', 'p'].map(q => li.querySelector(q).textContent))")
+        check(r == [[d.name, d.label, d.line] for d in level.defences], f"{where}: both defences are in the panel ({r})")
+        page_text = page.eval("document.documentElement.outerHTML")
+        check(not any(ip in page_text for ip in ("10.0.0.11", "10.0.0.12", "10.0.0.13")), f"{where}: no workstation's address is in the page yet")
+        page.shot(os.path.join(out, f"{where}-2-start.png"))
+        page.type(["wait"])
+        check(level.nothing_poisoned in page.eval("document.getElementById('coach').textContent"), f"{where}: waiting too early says why nothing was captured")
+
+        page.type(level.solution[:1])
+        text = page.eval(terminal)
+        check("Nmap done: 256 IP addresses (5 hosts up)" in text and "203.0.113.7" not in text.split("nmap -sn")[-1], f"{where}: nmap finds the five hosts on the LAN")
+        rows = page.eval("Object.fromEntries(%s.map(n => [n, document.getElementById('badge-' + n).textContent]))" % json.dumps([*stations, "gateway"]))
+        check("static" in rows["reception"] and all("dynamic" in rows[n] and "static" not in rows[n] for n in ("intranet", "accounts", "gateway")),
+              f"{where}: four tables, each with its type; only Reception's entry is static")
+        check(page.eval(crowded) == [], f"{where}: no text on the map touches another or leaves it ({page.eval(crowded)})")
+        page.shot(os.path.join(out, f"{where}-3-discovered.png"))
+        page.shot(os.path.join(out, f"{where}-3-map.png"), ".map-panel")
+        page.send("arp-reply --to 10.0.0.11 --claim 10.0.0.1")
+        check(page.wait_for("!!document.querySelector('#layer-packets .mark-bad')", 8), f"{where}: the forged reply to Reception gets a red mark")
+        check(page.eval(crowded) == [], f"{where}: the mark's word covers nothing ({page.eval(crowded)})")
+        page.shot(os.path.join(out, f"{where}-4-rejected.png"), ".map-panel")
+        page.settle()
+        check("Rejected: Reception's entry" in page.eval("document.getElementById('coach').textContent") and "..:01" in page.eval(table % "reception"),
+              f"{where}: it is rejected, and Reception's entry stays")
+
+        page.type(level.solution[1:4])
+        check(all("..:09" in page.eval(table % n) for n in ("intranet", "accounts", "gateway")) and page.eval(crowded) == [],
+              f"{where}: three tables poisoned, the map still clear ({page.eval(crowded)})")
+        page.shot(os.path.join(out, f"{where}-5-poisoned.png"))
+        page.type(level.solution[4:7])
+        check(page.eval(ticks) == [True, True, False], f"{where}: after three waits the first two steps are done ({page.eval(ticks)})")
+        r = page.eval("document.getElementById('packets').textContent")
+        check("visitors today: 3" in r and "pw=blue42" in r and page.eval("document.querySelectorAll('#packets .is-encrypted').length") == 1,
+              f"{where}: Reception's reply and the login can be read, Accounts' request is locked")
+        page.type(level.solution[7:])
+        check(page.wait_for("document.getElementById('summary-card').open", 8), f"{where}: the recorded solution wins")
+        check(page.eval(quiet) == [level.bonus.no], f"{where}: Quiet says no ({page.eval(quiet)})")
+        page.shot(os.path.join(out, f"{where}-6-summary-not-quiet.png"))
+        page.click("summary-close", 0.3)
+        check(page.eval(crowded) == [], f"{where}: the map is clear at the end ({page.eval(crowded)})")
+        page.shot(os.path.join(out, f"{where}-7-won.png"))
+        check(page.eval(leaks) == [], f"{where}: nothing of Accounts' traffic, plain or scrambled, is in the page")
+
+        page.click("reset-btn", 1.0)
+        page.type(QUIET_SOLUTION[:6])
+        check(page.eval(ticks) == [False, False, True], f"{where}: the quiet way cuts Accounts off first ({page.eval(ticks)})")
+        page.type(QUIET_SOLUTION[6:])
+        check(page.wait_for("document.getElementById('summary-card').open", 8), f"{where}: the quiet solution wins")
+        check(page.eval(quiet) == [level.bonus.yes], f"{where}: Quiet says yes ({page.eval(quiet)})")
+        check(page.eval("(() => { const r = document.getElementById('summary-card').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"),
+              f"{where}: the summary fits with the extra row")
+        page.shot(os.path.join(out, f"{where}-8-summary-quiet.png"))
+        check(page.eval(leaks) == [], f"{where}: and again nothing of Accounts' traffic is in the page")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 
@@ -2459,7 +2565,7 @@ def run_menu(page, out):
 
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "study"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "office", "study"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -2470,7 +2576,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "study": run_study}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "office": run_office, "study": run_study}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
