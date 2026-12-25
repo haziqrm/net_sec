@@ -15,7 +15,7 @@ import { NODE_H, NODE_W, low } from "./geometry.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TRAVEL_MS = 1000;
-const QUICK_MS = 600; // pings and ARP questions and answers: several in a row
+const QUICK_MS = 600; // pings, TCP handshakes and ARP questions and answers: several in a row
 const MARK_MS = 700;
 const STILL_MS = 450; // reduced motion: how long the dot is shown at its destination
 const RING_MS = 420;
@@ -35,6 +35,12 @@ const OUTCOME_MARK = {
   ignored: { text: "ignored", cls: "mark-bad", glyph: "cross" },
   intercepted: { text: "captured", cls: "mark-captured" },
   kept: { text: "captured, dropped", cls: "mark-captured" },
+};
+/** The same for TCP packets. Any other outcome has no mark. */
+const TCP_MARK = {
+  dropped: { text: "dropped", cls: "mark-bad", glyph: "cross" },
+  refused: { text: "refused", cls: "mark-bad", glyph: "cross" },
+  connected: { text: "connected", cls: "mark-ok", glyph: "tick" },
 };
 /** What a forged reply can come to, and traffic that ended up with the attacker. */
 const ATTACK = new Set(["accepted", "rejected", "ignored", "intercepted", "kept", "forwarded"]);
@@ -159,8 +165,10 @@ async function animatePacket(layer, geo, anim, opts = {}) {
   };
 
   // The forged reply, and traffic that ends up with the attacker, are the attack.
-  const attack = ATTACK.has(anim.outcome);
-  const travel = anim.kind === "echo" || anim.outcome === "asked" || anim.outcome === "answered" ? QUICK_MS : TRAVEL_MS;
+  // So is a flood.
+  const attack = anim.kind === "tcp" ? anim.count > 1 : ATTACK.has(anim.outcome);
+  const single = anim.kind === "tcp" && anim.count === 1; // the steps of a handshake
+  const travel = single || anim.kind === "echo" || anim.outcome === "asked" || anim.outcome === "answered" ? QUICK_MS : TRAVEL_MS;
   const g = svg("g", { class: `packet ${attack ? "packet-attack" : "packet-normal"}` });
   const ghosts = [];
   if (!still) {
@@ -208,7 +216,7 @@ async function animatePacket(layer, geo, anim, opts = {}) {
 
   if (!still) arrivalRing(layer, path[path.length - 1], attack, slow);
 
-  const mark = OUTCOME_MARK[anim.outcome];
+  const mark = (anim.kind === "tcp" ? TCP_MARK : OUTCOME_MARK)[anim.outcome];
   if (mark) {
     const s = markSpot(geo, anim.to, anim.outcome === "intercepted" || anim.outcome === "kept");
     const m = svg("g", { class: `packet-mark ${mark.cls}` });
