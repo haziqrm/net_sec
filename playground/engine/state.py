@@ -112,7 +112,8 @@ class Frame:
     """One frame on the wire and the hosts whose network card saw it.
 
     ``src`` and ``dst`` are addresses (``dst`` may be ``BROADCAST``) and ``kind`` the
-    protocol. ``segment`` is set on TCP frames. ``fate`` says what a host that intercepted it did: forwarded or dropped.
+    protocol. ``fate`` says what a host that intercepted it did: forwarded or dropped.
+    ``segment`` is set on TCP frames. ``batch`` is shared by the frames of one flood.
     """
 
     src: str
@@ -123,6 +124,7 @@ class Frame:
     encrypted: bool = False
     fate: str = ""
     segment: Optional[Segment] = None
+    batch: Optional[int] = None
 
 
 CHANGED = "changed ethernet address"  # the one kind of alarm there is

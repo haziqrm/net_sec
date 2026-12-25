@@ -25,6 +25,9 @@ class Event:
     received traffic next: its destination, or the gateway on the way there. ``encrypted``
     marks events about encrypted traffic, whose ``payload`` is only ciphertext. ``monitor``
     are the checks an address monitor made on an ARP reply, on a network that has one.
+    For TCP, ``count`` is how many packets or connections it is about, ``kept`` how many of
+    them a server kept a place for, and ``source`` who the packets said they were from, if
+    that was not the sender.
     """
 
     kind: str
@@ -39,3 +42,6 @@ class Event:
     hop: Optional[str] = None
     encrypted: bool = False
     monitor: tuple[Step, ...] = ()
+    count: int = 1
+    kept: int = 0
+    source: Optional[str] = None

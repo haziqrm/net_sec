@@ -51,7 +51,8 @@ def describe(s: Segment) -> str:
     return f"{s.flags} port {s.port} seq {s.seq}{ack}" + (f" {s.data!r}" if s.data else "")
 
 
-def carry(net: Network, sender_name: str, source_ip: str, dest_ip: str, segment: Segment) -> Network:
+def carry(net: Network, sender_name: str, source_ip: str, dest_ip: str, segment: Segment,
+          batch: Optional[int] = None) -> Network:
     """Put a segment on the wire. ``source_ip`` is who it says it is from.
 
     The sender's card sees it, and so does the host at ``dest_ip``. Nobody else does.
@@ -60,10 +61,11 @@ def carry(net: Network, sender_name: str, source_ip: str, dest_ip: str, segment:
     if sender.on_lan or (dest is not None and dest.on_lan):
         raise ValueError("TCP on the local network is not available yet.")
     seen = frozenset({sender_name} | ({dest.name} if dest else set()))
-    return net.with_frame(Frame(source_ip, dest_ip, TCP, describe(segment), seen, segment=segment))
+    return net.with_frame(Frame(source_ip, dest_ip, TCP, describe(segment), seen, segment=segment, batch=batch))
 
 
-def receive_syn(net: Network, server: Host, source_ip: str, port: int, seq: int) -> tuple[Network, Optional[HalfOpen], Event]:
+def receive_syn(net: Network, server: Host, source_ip: str, port: int, seq: int,
+                batch: Optional[int] = None) -> tuple[Network, Optional[HalfOpen], Event]:
     """Have a listening ``server`` take a SYN: keep a half-open connection, or drop it if full.
 
     It answers ``source_ip``, whoever really sent the SYN.
@@ -73,14 +75,15 @@ def receive_syn(net: Network, server: Host, source_ip: str, port: int, seq: int)
     trace = (Step(f"{server.name} listens on port {port}", True),
              Step("half-open connections", f"{used} of {stack.queue_size}"),
              Step("there is room for another", room))
-    about = {"host": server.name, "ip": source_ip}
+    client = net.host_by_ip(source_ip)
+    about = {"host": server.name, "ip": source_ip, "src": server.name, "dst": client.name if client else None}
     if not room:
         text = f"{server.name} has no room for another half-open connection: SYN from {source_ip} dropped"
         return net, None, Event("syn_dropped", text, trace=(*trace, Step("decision", "DROP")), **about)
     entry = HalfOpen(source_ip, port, client_next=seq + 1, server_seq=stack.next_isn)
     net = net.with_host(replace(server, tcp=replace(
         stack, half_open=(*stack.half_open, entry), next_isn=stack.next_isn + stack.isn_step)))
-    net = carry(net, server.name, server.ip, source_ip, Segment(port, "SYN/ACK", entry.server_seq, entry.client_next))
+    net = carry(net, server.name, server.ip, source_ip, Segment(port, "SYN/ACK", entry.server_seq, entry.client_next), batch)
     text = f"{server.name} answers {source_ip} and waits for the last ACK"
     return net, entry, Event("half_open", text, trace=(*trace, Step("decision", "KEEP and answer")), **about)
 
@@ -151,16 +154,17 @@ def send_syn(net: Network, sender_name: str, dest_ip: str, port: int,
         sources = random_sources(net, count)
     else:
         sources = (source_ip or sender.ip,) * count
-    kept = 0
+    kept, batch = 0, len(net.frames)  # no other flood starts at the same frame
     for source in sources:
-        net = carry(net, sender_name, source, dest_ip, Segment(port, "SYN", CLIENT_SEQ))
+        net = carry(net, sender_name, source, dest_ip, Segment(port, "SYN", CLIENT_SEQ), batch)
         if listening(server, port):
-            net, entry, _ = receive_syn(net, net.host(server.name), source, port, CLIENT_SEQ)
+            net, entry, _ = receive_syn(net, net.host(server.name), source, port, CLIENT_SEQ, batch)
             kept += entry is not None
         elif server is not None:
-            net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1))
+            net = carry(net, server.name, server.ip, source, Segment(port, "RST", 0, CLIENT_SEQ + 1), batch)
     sent = f"{count} SYN{'' if count == 1 else 's'} sent to {dest_ip} port {port}"
-    about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip}
+    about = {"src": sender_name, "dst": server.name if server else None, "ip": dest_ip, "count": count,
+             "kept": kept, "source": None if source_ip == sender.ip else source_ip}
     if server is None:
         return net, (Event("syn_no_host", f"{sent}: no answer", trace=(
             Step(f"a host has the address {dest_ip}", False),), **about),)
@@ -222,5 +226,5 @@ def tick(net: Network) -> Result:
         if gone:
             text = f"{host.name} gives up on {gone} half-open connection{'' if gone == 1 else 's'}"
             events.append(Event("expired", text, host.name,
-                                (Step("ticks it waits for the last ACK", str(host.tcp.lifetime)),)))
+                                (Step("ticks it waits for the last ACK", str(host.tcp.lifetime)),), count=gone))
     return net, tuple(events)

@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
-from playground.engine.state import BROADCAST, Host, Network
+from playground.engine.state import BROADCAST, Frame, Host, Network
 from playground.levels.level import PROTECT, Defence, Level, possessive
 from playground.shell.commands.arp import ip_key
 from playground.shell.registry import COMMANDS, EXIT_MARKER
@@ -267,12 +267,30 @@ def frames_json(net: Network, player: str) -> List[Json]:
     """Every frame the player's network card saw, oldest first, numbered from 1.
 
     That is broadcasts, frames delivered to it (also those meant for someone else) and
-    frames it sent. A frame passed on is listed once, with what happened to it.
+    frames it sent. A frame passed on is listed once, with what happened to it. The packets
+    of a flood that differ in nothing but their source are listed once, where the first was.
     """
-    seen = [f for f in net.frames if player in f.seen_by]
+    rows: Dict[Any, List[Frame]] = {}
+    for at, f in enumerate(net.frames):
+        if player in f.seen_by:
+            rows.setdefault(at if f.batch is None else (f.batch, f.dst, f.segment), []).append(f)
     return [{"n": n, "src": f.src, "dst": f.dst, "type": f.kind, "payload": f.payload,
-             "broadcast": f.dst == BROADCAST, "encrypted": f.encrypted, "fate": f.fate or None}
-            for n, f in enumerate(seen, start=1)]
+             "broadcast": f.dst == BROADCAST, "encrypted": f.encrypted, "fate": f.fate or None,
+             **segment_json(same)}
+            for n, same in enumerate(rows.values(), start=1) for f in same[:1]]
+
+
+def segment_json(same: List[Frame]) -> Json:
+    """What a TCP frame has beside the rest, and nothing for any other.
+
+    ``count`` is there for more than one packet, and ``sources`` if they claim different ones.
+    """
+    s = same[0].segment
+    if s is None:
+        return {}
+    sources = len({f.src for f in same})
+    return {"port": s.port, "flags": s.flags, "seq": s.seq, "ack": s.ack, "data": s.data or None,
+            **({"count": len(same)} if len(same) > 1 else {}), **({"sources": sources} if sources > 1 else {})}
 
 
 def monitor_json(net: Network) -> Optional[Json]:
