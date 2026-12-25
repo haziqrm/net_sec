@@ -67,6 +67,12 @@ python -m pytest
 
 The tests include a full play-through of Level 1 through the HTTP API (`tests/test_api_golden.py`) and safety tests that check no command can reach the real system (`tests/test_shell_safe.py`, `tests/test_api_safety.py`).
 
+`tests/test_pinned_responses.py` keeps ARP Levels 1 to 6 as they are: it plays thousands of command sequences and compares every response with digests stored in `tests/pinned_responses.json`. If you change one of these levels on purpose, write the digests again and commit them with the change:
+
+```bash
+python -m tests.test_pinned_responses
+```
+
 Check the colour contrast of the theme (exits non-zero if a pair is below its minimum):
 
 ```bash
