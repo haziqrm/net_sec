@@ -169,6 +169,8 @@ class Network:
     timeouts: tuple[str, ...] = ()  # hosts whose connection failed, once for each failure
     monitor: Optional[Monitor] = None  # most networks have none
     refused: tuple[tuple[str, str], ...] = ()  # TCP connections that failed, as (host, reason)
+    # How the last try of each client went, by (client, address, port): "" if it connected, or the reason.
+    tried: Mapping[tuple[str, str, int], str] = field(default_factory=dict)
 
     def host(self, name: str) -> Optional[Host]:
         """Look up a host by name."""
@@ -201,6 +203,10 @@ class Network:
     def with_refusal(self, name: str, reason: str) -> Network:
         """Return a copy that remembers why ``name`` could not connect."""
         return replace(self, refused=(*self.refused, (name, reason)))
+
+    def with_try(self, client: str, ip: str, port: int, reason: str = "") -> Network:
+        """Return a copy that remembers how ``client``'s last try to connect there went."""
+        return replace(self, tried={**self.tried, (client, ip, port): reason})
 
     def lan(self) -> tuple[Host, ...]:
         """The hosts on the local network: those a broadcast reaches."""

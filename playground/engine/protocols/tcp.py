@@ -113,7 +113,8 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
                     src=client_name, dst=server.name if server else None, ip=dest_ip),)
 
     def fail(net: Network, reason: str, text: str) -> Result:
-        net = net.with_timeout(client_name).with_refusal(client_name, reason)
+        net = net.with_timeout(client_name).with_refusal(client_name, reason).with_try(
+            client_name, dest_ip, port, reason)
         return net, (*events, Event("connect_failed", f"{client_name} could not connect to {dest_ip}: {text}",
                                     client_name, (Step(f"{client_name} got a SYN/ACK", False),),
                                     src=client_name, dst=server.name if server else None, ip=dest_ip))
@@ -129,6 +130,7 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
         return fail(net, QUEUE_FULL, "no answer")
     net = carry(net, client_name, client.ip, dest_ip, Segment(port, "ACK", entry.client_next, entry.server_seq + 1))
     net, _ = receive_ack(net, net.host(server.name), client.ip, port, entry.server_seq + 1)
+    net = net.with_try(client_name, dest_ip, port)
     trace = (Step(f"{server.name} was waiting for {client.ip}", True),
              Step("the ACK has the number the server sent, plus one", True), Step("decision", "OPEN"))
     return net, (*events, Event("connected", f"{client_name} is connected to {server.name} on port {port}",

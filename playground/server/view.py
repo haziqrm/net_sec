@@ -151,10 +151,18 @@ def flow_states(net: Network, level: Level) -> List[Json]:
     ``state`` is normal, poisoned (its next frame comes to you) or intercepted (one has).
     ``lost`` says that it does not get to its destination: you keep it, or it is the
     answer to a request that you keep.
+    A TCP connection is waiting (not tried yet), connected or refused, by its last try, and
+    has the ``reason`` it was refused for.
     """
     out = []
     me = net.host(level.attacker)
     for f in level.flows():
+        if f.port is not None:
+            reason = net.tried.get((f.src, f.hop, f.port))
+            state = "waiting" if reason is None else "refused" if reason else "connected"
+            out.append({"src": f.src, "dst": f.dst, "via": f.via, "state": state, "answers": False,
+                        "lost": False, "reason": reason or None})
+            continue
         sender = net.host(f.via)
         state = "normal"
         if sender.arp_table.get(f.hop) == me.mac:
@@ -170,25 +178,28 @@ def flow_states(net: Network, level: Level) -> List[Json]:
     return out
 
 
+TCP_STATES = ("waiting", "connected", "refused")
+
 # When flows share a cable, it shows the first of these that applies.
-LINK_ORDER = ("intercepted", "poisoned", "normal", "bypassed", "idle")
+LINK_ORDER = ("intercepted", "poisoned", "refused", "connected", "waiting", "normal", "bypassed", "idle")
 
 
 def link_states(net: Network, level: Level) -> List[Json]:
     """The state of every cable, by link id, from what the level's flows do on it.
 
     A diverted flow marks the cables to you. If you pass it on, it is normal traffic from
-    there; if you keep it, the cables it no longer reaches are ``bypassed``. The label
-    names an attack on your own cable, and a bypassed cable.
+    there; if you keep it, the cables it no longer reaches are ``bypassed``. A TCP connection
+    marks its cables with its own state. The label names an attack on your own cable, and a
+    bypassed or refused one.
     """
     states: Dict[str, set] = {link_id: {"idle"} for link_id, _, _ in level.links}
     kept = False
     for flow in flow_states(net, level):
         usual = _cables(level, flow["src"], flow["dst"])
         used: List[str] = []
-        if flow["state"] == "normal":
+        if flow["state"] in ("normal", *TCP_STATES):
             for link_id in usual:
-                states[link_id].add("normal")
+                states[link_id].add(flow["state"])
             continue
         if flow["state"] != "none":
             used = _cables(level, flow["src"], level.attacker)
@@ -205,7 +216,7 @@ def link_states(net: Network, level: Level) -> List[Json]:
     for link_id, a, b in level.links:
         state = next(s for s in LINK_ORDER if s in states[link_id])
         label = None
-        if state == "bypassed" or (state == "poisoned" and level.attacker in (a, b)):
+        if state in ("bypassed", "refused") or (state == "poisoned" and level.attacker in (a, b)):
             label = state
         elif state == "intercepted" and level.attacker in (a, b):
             label = INTERCEPT_LABEL if kept else state
@@ -223,7 +234,7 @@ def status_json(net: Network, level: Level, goal_met: bool) -> Json:
 
 
 def _flow_status(net: Network, level: Level, goal_met: bool) -> Json:
-    """What the traffic is doing. ``state`` is goal, poisoned, defended or normal."""
+    """What the traffic is doing. ``state`` is goal, poisoned, defended, refused or normal."""
     flows = flow_states(net, level)
     taken = [f for f in flows if f["state"] == "intercepted"]
     fooled = next((f for f in flows if f["state"] == "poisoned"), None)
@@ -237,11 +248,27 @@ def _flow_status(net: Network, level: Level, goal_met: bool) -> Json:
     if fooled:
         return {"state": "poisoned", "text": f"{_cap(fooled['via'])} poisoned, its {fooled['dst']} "
                                              "traffic now comes to you"}
+    tcp = [f for f in flows if f["state"] in TCP_STATES]
+    # The one that was refused, if any; before anyone has tried, a defence has the word.
+    shown = next((f for f in tcp if f["state"] == "refused"), tcp[0] if tcp else None)
+    if shown and (goal_met or shown["state"] != "waiting" or not level.defence):
+        client, server = level.say(shown["src"]), level.say(shown["dst"])
+        text = {"waiting": f"{client} has not connected to {server} yet", "refused": f"{client} was refused by {server}",
+                "connected": f"{client} is connected to {server}"}[shown["state"]]
+        return {"state": "goal" if goal_met else "refused" if shown["state"] == "refused" else "normal",
+                "text": f"Goal reached, {text}" if goal_met else _cap(text)}
     if level.defence:
         return {"state": "defended", "text": level.defence.status}
     if flows:
         return {"state": "normal", "text": f"Normal, {flows[0]['src']} talking to {flows[0]['dst']}"}
     return {"state": "normal", "text": "Normal"}
+
+
+def tcp_flows_json(net: Network, level: Level) -> Json:
+    """The level's TCP connections and how each went last; no key at all without any."""
+    out = [{key: f[key] for key in ("src", "dst", "state", "reason")}
+           for f in flow_states(net, level) if f["state"] in TCP_STATES]
+    return {"flows": out} if out else {}
 
 
 def topology(net: Network, level: Level) -> Json:
@@ -402,6 +429,7 @@ def snapshot(session: Session, level: Level, prev: Optional[Network] = None) -> 
         "teaching_view": True,
         "clock": net.clock,
         **tcp_json(net, level),
+        **tcp_flows_json(net, level),
     }, undiscovered(session))
     # A frame or an alarm may repeat an address the player typed; the map does not show it for that.
     if snap["monitor"]:

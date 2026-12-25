@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, FrozenSet, Mapping, Optional, Tuple
 
-from playground.engine.actions import Action, SendTraffic
+from playground.engine.actions import Action, Connect, SendTraffic
 from playground.engine.protocols.icmp import next_hop
 from playground.engine.state import Monitor, Network
 from playground.shell.session import Session
@@ -154,6 +154,8 @@ class Flow:
 
     ``via`` is the host whose ARP table decides where it goes on the LAN, and ``hop`` the
     address it looks up there. ``answers`` marks the way back of a connection.
+    ``port`` is set on a TCP connection, from a client to a server; no ARP table is in it, so
+    ``via`` is empty and ``hop`` is the server's address.
     """
 
     src: str
@@ -161,6 +163,7 @@ class Flow:
     via: str
     hop: str
     answers: bool = False
+    port: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -268,6 +271,10 @@ class Level:
         net = self.scenario()
         out = []
         for a in self.scheduled:
+            if isinstance(a, Connect):
+                server = net.host_by_ip(a.dest_ip)
+                if server is not None:
+                    out.append(Flow(a.client, server.name, "", a.dest_ip, port=a.port))
             if not isinstance(a, SendTraffic):
                 continue
             hop, dest = next_hop(net, a.sender, a.dest_ip), net.host_by_ip(a.dest_ip)
