@@ -235,7 +235,7 @@ const NetworkMap = forwardRef(function NetworkMap({ snap, tipHost, spot }, ref) 
           <ArpCard key={h.id} host={stateOf[h.name]} isYou={h.id === snap.player} p={geo.pos[h.id]}
             at={geo.plan ? geo.plan.cards[h.id] : undefined} lit={!!spot && spot.includes(`arp:${h.name}`)} />
         ))}
-        {you && <CapturedCounter p={you} plan={geo.plan} count={snap.captured_count} lit={!!spot && spot.includes("counter")} />}
+        {you && snap.captured_count !== undefined && <CapturedCounter p={you} plan={geo.plan} count={snap.captured_count} lit={!!spot && spot.includes("counter")} />}
       </g>
       {snap && <Tags snap={snap} geo={geo} />}
       <g id="layer-packets" ref={packets} />

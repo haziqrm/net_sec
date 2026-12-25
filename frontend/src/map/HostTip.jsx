@@ -59,9 +59,10 @@ function TipContent({ snap, name }) {
       {host.mac && <Field label="MAC" value={host.mac} />}
       {isYou ? (
         <>
-          <div className="tip-head">your ARP table</div>
-          <ArpList host={host} />
-          <Field label="captured" value={`${count} packet${count === 1 ? "" : "s"}`} />
+          {/* ARP is for a local network: a host on none has no table to show. */}
+          {host.mac && <div className="tip-head">your ARP table</div>}
+          {host.mac && <ArpList host={host} />}
+          {count !== undefined && <Field label="captured" value={`${count} packet${count === 1 ? "" : "s"}`} />}
         </>
       ) : host.mac && (
         <>
