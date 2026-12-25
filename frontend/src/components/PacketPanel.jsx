@@ -20,13 +20,16 @@ function Segment({ frame: f }) {
   );
 }
 
+/** The class of a cell with a long address in it. @param {string} ip */
+const fit = (ip) => (ip.length > 13 ? "is-long" : undefined);
+
 /** @param {{frame: import("../types").Frame}} props */
 function Row({ frame: f }) {
   return (
     <tr className={[f.broadcast && "is-broadcast", f.fate && "is-taken", f.encrypted && "is-encrypted"].filter(Boolean).join(" ")}>
       <td>{f.n}</td>
-      <td>{f.sources > 1 ? `${f.sources} sources` : f.src}</td>
-      <td>{f.broadcast ? <span className="chip">broadcast</span> : f.dst}</td>
+      {f.sources > 1 ? <td>{f.sources} sources</td> : <td className={fit(f.src)}>{f.src}</td>}
+      <td className={f.broadcast ? undefined : fit(f.dst)}>{f.broadcast ? <span className="chip">broadcast</span> : f.dst}</td>
       {f.flags ? <Segment frame={f} /> : (
         <>
           <td>{f.type}</td>
