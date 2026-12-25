@@ -138,8 +138,9 @@ def connect(net: Network, client_name: str, dest_ip: str, port: int) -> Result:
 
 
 def random_sources(net: Network, count: int) -> tuple[str, ...]:
-    """``count`` different made-up addresses: the same ones for the same seed and clock."""
-    rng = random.Random(f"{net.seed}/{net.clock}")
+    """``count`` different made-up addresses. The same history gives the same ones, but no two
+    floods share theirs: the packets sent so far count too."""
+    rng = random.Random(f"{net.seed}/{len(net.frames)}")
     return tuple(str(RANDOM_NETWORK[n]) for n in rng.sample(range(1, RANDOM_NETWORK.num_addresses - 1), count))
 
 

@@ -140,9 +140,21 @@ def test_random_sources_differ_and_can_be_repeated():
     assert len(set(sources)) == 100
     assert all(ipaddress.IPv4Address(ip) in ipaddress.IPv4Network("198.18.0.0/15") for ip in sources)
     assert random_sources(build_network(SPEC), 100) == sources
-    assert random_sources(replace(net, seed=1), 100) != sources != random_sources(replace(net, clock=1), 100)
+    assert random_sources(replace(net, seed=1), 100) != sources
     flood, _ = apply(net, SendSyn("attacker", SERVER, 80, RANDOM_SOURCE, 5))
     assert tuple(f.src for f in flood.frames if f.segment.flags == "SYN") == random_sources(net, 5)
+
+
+def test_no_two_random_floods_share_their_sources():
+    floods = []
+    for _ in range(2):  # the same history twice
+        net = build_network(SPEC)
+        for count in (12, 1, 12, 100):  # all in one tick
+            before = len(net.frames)
+            net, _ = apply(net, SendSyn("attacker", SERVER, 80, RANDOM_SOURCE, count))
+            floods.append(tuple(f.src for f in net.frames[before:] if f.segment.flags == "SYN"))
+    assert floods[:4] == floods[4:] and net.clock == 0
+    assert len({ip for flood in floods[:4] for ip in flood}) == 125
 
 
 def test_no_host_has_an_address_in_the_random_range():
