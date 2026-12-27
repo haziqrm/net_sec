@@ -61,7 +61,7 @@
   font-size: 0.36rem;
   text-align: center;
 }
-.start-error { min-height: 1.3em; margin: 0.14rem 0; }
+.start-error { min-height: 1.3em; margin: 0.14rem 0; text-align: center; }
 .start-note { margin: 0.4rem 0 0; color: var(--chrome); font-size: 0.2rem; line-height: 1.4; text-align: center; }
 
 /* ----- main menu ----- */
