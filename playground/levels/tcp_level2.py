@@ -7,6 +7,7 @@ turned on the customer. A block never expires here, which is a simplification.
 
 from __future__ import annotations
 
+from playground.engine.edits import SetTcp
 from playground.levels.level import PREVENT, Bonus, Defence, GoalStep, Intro, Summary
 from playground.levels.tcp_shop import CUSTOMER_IP, SERVER_IP, shop_level
 
@@ -53,6 +54,8 @@ TCP_LEVEL_2 = shop_level(
         rejected="{host} has blocked {ip} and drops every packet from it.",
         why=f"The server lets one address hold {SOURCE_LIMIT} half-open connections. If it asks for another, the "
             "server blocks the address and drops every later packet from it.",
+        on=(SetTcp("server", "source_limit", SOURCE_LIMIT),),
+        off=(SetTcp("server", "source_limit", None),),
     ),
     summary=Summary(
         attack="You gave every packet a different source address, so no address ever held too many half-open "

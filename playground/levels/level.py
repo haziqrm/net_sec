@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, FrozenSet, Mapping, Optional, Tuple
 
 from playground.engine.actions import Action, Connect, SendTraffic
+from playground.engine.edits import Edit
 from playground.engine.protocols.icmp import next_hop
 from playground.engine.state import Monitor, Network
 from playground.shell.session import Session
@@ -103,7 +104,8 @@ class Defence:
     the message when it stops a forged reply, with ``{host}`` and ``{ip}`` filled in; a
     defence that never does leaves it empty. ``alarmed`` goes in front of the line under the
     map once a monitor has raised an alarm. ``unread`` is a pointer for the player who has
-    captured encrypted traffic and passed it on.
+    captured encrypted traffic and passed it on. ``on`` are the edits that turn it on, which hold
+    for as long as it is in force, and ``off`` those that turn it off.
     """
 
     name: str
@@ -114,6 +116,8 @@ class Defence:
     rejected: str = ""
     alarmed: str = ""
     unread: str = ""
+    on: Tuple[Edit, ...] = ()
+    off: Tuple[Edit, ...] = ()
 
 
 @dataclass(frozen=True)

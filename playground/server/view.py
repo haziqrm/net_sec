@@ -10,9 +10,10 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import replace
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from playground.engine.actions import RANDOM_SOURCE
+from playground.engine.edits import Edit, LockEntry, SetEncryption, SetMonitor, SetTcp
 from playground.engine.events import Event
 from playground.engine.goals import check_goal
 from playground.engine.protocols.link import carries
@@ -234,9 +235,10 @@ def link_states(net: Network, level: Level) -> List[Json]:
 def status_json(net: Network, level: Level, goal_met: bool) -> Json:
     """The line under the map, saying so if a monitor has raised an alarm."""
     status = _flow_status(net, level, goal_met)
-    if level.defence and level.defence.alarmed and check_goal(net, {"type": "monitor_alarm_raised"}):
+    alarmed = next((d.alarmed for d in level.defences if d.alarmed), "")
+    if alarmed and check_goal(net, {"type": "monitor_alarm_raised"}):
         text = status["text"]
-        status["text"] = f"{level.defence.alarmed}: {text[:1].lower()}{text[1:]}"
+        status["text"] = f"{alarmed}: {text[:1].lower()}{text[1:]}"
     return status
 
 
@@ -495,15 +497,32 @@ def arp_changes(before: Network, after: Network) -> List[Json]:
 
 # ----- events and animations ----------------------------------------------
 
+def defence_with(level: Level, mechanism: Callable[[Edit], bool], words: Callable[[Defence], Any]) -> Optional[Defence]:
+    """The level's defence that is turned on by an edit ``mechanism`` accepts.
+
+    One that does not say how it is turned on is told by its ``words``.
+    """
+    return next((d for d in level.defences if (any(map(mechanism, d.on)) if d.on else words(d))), None)
+
+
+def sets_tcp(host: Optional[str], field: str) -> Callable[[Edit], bool]:
+    """Whether an edit is of this setting, on this host (None: on any)."""
+    return lambda e: isinstance(e, SetTcp) and e.field == field and host in (None, e.host)
+
+
 def defence_behind(event: Event, level: Level) -> Optional[Defence]:
     """The defence that decided ``event``: the one that refused a forged reply, raised an
     alarm, blocked an address, answered without keeping a record or kept you from reading what you captured. None if no defence did."""
-    if event.kind in ("rejected", *BLOCKS, *COOKIES):
-        return next((d for d in level.defences if d.rejected), None)
+    if event.kind == "rejected":
+        return defence_with(level, lambda e: isinstance(e, LockEntry) and e.host == event.host, lambda d: d.rejected)
+    if event.kind in BLOCKS:
+        return defence_with(level, sets_tcp(event.host, "source_limit"), lambda d: d.rejected)
+    if event.kind in COOKIES:
+        return defence_with(level, sets_tcp(event.host, "cookies"), lambda d: d.rejected)
     if event.kind == "alarm":
-        return next((d for d in level.defences if d.alarmed), None)
+        return defence_with(level, lambda e: isinstance(e, SetMonitor), lambda d: d.alarmed)
     if event.kind == "intercepted" and event.encrypted:
-        return next((d for d in level.defences if d.label == PROTECT), None)
+        return defence_with(level, lambda e: isinstance(e, SetEncryption), lambda d: d.label == PROTECT)
     return None
 
 
@@ -760,14 +779,14 @@ def _count(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
-def blocklist(level: Level) -> Optional[Defence]:
-    """The defence that keeps a server's blocklist, if the level has one."""
-    return next((d for d in level.defences if d.label == PREVENT and level.show_tcp), None)
+def blocklist(level: Level, host: Optional[str]) -> Optional[Defence]:
+    """The defence that keeps the blocklist of the server ``host``, if it has one."""
+    return defence_with(level, sets_tcp(host, "source_limit"), lambda d: d.label == PREVENT and level.show_tcp)
 
 
 def blocked_says(level: Level, host: str, whose: str) -> str:
     """In the defence's words, that ``host`` has blocked ``whose`` address."""
-    defence = blocklist(level)
+    defence = blocklist(level, host)
     text = defence.rejected if defence else "{host} has blocked {ip}."
     return text.format(host=level.say(host), ip=whose)
 
@@ -812,7 +831,7 @@ def syn_feedback(event: Event, level: Level, new_block: bool = False) -> Json:
         return _fb("warn", f"{_cap(server)} had no room for another half-open connection and dropped {what}.",
                    NOTHING_CHANGED)
     else:
-        full = " because its queue was full" if blocklist(level) else ""
+        full = " because its queue was full" if blocklist(level, event.dst) else ""
         did = f"kept {_count(kept, 'half-open connection')} and dropped {n - kept}{full}" if kept < n \
             else f"kept {'' if n == 1 else 'all '}{_count(n, 'half-open connection')}"
         text = f"{_cap(server)} {did}. It is waiting for " \

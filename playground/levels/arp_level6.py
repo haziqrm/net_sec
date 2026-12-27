@@ -11,6 +11,7 @@ before it goes anywhere.
 from __future__ import annotations
 
 from playground.engine.actions import SendTraffic
+from playground.engine.edits import LockEntry, SetEncryption, UnlockEntry
 from playground.engine.scenarios import (
     ACCOUNTS_IP, GATEWAY_IP, GATEWAY_MAC, INTRANET_IP, RECEPTION_IP, SERVER_IP, whole_office,
 )
@@ -103,6 +104,8 @@ ARP_LEVEL_6 = Level(
         status="Reception's gateway entry is locked.",
         rejected="Rejected: Reception's entry for {ip} is static (locked), so it ignores your reply.",
         why="A static entry is set by hand. The host ignores any ARP reply that contradicts it.",
+        on=(LockEntry("reception", "gateway"),),
+        off=(UnlockEntry("reception", "gateway"),),
     ),
     more_defences=(
         Defence(
@@ -112,6 +115,8 @@ ARP_LEVEL_6 = Level(
             status="",  # the line under the map is the first defence's
             why="Encrypted traffic looks like random data to anyone without the key.",
             unread=ARP_LEVEL_5.goal_steps[1].hints[0],
+            on=(SetEncryption("accounts", True),),
+            off=(SetEncryption("accounts", False),),
         ),
     ),
     wrong_replies={

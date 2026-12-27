@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from playground.engine.actions import SendTraffic
+from playground.engine.edits import LockEntry, UnlockEntry
 from playground.engine.scenarios import GATEWAY_IP, GATEWAY_MAC, SERVER_IP, VICTIM_IP
 from playground.levels.arp_office import COMMANDS_WITH_FORWARD, office_level
 from playground.levels.level import PREVENT, Defence, GoalStep, Intro, Summary
@@ -44,6 +45,8 @@ ARP_LEVEL_3 = office_level(
         status="Defended, the victim's gateway entry is locked",
         rejected="Rejected: the {host}'s entry for {ip} is static (locked), so it ignores your reply.",
         why="A static entry is set by hand. The host ignores any ARP reply that contradicts it.",
+        on=(LockEntry("victim", "gateway"),),
+        off=(UnlockEntry("victim", "gateway"),),
     ),
     scheduled=(SendTraffic("victim", SERVER_IP, DOWNLOAD, FILE),),
     traffic={"victim": "request", "server": "reply"},

@@ -11,6 +11,7 @@ simplified about it is listed in playground/engine/monitor.py.
 from __future__ import annotations
 
 from playground.engine.actions import SendTraffic
+from playground.engine.edits import SetMonitor
 from playground.engine.scenarios import (
     ATTACKER_IP, ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, SERVER_IP, VICTIM_IP, VICTIM_MAC,
 )
@@ -53,6 +54,8 @@ ARP_LEVEL_4 = office_level(
         status="Monitored, victim talking to server",
         alarmed="Alarm",
         why="The monitor compares every ARP reply with its records. This one names a different MAC.",
+        on=(SetMonitor(True),),
+        off=(SetMonitor(False),),
     ),
     scheduled=(SendTraffic("victim", SERVER_IP, REPORT, REPORT_FILE),),
     traffic={"victim": "request", "server": "reply"},

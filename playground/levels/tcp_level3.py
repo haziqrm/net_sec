@@ -8,6 +8,7 @@ queue is full. Links count packets, not bytes.
 
 from __future__ import annotations
 
+from playground.engine.edits import SetTcp
 from playground.levels.level import PREVENT, Defence, GoalStep, Intro, Summary
 from playground.levels.tcp_shop import SERVER_IP, shop_level
 
@@ -55,6 +56,8 @@ TCP_LEVEL_3 = shop_level(
         rejected="{host} answered without keeping a record.",
         why="The server hides what it needs in the number of its answer. Only a final ACK with that number opens a "
             "connection, so there is nothing to remember and no queue to fill.",
+        on=(SetTcp("server", "cookies", True),),
+        off=(SetTcp("server", "cookies", False),),
     ),
     summary=Summary(
         attack="A ping to a broadcast address with the server as the claimed source. Every host on that network "

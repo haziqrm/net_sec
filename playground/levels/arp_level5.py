@@ -6,6 +6,7 @@ The plain text of the traffic is only here: the engine scrambles it before it go
 from __future__ import annotations
 
 from playground.engine.actions import SendTraffic
+from playground.engine.edits import SetEncryption
 from playground.engine.scenarios import GATEWAY_IP, SERVER_IP, VICTIM_IP
 from playground.levels.arp_office import COMMANDS_WITH_FORWARD, office_level
 from playground.levels.level import PROTECT, Defence, GoalStep, Intro, Summary
@@ -51,6 +52,8 @@ ARP_LEVEL_5 = office_level(
         label=PROTECT,
         status="Protected, traffic between the victim and the server is encrypted",
         why="Encrypted traffic looks like random data to anyone without the key.",
+        on=(SetEncryption("victim", True),),
+        off=(SetEncryption("victim", False),),
     ),
     scheduled=(SendTraffic("victim", SERVER_IP, SECRET_REQUEST, SECRET_REPLY, encrypted=True, secret=True),),
     traffic={"victim": "request", "server": "reply"},
