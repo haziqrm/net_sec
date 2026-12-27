@@ -9,7 +9,8 @@ import pytest
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, GATEWAY_MAC, VICTIM_IP
 from playground.server.__main__ import HOST
-from playground.server.app import MAX_LINE, create_app
+from playground.server.app import create_app
+from playground.server.common import MAX_LINE
 from tests.classic import CLASSIC as LEVEL, classic_client
 from tests.client import new_client
 

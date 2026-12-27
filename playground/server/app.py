@@ -32,18 +32,15 @@ from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import Level
 from playground.levels.registry import FULL, MODULES, Module, levels_json, offered, playable
 from playground.logging.store import EventLog, valid_participant
-from playground.server.sessions import Sessions, valid_token
+from playground.server.common import REPLACED, UNKNOWN_LEVEL, CommandIn, session_token
+from playground.server.instructor import instructor_routes, switched_on
+from playground.server.sessions import Sessions
 from playground.server.view import build_example, run_line, snapshot
 from playground.shell.session import Session
 
-MAX_LINE = 200
-NO_SESSION = "This page has no session. Reload it to start one."
 NO_EXAMPLE = "This level has no worked example."
 NO_HINT = "No more hints for that step."
 BAD_PARTICIPANT = "A participant code is 4 to 10 capital letters and digits."
-UNKNOWN_LEVEL = "No such level, or it is not available yet."
-REPLACED = ("This game was restarted from another tab or window, so this page is out of date. "
-            "Press Reset to start again here.")
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 # Shown at / when the frontend has not been built yet.
@@ -53,11 +50,6 @@ BUILD_NEEDED = """<!doctype html><meta charset="utf-8"><title>Build the frontend
 npm ci
 npm run build</pre>
 <p>then reload this page. See the README, "Run the demo".</p>"""
-
-
-class CommandIn(BaseModel):
-    line: str = Field(max_length=MAX_LINE)
-    game: Optional[int] = None  # the game the page is showing; checked when given
 
 
 class ResetIn(BaseModel):
@@ -226,9 +218,14 @@ class Game:
 
 def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
                log: Optional[EventLog] = None, profile: Optional[str] = None,
-               modules: Tuple[Module, ...] = MODULES) -> FastAPI:
-    """The app. ``profile`` (default: the PLAYGROUND_PROFILE setting) limits the levels offered."""
-    modules = offered(profile or os.environ.get("PLAYGROUND_PROFILE") or FULL, modules)
+               modules: Tuple[Module, ...] = MODULES, instructor: Optional[bool] = None) -> FastAPI:
+    """The app. ``profile`` (default: the PLAYGROUND_PROFILE setting) limits the levels offered.
+
+    ``instructor`` (default: the PLAYGROUND_INSTRUCTOR setting) adds the routes for a lecturer.
+    """
+    profile = profile or os.environ.get("PLAYGROUND_PROFILE") or FULL
+    modules = offered(profile, modules)
+    instructor = switched_on(profile, instructor)
     app = FastAPI(title="Security playground", docs_url=None, redoc_url=None, openapi_url=None)
     log = log or EventLog()
     sessions = Sessions(lambda token: Game(level, playable(modules), token, log))
@@ -240,8 +237,7 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
         return participant
 
     def game_for(x_session: str = Header(default=""), x_participant: str = Header(default="")) -> Game:
-        if not valid_token(x_session):
-            raise HTTPException(status_code=400, detail=NO_SESSION)
+        session_token(x_session)
         code = checked(x_participant) if x_participant else None
         game = sessions.get(x_session)
         game.join(code)
@@ -262,7 +258,7 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
 
     @app.get("/api/levels")
     def levels() -> Dict[str, Any]:
-        return levels_json(modules)
+        return {**levels_json(modules), **({"instructor": True} if instructor else {})}
 
     @app.post("/api/reset")
     def reset(body: Optional[ResetIn] = None, game: Game = Depends(game_for)) -> Dict[str, Any]:
@@ -283,6 +279,10 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
     @app.post("/api/example")
     def example(game: Game = Depends(game_for)) -> Dict[str, Any]:
         return game.example()
+
+    if instructor:
+        router, app.state.instructor_sessions = instructor_routes(modules)
+        app.include_router(router)
 
     index_html = dist_dir / "index.html"
 
