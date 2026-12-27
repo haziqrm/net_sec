@@ -237,7 +237,7 @@ Each row has a UTC timestamp, the participant code, the session token (random, o
 | `level_reset` | the participant restarts it: Reset, or after the worked example | |
 | `command` | a line is typed (empty lines are left out) | `line`, `status`, `outcome`: the kinds of event it caused, in order, such as `["sent", "rejected"]` |
 | `forward_toggle` | `forward on` or `forward off` is run | `value`: `on` or `off` |
-| `monitor_alarm` | the monitor raises an alarm (ARP Level 4) | `ip`: the address whose pairing changed, `kind`: `changed` |
+| `monitor_alarm` | the monitor raises an alarm (ARP Level 4) | `ip`: the address whose pairing changed, `kind`: always `changed ethernet address` |
 | `hint_open` | a hint is opened for the first time in a game | `step`, `hint`, from 1 |
 | `example_open` | the worked example is started | |
 | `tour_open`, `briefing_open`, `summary_open` | the interface tour, the briefing card or the summary card is opened | |
