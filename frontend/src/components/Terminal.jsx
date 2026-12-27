@@ -23,12 +23,14 @@ export const PROMPT = "attacker#";
  *   onNextHint: () => void,
  *   hintDisabled: boolean,
  *   readOnly: boolean,
+ *   readOnlyNote?: string,   said instead of the prompt meanwhile
  *   onExample: ?(() => void),   null when the level has no worked example
  *   exampleDisabled: boolean,
  * }} props
  */
 export default function Terminal({
   lines, scrollTick, you, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled,
+  readOnlyNote = "Worked example: use the buttons under the map",
 }) {
   const termRef = useRef(null);
   const outRef = useRef(null);
@@ -120,7 +122,7 @@ export default function Terminal({
               autoCapitalize="off"
               onKeyDown={keyDown}
               disabled={readOnly}
-              placeholder={readOnly ? "Worked example: use the buttons under the map" : undefined}
+              placeholder={readOnly ? readOnlyNote : undefined}
             />
           </form>
         </div>

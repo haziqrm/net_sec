@@ -47,8 +47,13 @@ import { INTERFACE_TOUR, readOnly, stepsFor } from "../tour/steps.js";
 import NetworkMap from "../map/NetworkMap.jsx";
 import HostTip from "../map/HostTip.jsx";
 
-/** How the worked example's lines look: log tag and class, terminal prompt. */
-const EXAMPLE = { tag: "EXAMPLE", cls: "example", prompt: "[example] attacker#" };
+/** What a walkthrough calls itself (a recording may bring its own), and how its lines look:
+ *  its name, the text before the first step, log tag and class, terminal prompt. */
+const EXAMPLE = {
+  name: "Worked example", tag: "EXAMPLE", cls: "example", prompt: "[example] attacker#",
+  intro: "The full solution, on a separate copy of the network. Your own game is unchanged. "
+    + "Press Play to watch it, or Next to go one step at a time.",
+};
 
 // Worked-example pacing, in ms: hold the banner before typing, per typed character,
 // pause after typing, per output line, packet speed (0.5 is half speed), and how long
@@ -142,6 +147,7 @@ export default function LevelScreen({
   const walkSeen = useRef(-1); // furthest frame reached
   const walkPlaying = useRef(false);
   const walkSpeed = useRef("slow"); // worked example: "slow", "normal" or "step"
+  const walkAs = () => (walkData.current && walkData.current.as) || EXAMPLE;
   const walkGen = useRef(0); // bumped on exit or reset, so a step in progress stops
   const inputRef = useRef(null);
   const map = useRef(null); // imperative handle: map.current.animate(animations)
@@ -171,9 +177,9 @@ export default function LevelScreen({
   const logEntry = (line, resp, walk = undefined) => {
     const fb = resp.feedback;
     const example = walk !== undefined;
-    const cls = example ? EXAMPLE.cls : "";
+    const cls = example ? walkAs().cls : "";
     addLog({
-      level: fb.level, cls, walk, cmd: `${example ? EXAMPLE.tag + " " : ""}${PROMPT} ${line}`, text: fb.message,
+      level: fb.level, cls, walk, cmd: `${example ? walkAs().tag + " " : ""}${PROMPT} ${line}`, text: fb.message,
       details: fb.hint ? { hint: fb.hint } : undefined,
     });
     for (const ev of resp.events) {
@@ -286,15 +292,17 @@ export default function LevelScreen({
     return { kind: "caption", step: i + 1, total: data.frames.length, text: "", notes, change, detail };
   };
 
-  /** The banner's title and text at frame `i` of the worked example. */
-  const walkInfo = (i) => {
-    const data = walkData.current;
-    if (i < 0) {
-      return { title: "Worked example",
-               text: "The full solution, on a separate copy of the network. Your own game is unchanged. "
-                 + "Press Play to watch it, or Next to go one step at a time." };
-    }
-    return { title: data.frames[i].title, text: data.frames[i].caption };
+  /** The banner's title and text at frame `i` of the walkthrough. A step without a caption
+   *  says nothing before it runs, and what it showed once it is `done`. */
+  const walkInfo = (i, done = false) => {
+    if (i < 0) return { title: walkAs().name, text: walkAs().intro };
+    const { title, caption, result } = walkData.current.frames[i];
+    return { title: title || `Step ${i + 1}`, text: caption || (done && result) || "" };
+  };
+  /** The hosts frame `i` points out, or null. */
+  const walkSpot = (i) => {
+    const spot = i >= 0 && walkData.current.frames[i].spot;
+    return spot && spot.length ? spot : null;
   };
 
   // Fetch the frames and show the start. It then waits for Next or Play.
@@ -312,11 +320,11 @@ export default function LevelScreen({
     walkGen.current += 1;
     walkSpeed.current = reducedMotion() ? "step" : exampleSpeed();
     replaying.current = true;
-    setWalk({ ...walkInfo(-1), index: -1, total: data.frames.length, playing: false, done: false, speed: walkSpeed.current });
+    setWalk({ ...walkInfo(-1), index: -1, total: data.frames.length, playing: false, done: false, speed: walkSpeed.current, name: walkAs().name });
     setCoach(null);
-    termWrite("--- worked example (your game is unchanged) ---", "term-replay", -1);
+    termWrite(`--- ${walkAs().name.toLowerCase()} (your game is unchanged) ---`, "term-replay", -1);
     scrollTerminal();
-    logNote("Worked example started.", "info", undefined, { cls: EXAMPLE.cls, walk: -1 });
+    logNote(`${walkAs().name} started.`, "info", undefined, { cls: walkAs().cls, walk: -1 });
     setMapView({ snap: data.start, spot: null });
   };
 
@@ -339,10 +347,10 @@ export default function LevelScreen({
     const info = walkInfo(i);
     setWalk((s) => s && { ...s, title: info.title, text: info.text });
     setCoach(null);
-    setMapView((v) => ({ ...v, spot: frame.spot.length ? frame.spot : null }));
+    setMapView((v) => ({ ...v, spot: walkSpot(i) }));
     if (!(await sleep(pace.hold, alive))) return;
     if (pace.type) {
-      const lineId = termEcho("", EXAMPLE.prompt, "term-replay", i, true);
+      const lineId = termEcho("", walkAs().prompt, "term-replay", i, true);
       scrollTerminal();
       for (let k = 1; k <= frame.line.length; k++) {
         termSet(lineId, frame.line.slice(0, k), k < frame.line.length);
@@ -350,7 +358,7 @@ export default function LevelScreen({
         if (!alive()) return;
       }
     } else {
-      termEcho(frame.line, EXAMPLE.prompt, "term-replay", i);
+      termEcho(frame.line, walkAs().prompt, "term-replay", i);
     }
     scrollTerminal();
     setCoach(captionCard(i)); // what the parts of the command mean, if the step says
@@ -363,14 +371,13 @@ export default function LevelScreen({
     logEntry(frame.line, frame, i);
     await animate(frame.animations, { speed: pace.speed, label: frame.packet_label || undefined });
     if (!alive()) return; // reset or exit while the packets moved
-    const spot = frame.spot.length ? frame.spot : null;
-    setMapView({ snap: frame.snapshot, spot });
+    setMapView({ snap: frame.snapshot, spot: walkSpot(i) });
     setCoach(captionCard(i, true));
-    setWalk((s) => s && { ...s, busy: false });
+    setWalk((s) => s && { ...s, busy: false, text: walkInfo(i, true).text });
     if (last) {
-      termWrite("--- end of worked example ---", "term-replay", i);
+      termWrite(`--- end of ${walkAs().name.toLowerCase()} ---`, "term-replay", i);
       scrollTerminal();
-      logNote("Worked example complete", "summary", data.summary, { cls: EXAMPLE.cls, walk: i });
+      logNote(`${walkAs().name} complete`, "summary", data.summary, { cls: walkAs().cls, walk: i });
       setWalk((s) => s && { ...s, done: true, text: data.summary });
     }
   };
@@ -383,9 +390,8 @@ export default function LevelScreen({
     walkIndex.current = i;
     setTermLines((ls) => ls.filter((l) => l.walk === undefined || l.walk <= i));
     setLog((ls) => ls.filter((e) => e.walk === undefined || e.walk <= i));
-    const spot = i >= 0 && data.frames[i].spot.length ? data.frames[i].spot : null;
-    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, spot });
-    const info = walkInfo(i);
+    setMapView({ snap: i < 0 ? data.start : data.frames[i].snapshot, spot: walkSpot(i) });
+    const info = walkInfo(i, true);
     setWalk((s) => s && { ...s, index: i, done: false, title: info.title, text: info.text });
     setCoach(captionCard(i, true));
     scrollTerminal();
@@ -418,11 +424,12 @@ export default function LevelScreen({
     if (!data) return;
     const seen = walkSeen.current + 1;
     const total = data.frames.length;
+    const { name } = walkAs();
     clearWalk();
     setCoach(null);
     setTermLines((ls) => ls.filter((l) => l.walk === undefined));
     setLog((ls) => ls.filter((e) => e.walk === undefined));
-    logNote(`Worked example viewed (${seen === total ? `${total} steps` : `${seen} of ${total} steps`})`, "info");
+    logNote(`${name} viewed (${seen === total ? `${total} steps` : `${seen} of ${total} steps`})`, "info");
     scrollTerminal();
     try {
       const { snapshot } = await calls.state();
