@@ -2,8 +2,8 @@
 about what the page shows and holds.
 
 Drives a headless Chromium browser (Edge or Chrome) through the DevTools protocol,
-using only the standard library. The demo must already be running, except for ``study``,
-which starts a server of its own.
+using only the standard library. The demo must already be running, except for ``study``
+and ``instructor``, which start servers of their own.
 
 Usage:
     python -m tools.capture states  <out_dir>   # four states x two sizes
@@ -30,6 +30,7 @@ Usage:
     python -m tools.capture tcp2    <out_dir>   # TCP Level 2: the blocklist and both ways round it
     python -m tools.capture tcp3    <out_dir>   # TCP Level 3: the links, the amplifier and the ping that wins
     python -m tools.capture study   <out_dir>   # the study profile offers its own levels only (starts its own server)
+    python -m tools.capture instructor <out_dir>  # Instructor Mode, off and on (starts its own servers)
 
 Options:
     --url URL          demo address (default http://127.0.0.1:8002/, a server just for the
@@ -213,7 +214,7 @@ class Page:
     def ready(self):
         """Wait until the screen is drawn and, on a level, the level has arrived."""
         if not self.wait_for("""document.readyState === 'complete' && !!document.querySelector('#root > *') && window.__pending === 0
-              && (!!document.getElementById('screen-start') || !/^#\\/\\w+\\/\\d+$/.test(location.hash)
+              && (!!document.getElementById('screen-start') || !/^#\\/(instructor\\/)?\\w+\\/\\d+$/.test(location.hash)
                   || !!document.querySelector('#command-panel .command'))"""):
             print("       the page was not ready after 20 s")
 
@@ -2860,13 +2861,14 @@ def run_tcp3(page, out):
 
 # ----- study: the levels the study profile offers ------------------------------------
 
-def serve(profile):
-    """A server of our own on a free port, with this profile; returns (process, address)."""
+def serve(profile, **settings):
+    """A server of our own on a free port, with this profile and any other settings of the
+    environment; returns (process, address)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     proc = subprocess.Popen([sys.executable, "-m", "playground.server", "--port", str(port)],
-                            env={**os.environ, "PLAYGROUND_PROFILE": profile},
+                            env={**os.environ, "PLAYGROUND_PROFILE": profile, **settings},
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url = f"http://127.0.0.1:{port}/"
     for _ in range(75):
@@ -2876,7 +2878,7 @@ def serve(profile):
         except OSError:
             time.sleep(0.2)
     proc.kill()
-    sys.exit("The study server did not start")
+    sys.exit("The server did not start")
 
 
 def run_study(page, out):
@@ -3031,9 +3033,309 @@ def run_menu(page, out):
     return 1 if failures else 0
 
 
+# ----- instructor: a lecturer's own game -----------------------------------------------
+
+# Every request the page makes and every answer it gets, from the start of each page load.
+WATCH = """window.__sent = []; { const f = window.fetch; window.fetch = async (url, o = {}) => {
+      const r = await f(url, o); window.__sent.push([String(url), Object.keys(o.headers || {}), await r.clone().text()]); return r; }; }"""
+# What the browser keeps, apart from this tab's token.
+KEPT = """JSON.stringify([Object.entries(sessionStorage).filter(([k]) => k !== 'session.token').sort(), Object.entries(localStorage).sort()])"""
+# What a student has in this tab: a code, a won level, the module played last, a card that was read.
+STUDENT = {"participant": "TEST01", "progress.v1": '["arp-1"]', "module.last": "tcp", "intro.seen": '["arp-1"]'}
+# The traffic a lecturer must never see either, when the encryption is off.
+SECRETS = [text for n in (5, 6) for a in LEVELS[n].scheduled if a.secret for t in (a.payload, a.reply) for text in (t, scramble(t))]
+SECRET_LEAKS = "%s.filter(t => document.documentElement.outerHTML.includes(t))" % json.dumps(SECRETS)
+# Where the map and its hosts are, to see whether any of it moves.
+MAP_AT = """JSON.stringify([document.querySelector('.map-panel'), document.getElementById('command-panel'), ...document.querySelectorAll('.node-plate')]
+      .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 2) / 2); }))"""
+# Panels that cover each other, stick out of the column or leave the window. Panels joined to
+# the one above share its border.
+PILED = """(() => { const bad = [], rem = parseFloat(getComputedStyle(document.documentElement).fontSize), at = (e) => e.getBoundingClientRect();
+      const left = [...document.querySelectorAll('.stage-left > section')], stage = at(document.querySelector('.stage'));
+      left.forEach((e, i) => { if (!i) return; const over = at(left[i - 1]).bottom - at(e).top;
+        const joined = i > 1 && e.id !== 'command-panel'; if (over > (joined ? 0.03 * rem + 1 : 0.5)) bad.push(`${e.id} covers ${over}px above it`); });
+      if (at(left[left.length - 1]).bottom > stage.bottom + 0.5) bad.push('the panels stick out of the column');
+      if (at(document.querySelector('.terminal-box')).height < 1.5 * rem) bad.push('the terminal is squashed');
+      const p = document.getElementById('instructor-panel'); if (p) { const r = at(p);
+        if (r.right > innerWidth || r.bottom > innerHeight) bad.push(`the panel leaves the window: ${[r.right, r.bottom, innerWidth, innerHeight]}`);
+        for (const q of ['.map-panel', '.terminal-box', '.controls', '.stage-left']) { const o = at(document.querySelector(q));
+          if (r.left < o.right - 0.5 && o.left < r.right - 0.5 && r.top < o.bottom - 0.5 && o.top < r.bottom - 0.5) bad.push('the panel covers ' + q); }
+        const page = document.getElementById('instructor-page'); if (page.scrollWidth > page.clientWidth) bad.push('the panel scrolls sideways');
+        for (const b of p.querySelectorAll('button')) if (b.scrollWidth > b.clientWidth + 1) bad.push('cut off: ' + b.textContent); }
+      return bad; })()"""
+
+
+def run_instructor(page, out):
+    """What a lecturer has, and that a student never sees it nor is changed by it."""
+    failures = []
+
+    def check(cond, what):
+        print(("  ok   " if cond else "  FAIL ") + what)
+        if not cond:
+            failures.append(what)
+
+    def text(selector):
+        return page.eval(f"[...document.querySelectorAll({json.dumps(selector)})].map(e => e.textContent.replace(/\\s+/g, ' ').trim())")
+
+    def idle(wait_s=0.15):
+        time.sleep(wait_s)
+        page.wait_for("window.__pending === 0", 10)
+        time.sleep(0.1)
+
+    def press(element_id):
+        page.eval(f"document.getElementById('{element_id}').click(); 1")
+        idle()
+
+    def heard():
+        """Keep what this page load sent and was answered."""
+        sent.extend(page.eval("window.__sent.splice(0)") or [])
+
+    def enter(at):
+        """Open an address as a tab in which a student has played, with a participant code."""
+        heard()
+        page.eval(f"history.replaceState(null, '', '{at}'); 1")
+        page.reload(0.8)
+
+    def as_student():
+        page.open("dark", w, h, at="#/")
+        page.eval("Object.entries(%s).forEach(([k, v]) => sessionStorage.setItem(k, v)); window.__sent = []; 1" % json.dumps(STUDENT))
+
+    def live():
+        """The lecturer's live game as the server has it."""
+        return page.eval(f"fetch('/api/instructor/state', {SESSION}).then(r => r.json()).then(r => JSON.stringify([r.snapshot, r.edits, r.game]))")
+
+    def look(where):
+        bad = page.eval(PILED) + page.eval(SHOP_CROWDED)
+        check(bad == [], f"{where}: nothing overlaps or is cut off {bad if bad else ''}")
+        px = page.eval(SHOP_SMALLEST)
+        check(px >= 10.7, f"{where}: the map's smallest text is {px:.2f}px")
+
+    every = [(m, n, level) for m, levels in (("arp", LEVELS), ("tcp", {1: TCP_LEVEL, 2: TCP_LEVEL_2, 3: TCP_LEVEL_3}))
+             for n, level in levels.items()]
+    sent, data = [], tempfile.mkdtemp(prefix="capture-data-")
+    page.dt.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+    off, off_url = serve("full", PLAYGROUND_INSTRUCTOR="", PLAYGROUND_DATA=data)
+    on, on_url = serve("full", PLAYGROUND_INSTRUCTOR="1", PLAYGROUND_DATA=data)
+    try:
+        page = Page(page.dt, off_url)
+        page.dt.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
+        for w, h in ((1280, 720), (1920, 1080)):
+            size = f"{w}x{h}"
+            print(size)
+
+            # Off: nothing of it is there.
+            page.url = off_url
+            as_student()
+            check(page.eval("!document.getElementById('menu-instructor')"), "off: no button on the menu")
+            for at in ("#/instructor", "#/instructor/arp/1"):
+                enter(at)
+                r = page.eval("({hash: location.hash, asked: window.__sent.filter(s => s[0].includes('/api/instructor')).length, menu: !!document.getElementById('menu-play')})")
+                check(r == {"hash": "#/", "asked": 0, "menu": True}, f"off: {at} leads to the menu, without asking the server ({r})")
+
+            # On: the button, and every built level.
+            page.url = on_url
+            sent.clear()
+            page.open("dark", w, h, at="#/")
+            check(page.eval("document.getElementById('menu-instructor')?.getAttribute('href')") == "#/instructor"
+                  and [t.lower() for t in text(".menu-actions > *")] == ["play", "instructor mode", "settings"], "on: the button is on the menu, between Play and Settings")
+            page.shot(os.path.join(out, f"{size}-menu.png"))
+            page.open("dark", w, h, at="#/instructor", start=True)
+            check(page.eval("!document.getElementById('screen-start') && !!document.getElementById('screen-instructor')"),
+                  "a new tab goes straight to the level selection, without the start screen")
+            as_student()
+            before = page.eval(KEPT)
+            enter("#/instructor")
+            cards = page.eval("[...document.querySelectorAll('.level-card')].map(e => [e.id, e.querySelector('.level-badge').textContent, e.querySelector('a').getAttribute('href')])")
+            check(cards == [[f"level-{m}-{n}", "Course", f"#/instructor/{m}/{n}"] for m, n, _ in every]
+                  and page.eval("[...document.querySelectorAll('.tier-title')].map(e => e.textContent)") == ["ARP", "TCP"],
+                  f"a card for each of the {len(every)} built levels, by module, with its tier and its address")
+            check(page.eval("!document.querySelector('.level-done, .is-done')"), "no ticks, though the student has won a level")
+            bad = page.eval("""(() => { const bad = [], body = document.querySelector('.screen').getBoundingClientRect(), box = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+              document.querySelectorAll('.level-card').forEach(c => { const r = c.getBoundingClientRect(), p = c.querySelector('.play-button').getBoundingClientRect(); if (r.bottom > body.bottom) bad.push('off the screen: ' + c.id);
+                c.querySelectorAll('.level-name, .level-blurb, .level-badge').forEach(t => { const b = box(t); if (b.left < r.left || b.right > r.right || b.bottom > r.bottom || b.top < r.top || (b.right > p.left && b.top + 2 < p.bottom && b.bottom > p.top)) bad.push(t.textContent); }); }); return bad; })()""")
+            check(bad == [], f"every card is on the screen with its text inside it, clear of the button {bad if bad else ''}")
+            check(text("#instructor-banner") == ["Instructor Mode. Nothing here is logged."], "the line that nothing is logged")
+            page.shot(os.path.join(out, f"{size}-levels.png"))
+
+            for m, n, level in every:
+                name = f"{m.upper()} {n}"
+                enter(f"#/instructor/{m}/{n}")
+                r = page.eval("({banner: document.querySelector('.topbar #instructor-banner')?.textContent, back: document.getElementById('instructor-levels').getAttribute('href'),"
+                              " panel: !!document.getElementById('instructor-panel'), cards: !!document.querySelector('dialog[open], .tour'), hint: !!document.querySelector('#hint-btn, #example-btn, #help-btn'),"
+                              " badge: !!document.getElementById('edited-badge')})")
+                check(r == {"banner": "Instructor Mode. Nothing here is logged.", "back": "#/instructor", "panel": True, "cards": False, "hint": False, "badge": False},
+                      f"{name}: the line, the way back and the panel; no cards, tour or hints, and not edited ({r})")
+                plain = lambda s: " ".join(s.replace("`", "").split())
+                check(text(".guide-hints li") == [plain(x) for s in level.goal_steps for x in s.hints]
+                      and page.eval("[...document.querySelectorAll('#instructor-solution code')].map(e => e.textContent)") == list(level.solution)
+                      and text("#instructor-goal") == [level.goal_text] and text("#instructor-solution .is-next code") == [level.solution[0]],
+                      f"{name}: the guide has the goal, every hint and the whole solution, from its first line")
+                look(name)
+                page.shot(os.path.join(out, f"{size}-{m}{n}-guide.png"))
+                press("tab-network")
+                switches = page.eval("[...document.querySelectorAll('.switch[id^=switch-]:not(#switch-reveal)')].map(e => [e.querySelector('.switch-name').textContent, e.querySelector('.chip')?.textContent, e.getAttribute('aria-checked')])")
+                check(switches == [[d.name, d.label, "true"] for d in level.defences], f"{name}: a switch for each defence, with what kind it is, on ({switches})")
+                if not level.defences:
+                    continue
+
+                # Each defence off, the others on, then all off, and back.
+                at, status = page.eval(MAP_AT), text("#status-line")
+                count = len(level.defences)
+                seen = {}
+                order = [1, 2, 1, 2] if count == 2 else [1, 1, 1]
+                state = [True] * count
+                for i in order:
+                    press(f"switch-{i}")
+                    state[i - 1] = not state[i - 1]
+                    names = [d.name for d, x in zip(level.defences, state) if x]
+                    what = f"{name}, " + (" and ".join(names) + " on" if names else "no defence")
+                    shown = page.eval("[...document.querySelectorAll('#defence-panel h3')].map(e => e.textContent)")
+                    seen[tuple(state)] = (shown, text("#status-line"))
+                    check(shown == names, f"{what}: the defence panel follows ({shown})")
+                    now = page.eval(MAP_AT)
+                    check(now == at, f"{what}: the map, its hosts and the commands stay where they are" + ("" if now == at else f": {at} -> {now}"))
+                    look(what)
+                    edits = text("#instructor-edits li")
+                    check(bool(edits) == (not all(state)) and page.eval("!!document.getElementById('edited-badge')") == bool(edits)
+                          and text("#instructor-notice") == (["Edited: the goal was written for the original level."] if edits else []),
+                          f"{what}: the badge, the notice and the edits {edits}")
+                    page.shot(os.path.join(out, f"{size}-{m}{n}-{''.join('x' if x else 'o' for x in state)}.png"))
+                changed = {s for s, (_, line) in seen.items() if line != status}
+                check(tuple([False] * count) in changed and (not seen.get(tuple([True] * count)) or tuple([True] * count) not in changed),
+                      f"{name}: the status line follows: {status} and {seen.get(tuple([False] * count), ('', ''))[1]}")
+
+                # Play it to its end without the defences: what is shown is never the real text.
+                while any(state):
+                    i = state.index(True) + 1
+                    press(f"switch-{i}")
+                    state[i - 1] = False
+                press("tab-replay")
+                check(len(text("#replay-warning")) == 1, f"{name}: edited, so it says before the replay that the solution may not work {text('#replay-warning')}")
+                for _ in level.solution:
+                    press("replay-next")
+                    page.settle()
+                look(f"{name}, the solution run without the defences")
+                heard()
+                leaks = page.eval(SECRET_LEAKS) + [t for t in SECRETS for s in sent if t in s[2]]
+                check(leaks == [], f"{name}: no secret text on the page or in an answer {leaks if leaks else ''}")
+                if (m, n) == ("arp", 5):
+                    check(any("stand-in" in t for t in text("#packets .packet-payload") + page.eval("[...document.querySelectorAll('#packets td')].map(e => e.textContent)")), f"{name}: the packets have the stand-in text")
+                if page.eval("document.getElementById('summary-card').open"):
+                    page.click("summary-close", 0.2)
+
+            # ARP 2: the replay, on a copy and live.
+            level = LEVELS[2]
+            enter("#/instructor/arp/2")
+            press("tab-replay")
+            check(text("#replay-warning") == [], "not edited: no warning before the replay")
+            was = live()
+            press("replay-start")
+            page.wait_for("!!document.getElementById('walk-pos')", 5)
+            total = len(level.solution)
+            check(text("#walk-pos") == [f"Ready: {total} steps"] and page.eval("document.getElementById('term-input').disabled"), "the replay waits at its start; the terminal is off")
+            for k in range(1, total + 1):
+                press("walk-next")
+                page.wait_for(f"document.getElementById('walk-pos').textContent === 'Step {k} of {total}' && !document.getElementById('walk-back').disabled", 15)
+                if k == 4:
+                    at_4 = [text("#walk-title"), text("#status-line")]
+                    check(at_4[0] == [level.solution[3]] and bool(text("#replay-text")[0]), f"step 4: its line, and what it did ({text('#replay-text')})")
+                    look("the replay at step 4")
+                    page.shot(os.path.join(out, f"{size}-replay.png"))
+            check(text("#replay-text") == ["The solution reached the goal."] and page.eval("!document.getElementById('walk-try')"), "the last step says how it ended")
+            for _ in range(total - 4):
+                press("walk-back")
+            check([text("#walk-title"), text("#status-line")] == at_4, "Back goes back to step 4 as it was")
+            press("walk-exit")
+            page.settle()
+            check(live() == was and page.eval("!document.querySelector('#term-out .term-replay')"), "the live game is as it was, and no line of the replay is left")
+            press("replay-next")
+            page.settle(1)
+            check(text("#term-out .term-echo") == [f"attacker#{level.solution[0]}"] and live() != was and text("#instructor-solution .is-next code") == [level.solution[1]],
+                  "Run next step live runs the first line in the live game, and the second is next")
+            for _ in level.solution[1:]:
+                press("replay-next")
+                page.settle()
+            page.close_summary()
+            check(text("#replay-end") == ["The solution reached the goal."] and page.eval("document.getElementById('replay-next').disabled")
+                  and text("#goal-now") == ["Goal reached"], "run to its end, it wins the live game")
+
+            # Undo keeps what was edited; Reset does not.
+            enter("#/instructor/arp/3")
+            press("tab-network")
+            press("switch-1")
+            page.type([LEVELS[1].solution[3]])
+            attacked = live()
+            press("instructor-undo")
+            check(live() != attacked and text("#term-out .term-echo") == [] and page.eval("document.getElementById('switch-1').getAttribute('aria-checked')") == "false"
+                  and len(text("#instructor-edits li")) == 1 and page.eval("!!document.getElementById('edited-badge') && !document.getElementById('defence-panel')"),
+                  "Undo my attack starts again with the defence still off")
+            press("instructor-reset")
+            check(page.eval("document.getElementById('switch-1').getAttribute('aria-checked')") == "true" and page.eval("!document.getElementById('edited-badge') && !!document.getElementById('defence-panel')"),
+                  "Reset brings the level back as it was")
+
+            # Addresses nobody has found yet.
+            check(page.eval(GATEWAY_HIDDEN), "the gateway's addresses are nowhere in the page")
+            press("switch-reveal")
+            check(not page.eval(GATEWAY_HIDDEN) and text("#node-gateway .node-addr")[0].startswith("10.0.0.1"), "Reveal addresses shows them")
+            look("ARP 3 with every address")
+            page.type(["help"])
+            check(text("#node-gateway .node-addr")[0].startswith("10.0.0.1"), "they are still there after a command")
+            press("switch-1")
+            press("instructor-undo")
+            check(text("#node-gateway .node-addr")[0].startswith("10.0.0.1"), "and after a switch and an undo")
+            press("switch-reveal")
+            check(page.eval(GATEWAY_HIDDEN), "off again, they are gone")
+
+            # A flood first spoils TCP 3's solution: a fresh start is offered.
+            enter("#/instructor/tcp/3")
+            press("tab-replay")
+            page.type([OLD_FLOOD[0]])
+            press("replay-next")
+            echoes = text("#term-out .term-echo")
+            check("Undo the attack first" in text("#replay-offer p")[0] and len(echoes) == 1, "after a flood, the next step is not run: a fresh start is offered")
+            look("the offer")
+            page.shot(os.path.join(out, f"{size}-offer.png"))
+            press("offer-undo")
+            check(text("#replay-offer") == [] and text("#term-out .term-echo") == [], "its button starts again")
+            press("replay-next")
+            page.settle(1)
+            check(len(text("#term-out .term-echo")) == 1, "and then the step runs")
+
+            # The panel closes and opens, and what it covers is there without it.
+            hidden = "['packet-panel', 'log'].map(i => getComputedStyle(document.getElementById(i)).visibility).join()"
+            covered = page.eval(hidden)
+            press("instructor-btn")
+            check(covered == "hidden,hidden" and page.eval(hidden) == "visible,visible" and page.eval("!document.getElementById('instructor-panel')")
+                  and page.eval("document.getElementById('instructor-btn').getAttribute('aria-expanded')") == "false", "closed, the packet list and the log are there")
+            look("the panel closed")
+            press("instructor-btn")
+            page.click("briefing-btn", 0.4)
+            check(page.eval(PILED) == [] and page.eval("!document.getElementById('tour-again')"), "beside the open briefing it covers nothing, and there is no tour in it")
+
+            # Addresses that are not there.
+            enter("#/instructor/dns/1")
+            time.sleep(0.3)
+            check(page.eval("location.hash") == "#/instructor", "a level that is not built leads to the level selection")
+            heard()
+            who = [s[0] for s in sent if "X-Participant" in s[1]]
+            check(len(sent) > 100 and who == [], f"none of the {len(sent)} requests has the participant code {who if who else ''}")
+            others = sorted({s[0].split("?")[0] for s in sent if "/api/instructor/" not in s[0]})
+            check(others == ["/api/levels"], f"nothing is asked of the student's side but which levels there are ({others})")
+            after = page.eval(KEPT)
+            check(after == before, "what the browser keeps for the student is unchanged" + ("" if after == before else f": {before} -> {after}"))
+        check(os.listdir(data) == [], f"the server has written no log ({os.listdir(data)})")
+    finally:
+        for server in (off, on):
+            server.terminate()
+            server.wait(timeout=10)
+        shutil.rmtree(data, ignore_errors=True)
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Screenshots and UI checks for the browser demo.")
-    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "office", "tcp", "tcp2", "tcp3", "study"])
+    parser.add_argument("mode", choices=["states", "details", "layout", "hints", "example", "packets", "defence", "terminal", "coach", "marks", "tour", "navigation", "menu", "screens", "start", "levels", "cards", "packetpanel", "monitor", "office", "tcp", "tcp2", "tcp3", "study", "instructor"])
     parser.add_argument("out_dir")
     parser.add_argument("--url", default="http://127.0.0.1:8002/")
     parser.add_argument("--browser")
@@ -3044,7 +3346,7 @@ def main():
     status = 1
     try:
         page = Page(dt, args.url)
-        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "office": run_office, "tcp": run_tcp, "tcp2": run_tcp2, "tcp3": run_tcp3, "study": run_study}[args.mode](page, args.out_dir)
+        status = {"states": run_states, "details": run_details, "layout": run_layout, "hints": run_hints, "example": run_example, "packets": run_packets, "defence": run_defence, "terminal": run_terminal, "coach": run_coach, "marks": run_marks, "tour": run_tour, "navigation": run_navigation, "menu": run_menu, "screens": run_screens, "start": run_start, "levels": run_levels, "cards": run_cards, "packetpanel": run_packetpanel, "monitor": run_monitor, "office": run_office, "tcp": run_tcp, "tcp2": run_tcp2, "tcp3": run_tcp3, "study": run_study, "instructor": run_instructor}[args.mode](page, args.out_dir)
         dt.call("Browser.close")
     finally:
         try:
