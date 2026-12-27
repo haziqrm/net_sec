@@ -52,7 +52,7 @@ ARP_LEVEL_5 = office_level(
         status="Protected, traffic between the victim and the server is encrypted",
         why="Encrypted traffic looks like random data to anyone without the key.",
     ),
-    scheduled=(SendTraffic("victim", SERVER_IP, SECRET_REQUEST, SECRET_REPLY, encrypted=True),),
+    scheduled=(SendTraffic("victim", SERVER_IP, SECRET_REQUEST, SECRET_REPLY, encrypted=True, secret=True),),
     traffic={"victim": "request", "server": "reply"},
     tour_notes={  # these levels have no worked example
         "keys": "Hint gives a nudge when you are stuck, a little more each time. Reset starts the level again.",

@@ -40,7 +40,8 @@ class SendTraffic:
 
     With a ``reply`` it is a connection: the destination answers with it, and the sender's
     connection fails if either direction is lost. When it is ``encrypted``, the engine
-    scrambles both before anything on the network records them.
+    scrambles both before anything on the network records them. ``secret`` says that its text
+    must never be shown: without encryption it is sent with a stand-in text (see edits.py).
     """
 
     sender: str
@@ -48,6 +49,7 @@ class SendTraffic:
     payload: str
     reply: Optional[str] = None
     encrypted: bool = False
+    secret: bool = False
 
 
 @dataclass(frozen=True)

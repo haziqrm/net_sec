@@ -115,6 +115,10 @@ class Host:
             static_entries={**self.static_entries, ip: mac},
         )
 
+    def without_static(self, ip: str) -> Host:
+        """Return a copy whose entry for ``ip`` is no longer locked. It keeps the entry, as a dynamic one."""
+        return replace(self, static_entries={k: v for k, v in self.static_entries.items() if k != ip})
+
 
 @dataclass(frozen=True)
 class Captured:

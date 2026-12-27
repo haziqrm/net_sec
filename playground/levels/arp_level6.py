@@ -93,7 +93,7 @@ ARP_LEVEL_6 = Level(
     scheduled=(
         SendTraffic("reception", SERVER_IP, VISITORS, VISITOR_COUNT),
         SendTraffic("intranet", SERVER_IP, LOGIN, WELCOME),
-        SendTraffic("accounts", SERVER_IP, SECRET_REQUEST, SECRET_REPLY, encrypted=True),
+        SendTraffic("accounts", SERVER_IP, SECRET_REQUEST, SECRET_REPLY, encrypted=True, secret=True),
     ),
     traffic={"reception": "request", "intranet": "login", "accounts": "request", "server": "reply"},
     defence=Defence(
