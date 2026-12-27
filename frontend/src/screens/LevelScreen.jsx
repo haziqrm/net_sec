@@ -23,6 +23,7 @@ import { studentCalls } from "../api.js";
 import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
 import { useLevels } from "../hooks/useLevels.js";
+import { useSteadyMap } from "../hooks/useSteadyMap.js";
 import { useTheme } from "../hooks/useTheme.js";
 import TopBar, { studentLinks } from "../components/TopBar.jsx";
 import Drawer from "../components/Drawer.jsx";
@@ -82,18 +83,21 @@ const sleep = async (ms, alive) => {
  * @param {{levelId: string, route: import("../hooks/useRoute.js").Route,
  *          guard: {current: ?((to: string) => boolean)}, arrived?: boolean,
  *          calls?: typeof studentCalls, links?: typeof studentLinks, banner?: any,
+ *          keys?: any, panel?: (act: object) => any,
  *          progress?: boolean, intros?: boolean, coached?: boolean}} props
  *   the level to play (such as "arp-1"), its route for the breadcrumb, the shell's
  *   leave guard, which this screen sets while a game is under way, and whether it was
  *   reached from another screen (then focus stays on the heading, not the terminal).
  *   ``calls`` are the requests it makes (a student's own game by default), ``links`` where
- *   other levels are, and ``banner`` a line in the top bar. The rest is on
+ *   other levels are, and ``banner`` a line in the top bar. ``panel`` draws a panel over the
+ *   packet list and the log, from what it can do here, and ``keys`` are buttons beside Reset;
+ *   with a panel the map keeps its height and the step player is in the panel. The rest is on
  *   for a student: ``progress`` remembers a won level, ``intros`` has the cards before the
  *   level and the tour, and ``coached`` the card under the terminal and the Hint and Worked
  *   Example buttons.
  */
 export default function LevelScreen({
-  levelId, route, guard, arrived = false, calls = studentCalls, links = studentLinks, banner,
+  levelId, route, guard, arrived = false, calls = studentCalls, links = studentLinks, banner, keys, panel,
   progress = true, intros = true, coached = true,
 }) {
   const { theme, toggle: toggleTheme } = useTheme();
@@ -205,13 +209,21 @@ export default function LevelScreen({
 
   // ----- actions -------------------------------------------------------------------
 
-  const runCommand = async (line) => {
+  /** Run a line, or with ``pick`` the line the server picks: it answers as to a command, with
+   *  the line, or with ``ran`` false if it ran nothing. */
+  const runCommand = async (typed, pick = null) => {
     if (replaying.current) return; // the terminal is read-only during a walkthrough
-    termEcho(line);
-    if (line.trim()) history.current.push(line);
-    historyPos.current = history.current.length;
+    const echo = (line) => {
+      termEcho(line);
+      if (line.trim()) history.current.push(line);
+      historyPos.current = history.current.length;
+    };
+    if (!pick) echo(typed);
     try {
-      const resp = await calls.command(line);
+      const resp = await (pick ? pick() : calls.command(typed));
+      if (pick && !resp.ran) return;
+      const line = pick ? resp.line : typed;
+      if (pick) echo(line);
       for (const out of resp.output) termWrite(out, outputClass(out));
       if (resp.status !== "empty") {
         // The log line and the coach card say the same thing, so they change together,
@@ -240,10 +252,11 @@ export default function LevelScreen({
     scrollTerminal();
   };
 
-  /** ``reason`` tells the server's log why: "open", "begin" (the introduction ended) or "restart". */
-  const reset = async (focusTerminal = true, reason = "restart") => {
+  /** ``reason`` tells the server's log why: "open", "begin" (the introduction ended) or "restart".
+   *  ``request`` is another way to start again than from the level as it is. */
+  const reset = async (focusTerminal = true, reason = "restart", request = () => calls.reset(levelId, reason)) => {
     try {
-      const { snapshot } = await calls.reset(levelId, reason);
+      const { snapshot } = await request();
       clearWalk();
       setCoach(null);
       levelStart.current = Date.now();
@@ -373,7 +386,8 @@ export default function LevelScreen({
     if (!alive()) return; // reset or exit while the packets moved
     setMapView({ snap: frame.snapshot, spot: walkSpot(i) });
     setCoach(captionCard(i, true));
-    setWalk((s) => s && { ...s, busy: false, text: walkInfo(i, true).text });
+    const { text } = walkInfo(i, true);
+    setWalk((s) => s && { ...s, busy: false, text });
     if (last) {
       termWrite(`--- end of ${walkAs().name.toLowerCase()} ---`, "term-replay", i);
       scrollTerminal();
@@ -512,6 +526,18 @@ export default function LevelScreen({
       setWalk((s) => s && { ...s, speed });
     },
   };
+  /** Change the live game some other way than by a command, and show how it is now. */
+  const change = async (request) => {
+    if (replaying.current) return;
+    try {
+      render((await request()).snapshot);
+    } catch (err) {
+      logNote(err.message, "error");
+      termWrite(err.message, "term-dim");
+      scrollTerminal();
+    }
+  };
+  const steady = useSteadyMap(!!panel, !!level);
   const askExample = () => { if (!replaying.current) setConfirmExample(true); };
   const startExample = () => {
     setConfirmExample(false);
@@ -612,11 +638,12 @@ export default function LevelScreen({
         banner={banner}
       />
       <main className="stage">
-        <div className="stage-left">
+        <div {...steady}>
           <MapPanel
             snap={mapView.snap}
             walk={walk}
             {...walkControls}
+            walkElsewhere={!!panel}
             briefingOpen={briefingOpen}
             drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing}
               onTour={intros ? () => startTour("tour-again") : null} tourDisabled={!level || !!walk} />}
@@ -647,9 +674,18 @@ export default function LevelScreen({
             hintDisabled={!gameSnap || gameSnap.goal.met || !!walk}
             onExample={!coached || (level && !level.has_example) ? null : askExample}
             exampleDisabled={!level || !!walk}
+            keys={keys}
+            readOnlyNote={panel && walk ? `${walk.name}: use the buttons in the panel` : undefined}
           />
           <PacketPanel frames={mapView.snap ? mapView.snap.frames : NO_FRAMES} />
           <EventLog entries={log} />
+          {panel && panel({
+            level, walk, controls: { ...walkControls, onTry: null }, goal: gameSnap && gameSnap.goal,
+            replay: () => enqueue(startExampleWalk),
+            runPicked: (pick) => enqueue(() => runCommand("", pick)),
+            change: (request) => enqueue(() => change(request)),
+            restart: (request) => { stopWalk(); enqueue(() => reset(false, "restart", request)); },
+          })}
         </div>
       </main>
       <ConfirmDialog

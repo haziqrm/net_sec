@@ -26,10 +26,11 @@ export const PROMPT = "attacker#";
  *   readOnlyNote?: string,   said instead of the prompt meanwhile
  *   onExample: ?(() => void),   null when the level has no worked example
  *   exampleDisabled: boolean,
+ *   keys?: any,   more buttons, before Reset
  * }} props
  */
 export default function Terminal({
-  lines, scrollTick, you, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled,
+  lines, scrollTick, you, inputRef, onSubmit, onHistory, onReset, coach, onDismissCoach, onHint, onNextHint, hintDisabled, readOnly, onExample, exampleDisabled, keys,
   readOnlyNote = "Worked example: use the buttons under the map",
 }) {
   const termRef = useRef(null);
@@ -137,6 +138,7 @@ export default function Terminal({
             Worked Example
           </button>
         )}
+        {keys}
         <button id="reset-btn" type="button" className="key danger" onClick={onReset}>Reset</button>
       </div>
     </section>
