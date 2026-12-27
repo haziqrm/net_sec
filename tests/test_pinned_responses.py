@@ -1,4 +1,4 @@
-"""ARP Levels 1 to 6 and TCP Levels 1 and 2 must keep answering exactly as they do now, whatever is added beside them.
+"""ARP Levels 1 to 6 and TCP Levels 1 to 3 must keep answering exactly as they do now, whatever is added beside them.
 
 Every sequence of three commands from a fixed list, the recorded solutions, the hints and the
 worked example are played, and the responses are compared, byte for byte, with the digests in
@@ -19,6 +19,7 @@ import pytest
 from playground.levels.arp_level6 import QUIET_SOLUTION
 from playground.levels.registry import playable
 from playground.levels.tcp_level2 import CUSTOMER_SOLUTION
+from playground.levels.tcp_level3 import OLD_FLOOD
 from playground.server.app import create_app
 from playground.server.view import run_line
 from tests.client import new_client
@@ -65,7 +66,17 @@ BLOCKLIST_SHOP = (
     "wait",
     "explain",
 )
-MOVES = {"tcp-1": SHOP, "tcp-2": BLOCKLIST_SHOP, **{f"arp-{n}": OFFICE for n in range(1, 6)}, "arp-6": WHOLE_OFFICE}
+AMPLIFIER_SHOP = (
+    "send-ping --to 198.51.100.255 --from 203.0.113.7",
+    "send-ping --to 198.51.100.255",
+    "send-ping --to 198.51.100.3 --from 203.0.113.7 --count 3",
+    "send-ping --to 198.51.100.255 --from random --count 2",
+    "send-syn --to 203.0.113.7 --port 80 --from random --count 12",
+    "connect --to 203.0.113.7 --port 80",
+    "wait",
+    "explain",
+)
+MOVES = {"tcp-1": SHOP, "tcp-2": BLOCKLIST_SHOP, "tcp-3": AMPLIFIER_SHOP, **{f"arp-{n}": OFFICE for n in range(1, 6)}, "arp-6": WHOLE_OFFICE}
 
 # Said once each: help, mistakes, and commands that only other levels have or may get.
 SINGLE = (
@@ -119,6 +130,8 @@ def digests(level_id):
         out["quiet solution"] = digest(over_the_api(level_id, QUIET_SOLUTION))
     if level_id == "tcp-2":
         out["customer solution"] = digest(over_the_api(level_id, CUSTOMER_SOLUTION))
+    if level_id == "tcp-3":
+        out["old flood"] = digest(over_the_api(level_id, OLD_FLOOD))
     for line in (*SINGLE, *(SINGLE_TCP if level_id.startswith("tcp-") else ())):
         out[f"only: {line}"] = digest([run_line(level, level.new_session(), line)[1]])
     for line in MOVES[level_id]:
