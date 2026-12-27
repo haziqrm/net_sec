@@ -90,3 +90,8 @@ export const getExample = () => api("POST", "/api/example");
  * @returns {Promise<{step: number, level: number, total: number, text: string}>}
  */
 export const getHint = (step) => api("POST", "/api/hint", { step, game });
+
+/** What a level screen asks the server for: here, a student's own game. */
+export const studentCalls = {
+  reset: resetGame, state: getState, command: sendCommand, hint: getHint, example: getExample, note: noteEvent,
+};

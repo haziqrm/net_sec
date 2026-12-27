@@ -57,13 +57,15 @@ export default function TopBar({ route, level, goal, onSummary, briefingOpen, on
         >
           Briefing
         </button>
-        <span className="tip-wrap">
-          <button id="help-btn" type="button" className="help-btn" aria-label="How this works"
-            disabled={helpDisabled} onClick={onHelp}>
-            <span aria-hidden="true">?</span>
-          </button>
-          <span className="tip-bubble" aria-hidden="true">How this works</span>
-        </span>
+        {onHelp && (
+          <span className="tip-wrap">
+            <button id="help-btn" type="button" className="help-btn" aria-label="How this works"
+              disabled={helpDisabled} onClick={onHelp}>
+              <span aria-hidden="true">?</span>
+            </button>
+            <span className="tip-bubble" aria-hidden="true">How this works</span>
+          </span>
+        )}
         {/* There is one dark theme for now: the switch still works but is not shown. */}
         <button id="theme-btn" type="button" className="theme-toggle" hidden aria-label={themeName} title={themeName} onClick={onTheme}>
           <svg className="icon-moon" viewBox="0 0 24 24" aria-hidden="true">

@@ -24,9 +24,11 @@ export default function Drawer({ open, level, goal, onClose, onTour, tourDisable
             <li key={i} className={s.met ? "met" : ""}><Mark name={s.met ? "tick" : "open"} className="goal-mark" />{s.text}</li>
           ))}
         </ul>
-        <button id="tour-again" type="button" className="tour-link drawer-tour" onClick={onTour} disabled={tourDisabled}>
-          Show the tour again
-        </button>
+        {onTour && (
+          <button id="tour-again" type="button" className="tour-link drawer-tour" onClick={onTour} disabled={tourDisabled}>
+            Show the tour again
+          </button>
+        )}
       </div>
     </aside>
   );

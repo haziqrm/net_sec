@@ -19,7 +19,7 @@ export const PROMPT = "attacker#";
  *   onReset: () => void,
  *   coach: ?import("./Coach.jsx").CoachMessage,
  *   onDismissCoach: () => void,
- *   onHint: () => void,
+ *   onHint: ?(() => void),   null when there is no Hint button
  *   onNextHint: () => void,
  *   hintDisabled: boolean,
  *   readOnly: boolean,
@@ -127,7 +127,9 @@ export default function Terminal({
         <Coach message={coach} onDismiss={onDismissCoach} onNextHint={onNextHint} onExample={onExample} />
       </div>
       <div className="controls">
-        <button id="hint-btn" type="button" className="key primary" disabled={hintDisabled} onClick={onHint}>Hint</button>
+        {onHint && (
+          <button id="hint-btn" type="button" className="key primary" disabled={hintDisabled} onClick={onHint}>Hint</button>
+        )}
         {onExample && (
           <button id="example-btn" type="button" className="key" disabled={exampleDisabled} onClick={onExample}>
             Worked Example

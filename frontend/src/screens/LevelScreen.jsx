@@ -19,7 +19,7 @@
 // of the interface (tour/). Leaving either resets the level, so the log clock and the
 // terminal start clean.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getExample, getHint, getState, noteEvent, resetGame, sendCommand } from "../api.js";
+import { studentCalls } from "../api.js";
 import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
 import { useLevels } from "../hooks/useLevels.js";
@@ -75,12 +75,18 @@ const sleep = async (ms, alive) => {
 
 /**
  * @param {{levelId: string, route: import("../hooks/useRoute.js").Route,
- *          guard: {current: ?((to: string) => boolean)}, arrived?: boolean}} props
+ *          guard: {current: ?((to: string) => boolean)}, arrived?: boolean,
+ *          calls?: typeof studentCalls, progress?: boolean, intros?: boolean, coached?: boolean}} props
  *   the level to play (such as "arp-1"), its route for the breadcrumb, the shell's
  *   leave guard, which this screen sets while a game is under way, and whether it was
- *   reached from another screen (then focus stays on the heading, not the terminal)
+ *   reached from another screen (then focus stays on the heading, not the terminal).
+ *   ``calls`` are the requests it makes (a student's own game by default). The rest is on
+ *   for a student: ``progress`` remembers a won level, ``intros`` has the cards before the
+ *   level and the tour, and ``coached`` the card under the terminal and the Hint button.
  */
-export default function LevelScreen({ levelId, route, guard, arrived = false }) {
+export default function LevelScreen({
+  levelId, route, guard, arrived = false, calls = studentCalls, progress = true, intros = true, coached = true,
+}) {
   const { theme, toggle: toggleTheme } = useTheme();
   const enqueue = useActionQueue();
 
@@ -95,7 +101,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   }, [guard]);
   // A won game is remembered for this session (level selection shows a tick).
   const won = !!(gameSnap && gameSnap.goal.met);
-  useEffect(() => { if (won) markCompleted(levelId); }, [won, levelId]);
+  useEffect(() => { if (won && progress) markCompleted(levelId); }, [won, progress, levelId]);
   // What the map draws: a snapshot and the hosts to highlight. The server leaves out the
   // addresses that have not been discovered.
   const [mapView, setMapView] = useState({ snap: null, spot: null });
@@ -109,7 +115,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // "card" (the scenario card), "tour", "asked" (Settings asked for the tour: it starts
   // once the level is loaded) or null. The automatic tour is interactive and starts the
   // level afresh at the end; the "?" button's and the briefing's tour is read-only.
-  const [intro, setIntro] = useState(() => (takeTourRequest() ? "asked" : introWanted(levelId) ? "card" : null));
+  const [intro, setIntro] = useState(() => (!intros ? null : takeTourRequest() ? "asked" : introWanted(levelId) ? "card" : null));
   const [briefed, setBriefed] = useState(false); // the briefing card has been read
   const [offerTour] = useState(tourOffered); // decided before this level is marked seen
   const tourKind = useRef(/** @type {{readOnly: boolean, briefing: boolean, returnTo: string}} */ (null));
@@ -117,7 +123,8 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   // The last command that finished, numbered, so the tour can tell when one has run.
   const [lastCommand, setLastCommand] = useState(null);
   const [tip, setTip] = useState({ host: null, via: null }); // host details tooltip
-  const [coach, setCoach] = useState(null); // the coach slot under the terminal
+  const [card, setCoach] = useState(null); // the coach slot under the terminal
+  const coach = coached ? card : null;
   const [summaryOpen, setSummaryOpen] = useState(false); // the end-of-level card
   const [confirmExample, setConfirmExample] = useState(false); // the worked-example dialog
 
@@ -179,8 +186,9 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     if (map.current) await map.current.animate(animations, opts);
   };
 
-  // The goal bar and the map, from the live game.
+  // The goal bar, the panels about the level and the map, from the live game.
   const render = (snap) => {
+    if (snap.level) setLevel(snap.level);
     setGameSnap(snap);
     setMapView({ snap, spot: null });
   };
@@ -193,7 +201,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     if (line.trim()) history.current.push(line);
     historyPos.current = history.current.length;
     try {
-      const resp = await sendCommand(line);
+      const resp = await calls.command(line);
       for (const out of resp.output) termWrite(out, outputClass(out));
       if (resp.status !== "empty") {
         // The log line and the coach card say the same thing, so they change together,
@@ -225,7 +233,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   /** ``reason`` tells the server's log why: "open", "begin" (the introduction ended) or "restart". */
   const reset = async (focusTerminal = true, reason = "restart") => {
     try {
-      const { snapshot } = await resetGame(levelId, reason);
+      const { snapshot } = await calls.reset(levelId, reason);
       clearWalk();
       setCoach(null);
       levelStart.current = Date.now();
@@ -235,7 +243,6 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
       history.current = [];
       historyPos.current = 0;
       hintsShown.current = [];
-      setLevel(snapshot.level);
       render(snapshot);
       termWrite("This is a simulation: nothing touches your real network.", "term-dim");
       termWrite("Type help for commands.", "term-dim");
@@ -290,7 +297,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
   const startExampleWalk = async () => {
     let data;
     try {
-      data = await getExample();
+      data = await calls.example();
     } catch (err) {
       logNote(err.message, "error");
       return;
@@ -414,7 +421,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     logNote(`Worked example viewed (${seen === total ? `${total} steps` : `${seen} of ${total} steps`})`, "info");
     scrollTerminal();
     try {
-      const { snapshot } = await getState();
+      const { snapshot } = await calls.state();
       render(snapshot);
     } catch (err) {
       logNote(err.message, "error");
@@ -432,7 +439,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     hintLoading.current = true;
     const opened = hintsShown.current;
     try {
-      const h = await getHint(step + 1);
+      const h = await calls.hint(step + 1);
       if (hintsShown.current !== opened) return; // the level was reset meanwhile
       const card = { kind: "hint", step, hint: h.level, total: h.total, text: h.text };
       opened[step] = [...(opened[step] || []), card];
@@ -534,7 +541,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
     if (intro === "asked" && level && gameSnap) startTour();
   }, [intro, level, gameSnap]); // eslint-disable-line react-hooks/exhaustive-deps
   // The tour also reports its steps and how it ended; only its opening is recorded.
-  const tourEvent = useCallback((e) => { if (e.type === "tour_started") noteEvent("tour_open"); }, []);
+  const tourEvent = useCallback((e) => { if (e.type === "tour_started") calls.note("tour_open"); }, [calls]);
 
   // Leaving the introduction starts the level afresh (the clock restarts at T+00:00).
   // The read-only tour changes nothing: the briefing is as it was, focus goes back.
@@ -560,9 +567,9 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
 
   // Before the level: the briefing card if it has one, then the scenario card.
   const briefing = intro === "card" && !!level && !!level.briefing && !briefed;
-  useEffect(() => { if (briefing) noteEvent("briefing_open"); }, [briefing]);
+  useEffect(() => { if (briefing) calls.note("briefing_open"); }, [briefing, calls]);
 
-  useEffect(() => { if (summaryOpen) noteEvent("summary_open"); }, [summaryOpen]);
+  useEffect(() => { if (summaryOpen) calls.note("summary_open"); }, [summaryOpen, calls]);
   // Continue goes to the module's next level that can be played, or else to its level list.
   const { modules } = useLevels();
   const goOn = () => {
@@ -588,7 +595,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
         onBriefing={() => setBriefingOpen((o) => !o)}
         theme={theme}
         onTheme={toggleTheme}
-        onHelp={() => startTour("help-btn")}
+        onHelp={intros ? () => startTour("help-btn") : null}
         helpDisabled={!level || !!walk || intro !== null}
       />
       <main className="stage">
@@ -599,7 +606,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
             {...walkControls}
             briefingOpen={briefingOpen}
             drawer={<Drawer open={briefingOpen} level={level} goal={gameSnap && gameSnap.goal} onClose={closeBriefing}
-              onTour={() => startTour("tour-again")} tourDisabled={!level || !!walk} />}
+              onTour={intros ? () => startTour("tour-again") : null} tourDisabled={!level || !!walk} />}
           >
             <NetworkMap ref={map} snap={mapView.snap} tipHost={tip.host} spot={mapView.spot} />
             <HostTip snap={mapView.snap} tip={tip} setTip={setTip} />
@@ -622,7 +629,7 @@ export default function LevelScreen({ levelId, route, guard, arrived = false }) 
             readOnly={!!walk}
             coach={coach}
             onDismissCoach={() => setCoach(null)}
-            onHint={openHint}
+            onHint={coached ? openHint : null}
             onNextHint={nextHint}
             hintDisabled={!gameSnap || gameSnap.goal.met || !!walk}
             onExample={level && !level.has_example ? null : askExample}
