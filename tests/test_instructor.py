@@ -1,16 +1,15 @@
-"""Instructor Mode on the server: off by default, never with the study, and it logs nothing."""
+"""Instructor Mode on the server: off by default, never with the study, and it shares nothing with students."""
 
 import json
 
 import pytest
 
 from playground.levels.registry import MODULES, levels_json, playable
-from playground.logging.store import EventLog
 from playground.server.app import create_app
 from playground.server.instructor import SETTING
 from playground.server.sessions import MAX_SESSIONS
 from tests.client import new_client
-from tests.lecturer import BASE, Lecturer
+from tests.lecturer import BASE, ROUTES, Lecturer, play_everything
 
 LEVELS = playable()
 TOKEN = "session-token-for-tests"
@@ -18,9 +17,6 @@ TOKEN = "session-token-for-tests"
 STUDENT_ROUTES = {
     ("GET", "/"), ("GET", "/api/levels"), ("GET", "/api/state"), ("POST", "/api/command"), ("POST", "/api/event"),
     ("POST", "/api/example"), ("POST", "/api/hint"), ("POST", "/api/reset"), ("POST", "/api/session"),
-}
-ROUTES = {
-    ("GET", "/levels"), ("GET", "/state"), ("POST", "/command"), ("POST", "/reset"),
 }
 
 
@@ -128,48 +124,7 @@ def test_addresses_are_hidden_until_they_are_asked_for(level_id):
     assert t.get("/state")["snapshot"] == hidden  # asking changes nothing
 
 
-# ----- nothing is logged, and nothing is shared ----------------------------------------
-
-def play_everything(teacher, level_id):
-    """Every instructor route, on one level."""
-    teacher.get("/levels")
-    teacher.open(level_id)
-    teacher.run(*LEVELS[level_id].solution, "explain", "nonsense", "   ")
-    teacher.get("/state")
-    teacher.get("/state", reveal=True)
-    teacher.post("/reset")
-
-
-def asked(teacher):
-    """The instructor routes this lecturer has used."""
-    return {(r.request.method, r.request.url.path.removeprefix(BASE)) for r in teacher.seen}
-
-
-@pytest.mark.parametrize("code", ["P001", "not a code"])
-def test_no_log_is_ever_created(tmp_path, code):
-    log = EventLog(tmp_path / "data" / "events.db")
-    t = Lecturer(create_app(log=log, instructor=True, profile="full"))
-    t.client.headers["X-Participant"] = code
-    for level_id in LEVELS:
-        play_everything(t, level_id)
-    assert asked(t) == ROUTES
-    assert not log.path.exists() and list(tmp_path.iterdir()) == []
-
-
-def test_an_existing_log_gets_no_new_row(tmp_path):
-    log = EventLog(tmp_path / "events.db")
-    app = create_app(log=log, instructor=True, profile="full")
-    student = new_client(app, TOKEN)
-    student.headers["X-Participant"] = "P001"
-    student.post("/api/reset", json={"level": "arp-1"})
-    before, size = list(log.rows()), log.path.stat().st_size
-    assert before  # so the log was really written
-    t = Lecturer(app, token=TOKEN)
-    t.client.headers["X-Participant"] = "P001"
-    for level_id in LEVELS:
-        play_everything(t, level_id)
-    assert list(log.rows()) == before and log.path.stat().st_size == size
-
+# ----- nothing is shared with the students ------------------------------------------------
 
 def test_the_same_token_has_two_games():
     app = create_app(instructor=True, profile="full")

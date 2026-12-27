@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import replace
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from playground.engine.actions import RANDOM_SOURCE
 from playground.engine.edits import Edit, LockEntry, SetEncryption, SetMonitor, SetTcp
@@ -954,13 +954,14 @@ def tcp_feedback(events: Tuple[Event, ...], level: Level, player: str, net: Netw
 
 # ----- the worked example ---------------------------------------------------
 
-def build_frames(level: Level, lines: List[str]) -> Tuple[Session, Json, List[Json]]:
-    """Run ``lines`` on a fresh copy of the level, one frame per line.
+def build_frames(level: Level, lines: Iterable[str],
+                 session: Optional[Session] = None) -> Tuple[Session, Json, List[Json]]:
+    """Run ``lines`` on a fresh copy of the level, or from ``session``, one frame per line.
 
-    The copy has nothing to do with the live game. Returns the final session, the
+    It has nothing to do with the live game. Returns the final session, the
     starting snapshot and the frames.
     """
-    session = level.new_session()
+    session = session or level.new_session()
     start = snapshot(session, level)
     frames = []
     for line in lines:
