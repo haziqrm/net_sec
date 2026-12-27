@@ -263,6 +263,8 @@ PLAYGROUND_PROFILE=study python -m playground.server
 
 In PowerShell: `$env:PLAYGROUND_PROFILE = "study"; python -m playground.server`.
 
+`PLAYGROUND_INSTRUCTOR=1` adds the server side of Instructor Mode, under `/api/instructor`, for a lecturer who demonstrates the levels. It is off by default, because it gives the solutions away, and the server does not start with it and the `study` profile together. It writes nothing to the event log. The setting is for the whole server, so run a lecturer's server and a students' server as two processes. The page for it is not built yet.
+
 ### Hosting it behind a reverse proxy
 
 The server listens on 127.0.0.1 only and has no TLS, so put a reverse proxy (nginx, Caddy) on the same machine in front of it, and serve the page over HTTPS at the root of a host name of its own. For example, with nginx:
