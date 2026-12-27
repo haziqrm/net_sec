@@ -43,7 +43,7 @@ This writes `frontend/dist/`, which the Python server serves. `dist/` and `node_
 
 ### Run the demo
 
-The browser demo opens on a main menu; ARP Levels 1 to 5 can be played. Start the server:
+The browser demo opens on a main menu; ARP Levels 1 to 6 and TCP Levels 1 to 3 can be played. The `study` profile offers only ARP Levels 1 to 3 (see [Which levels are offered](#which-levels-are-offered)). Start the server:
 
 ```bash
 python -m playground.server
@@ -67,7 +67,7 @@ python -m pytest
 
 The tests include a full play-through of Level 1 through the HTTP API (`tests/test_api_golden.py`) and safety tests that check no command can reach the real system (`tests/test_shell_safe.py`, `tests/test_api_safety.py`).
 
-`tests/test_pinned_responses.py` keeps ARP Levels 1 to 6 as they are: it plays thousands of command sequences and compares every response with digests stored in `tests/pinned_responses.json`. If you change one of these levels on purpose, write the digests again and commit them with the change:
+`tests/test_pinned_responses.py` keeps ARP Levels 1 to 6 and TCP Levels 1 to 3 as they are: it plays thousands of command sequences and compares every response with digests stored in `tests/pinned_responses.json`. If you change one of these levels on purpose, write the digests again and commit them with the change:
 
 ```bash
 python -m tests.test_pinned_responses
@@ -178,7 +178,7 @@ The page has one dark theme, drawn as an old computer screen: a pixel font, squa
 
 ### The level
 
-The ARP levels share one small office network: the victim (`10.0.0.5`), the gateway (`10.0.0.1`), you (`10.0.0.9`) and, off the network, a web server (`203.0.113.7`). You are always the attacker.
+ARP Levels 1 to 5 share one small office network: the victim (`10.0.0.5`), the gateway (`10.0.0.1`), you (`10.0.0.9`) and, off the network, a web server (`203.0.113.7`). Level 6 has three workstations in the victim's place. You are always the attacker.
 
 - **Level 1, Who's the Router?** Answer for the gateway and capture the victim's login.
 - **Level 2, In the Middle.** Take the replies as well, then cut the connection by not forwarding.
@@ -237,15 +237,16 @@ Each row has a UTC timestamp, the participant code, the session token (random, o
 | `level_reset` | the participant restarts it: Reset, or after the worked example | |
 | `command` | a line is typed (empty lines are left out) | `line`, `status`, `outcome`: the kinds of event it caused, in order, such as `["sent", "rejected"]` |
 | `forward_toggle` | `forward on` or `forward off` is run | `value`: `on` or `off` |
+| `monitor_alarm` | the monitor raises an alarm (ARP Level 4) | `ip`: the address whose pairing changed, `kind`: `changed` |
 | `hint_open` | a hint is opened for the first time in a game | `step`, `hint`, from 1 |
 | `example_open` | the worked example is started | |
 | `tour_open`, `briefing_open`, `summary_open` | the interface tour, the briefing card or the summary card is opened | |
 | `goal_step_met` | a goal step is met, once per game | `step`, from 1 |
-| `level_complete` | every goal step is met, in whatever order, once per game | `seconds`, `commands`, `hints` |
+| `level_complete` | every goal step is met, in whatever order, once per game | `seconds`, `commands`, `hints`, and on ARP Level 6 and TCP Level 2 `bonus`: whether the bonus was earned (`true` or `false`) |
 
 The three totals in `level_complete` count from when the level was opened, or from the end of its scenario card and tour if they were shown, and keep counting across resets. Reloading the page or opening the level again starts them afresh, with a new `level_start`.
 
-**Privacy.** Only the participant code identifies anyone: no IP address, browser, host name or other identifier is stored. The addresses in `command` rows are the simulated network's. Whatever is typed in the terminal is stored as it is, so ask participants not to type personal details there. The server must also run with access logging of client addresses off: `python -m playground.server` does this, and if you start uvicorn yourself, pass `--no-access-log`.
+**Privacy.** Only the participant code identifies anyone: no IP address, browser, host name or other identifier is stored. A `command` row has the line as it was typed, whether or not it is a command. On a TCP level that can include the values of `--to`, `--from`, `--port`, `--count` and `--ack`. The levels use only simulated addresses, but `--from` takes any address, so ask participants not to type their own address or other personal details in the terminal. The server must also run with access logging of client addresses off: `python -m playground.server` does this, and if you start uvicorn yourself, pass `--no-access-log`.
 
 To export the log as CSV, all of it or one participant's:
 
