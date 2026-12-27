@@ -59,6 +59,16 @@ def test_a_misspelt_profile_stops_the_server_from_starting(monkeypatch):
         create_app()
 
 
+@pytest.mark.parametrize("level_id", ["tcp-4", "tcp-5"])
+def test_the_study_refuses_a_level_that_is_not_built_like_any_other(level_id):
+    client = new_client(create_app(profile="study"))
+    before = client.get("/api/state").json()
+    refused, outside, unknown = (client.post("/api/reset", json={"level": i}) for i in (level_id, "arp-4", "arp-99"))
+    assert refused.status_code == outside.status_code == unknown.status_code == 422
+    assert refused.json() == outside.json() == unknown.json()
+    assert client.get("/api/state").json() == before
+
+
 def test_the_registry_itself_is_not_changed():
     offered("study", FAKE)
     assert len(FAKE[0].levels) == 5

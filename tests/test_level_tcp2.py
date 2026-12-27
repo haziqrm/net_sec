@@ -11,6 +11,7 @@ from playground.logging.store import EventLog
 from playground.server.app import create_app
 from playground.server.view import run_line, snapshot
 from tests.client import new_client
+from tests.test_view_tcp import whole_numbers
 
 SERVER, CUSTOMER, ME = "203.0.113.7", "203.0.113.30", "192.0.2.9"
 SYN = f"send-syn --to {SERVER} --port 80"
@@ -205,6 +206,25 @@ def test_completion_is_logged_once_with_the_bonus(tmp_path, lines, met):
     assert set(done) == {"seconds", "commands", "hints", "bonus"}
     assert (done["bonus"], done["commands"]) == (met, len(lines))
     assert all(set(p) == {"line", "status", "outcome"} for e, p in rows if e == "command")
+
+
+def test_no_number_is_logged_but_in_a_line_that_was_typed(tmp_path):
+    log = EventLog(tmp_path / "events.db")
+    app = create_app(log=log, profile="full")
+    client = new_client(app, token := "session-token-for-tests")
+    client.headers["X-Participant"] = "P001"
+    client.post("/api/reset", json={"level": "tcp-2"})
+    typed = [f"connect --to {SERVER} --port 80", "explain", "send-ack --to 203.0.113.7 --port 80 --ack 5000001",
+             OWN, "wait", RANDOM, "wait", *CUSTOMER_SOLUTION, "explain"]
+    for line in typed:
+        client.post("/api/command", json={"line": line})
+    network = app.state.sessions.get(token).session.network
+    stack = network.host("server").tcp
+    numbers = {n for f in network.frames for n in (f.segment.seq, f.segment.ack) if n and n > 1} | {stack.next_isn, stack.isn_step}
+    assert len(numbers) > 10 and 5000001 in numbers
+    payloads = [json.loads(row[5]) for row in log.rows()]
+    assert [p.pop("line") for p in payloads if "line" in p] == typed  # what is typed is logged as it was typed
+    assert not whole_numbers(payloads) & numbers
 
 
 def test_level_1_has_no_blocklist():

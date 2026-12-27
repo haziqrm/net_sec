@@ -130,10 +130,12 @@ def test_a_reset_drops_the_edits():
 
 # ----- encryption off: the real text is never sent -------------------------------------
 
-@pytest.mark.parametrize("level_id, n, module", [("arp-5", 1, arp_level5), ("arp-6", 2, arp_level6)])
+@pytest.mark.parametrize("level_id, n, module", [("arp-5", 1, arp_level5), ("arp-6", 2, arp_level6), ("arp-6", None, arp_level6)],
+                         ids=["arp-5", "arp-6", "arp-6, both off"])
 def test_without_encryption_a_stand_in_is_sent_and_never_the_real_text(level_id, n, module):
     t, level = opened(level_id), LEVELS[level_id]
-    t.post("/defence", on=False, defence=n)
+    off = t.post("/defence", on=False, defence=n)["defences"]
+    assert [d["n"] for d in off if not d["on"]] == ([d["n"] for d in off] if n is None else [n])
     secret = module.SECRET_REQUEST, module.SECRET_REPLY
     network = lambda: repr((t.game.session.network, t.game.session.scheduled))  # noqa: E731
     assert not any(text in network() for text in secret)

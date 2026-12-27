@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from playground.levels.registry import MODULES, levels_json, playable
+from playground.levels.registry import MODULES, PROFILES, levels_json, offered, playable
 from playground.server.app import create_app
 from playground.server.instructor import SETTING
 from playground.server.sessions import MAX_SESSIONS
@@ -34,16 +34,17 @@ def all_routes(app):
 
 # ----- the flag ----------------------------------------------------------------------
 
+@pytest.mark.parametrize("profile", PROFILES)
 @pytest.mark.parametrize("setting", [None, "", "0"])
-def test_it_is_off_unless_asked_for(monkeypatch, setting):
+def test_it_is_off_unless_asked_for(monkeypatch, setting, profile):
     monkeypatch.delenv(SETTING, raising=False)
     if setting is not None:
         monkeypatch.setenv(SETTING, setting)
-    app = create_app(profile="full")
+    app = create_app(profile=profile)
     client = new_client(app)
     assert routes(app) == STUDENT_ROUTES
     assert client.get("/api/levels").content == json.dumps(
-        levels_json(), ensure_ascii=False, separators=(",", ":")).encode()
+        levels_json(offered(profile)), ensure_ascii=False, separators=(",", ":")).encode()
     for method, path in ROUTES:
         refused, unknown = client.request(method, BASE + path, json={}), client.request(method, "/api/no-such-thing", json={})
         assert refused.status_code == unknown.status_code == 404 and refused.content == unknown.content
