@@ -24,7 +24,7 @@ import { outputClass, stamp } from "../format.js";
 import { useActionQueue } from "../hooks/useActionQueue.js";
 import { useLevels } from "../hooks/useLevels.js";
 import { useTheme } from "../hooks/useTheme.js";
-import TopBar from "../components/TopBar.jsx";
+import TopBar, { studentLinks } from "../components/TopBar.jsx";
 import Drawer from "../components/Drawer.jsx";
 import MapPanel from "../components/MapPanel.jsx";
 import Terminal, { PROMPT } from "../components/Terminal.jsx";
@@ -76,16 +76,20 @@ const sleep = async (ms, alive) => {
 /**
  * @param {{levelId: string, route: import("../hooks/useRoute.js").Route,
  *          guard: {current: ?((to: string) => boolean)}, arrived?: boolean,
- *          calls?: typeof studentCalls, progress?: boolean, intros?: boolean, coached?: boolean}} props
+ *          calls?: typeof studentCalls, links?: typeof studentLinks, banner?: any,
+ *          progress?: boolean, intros?: boolean, coached?: boolean}} props
  *   the level to play (such as "arp-1"), its route for the breadcrumb, the shell's
  *   leave guard, which this screen sets while a game is under way, and whether it was
  *   reached from another screen (then focus stays on the heading, not the terminal).
- *   ``calls`` are the requests it makes (a student's own game by default). The rest is on
+ *   ``calls`` are the requests it makes (a student's own game by default), ``links`` where
+ *   other levels are, and ``banner`` a line in the top bar. The rest is on
  *   for a student: ``progress`` remembers a won level, ``intros`` has the cards before the
- *   level and the tour, and ``coached`` the card under the terminal and the Hint button.
+ *   level and the tour, and ``coached`` the card under the terminal and the Hint and Worked
+ *   Example buttons.
  */
 export default function LevelScreen({
-  levelId, route, guard, arrived = false, calls = studentCalls, progress = true, intros = true, coached = true,
+  levelId, route, guard, arrived = false, calls = studentCalls, links = studentLinks, banner,
+  progress = true, intros = true, coached = true,
 }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const enqueue = useActionQueue();
@@ -576,7 +580,7 @@ export default function LevelScreen({
     const levels = (modules || []).flatMap((m) => (m.id === route.module ? m.levels : []));
     const next = levels.find((l) => l.number > Number(route.n) && l.status === "available");
     setSummaryOpen(false);
-    window.location.hash = next ? `#/${route.module}/${next.number}` : `#/${route.module}`;
+    window.location.hash = next ? links.level(route.module, next.number) : links.list(route.module);
   };
 
   const closeBriefing = useCallback(() => {
@@ -597,6 +601,8 @@ export default function LevelScreen({
         onTheme={toggleTheme}
         onHelp={intros ? () => startTour("help-btn") : null}
         helpDisabled={!level || !!walk || intro !== null}
+        links={links}
+        banner={banner}
       />
       <main className="stage">
         <div className="stage-left">
@@ -632,7 +638,7 @@ export default function LevelScreen({
             onHint={coached ? openHint : null}
             onNextHint={nextHint}
             hintDisabled={!gameSnap || gameSnap.goal.met || !!walk}
-            onExample={level && !level.has_example ? null : askExample}
+            onExample={!coached || (level && !level.has_example) ? null : askExample}
             exampleDisabled={!level || !!walk}
           />
           <PacketPanel frames={mapView.snap ? mapView.snap.frames : NO_FRAMES} />

@@ -14,10 +14,14 @@ import { redirect } from "../hooks/useRoute.js";
 import { isCompleted } from "../progress.js";
 
 /** Tier headings, in order. */
-const TIER_NAME = { course: "Course", beyond: "Beyond the course" };
+export const TIER_NAME = { course: "Course", beyond: "Beyond the course" };
 
-/** @param {{level: import("../hooks/useLevels.js").LevelInfo, module: string}} props */
-function LevelCard({ level: l, module }) {
+/**
+ * @param {{level: import("../hooks/useLevels.js").LevelInfo, href: string, tick?: boolean, badge?: string}} props
+ *   ``href`` is where the play button leads; ``tick`` marks a level completed in this
+ *   session; ``badge`` is a word about the level
+ */
+export function LevelCard({ level: l, href, tick = true, badge }) {
   if (l.status !== "available") {
     return (
       <li>
@@ -29,16 +33,17 @@ function LevelCard({ level: l, module }) {
     );
   }
   const name = l.title ? `Level ${l.number}: ${l.title}` : `Level ${l.number}`;
-  const done = isCompleted(l.id);
+  const done = tick && isCompleted(l.id);
   return (
     <li>
       <div id={`level-${l.id}`} className={"level-card" + (done ? " is-done" : "")}>
+        {badge && <span className="chip level-badge">{badge}</span>}
         <span className="level-name">
           {name}
           {done && <><Mark name="tick" className="level-done" /><span className="sr-only"> (completed)</span></>}
         </span>
         {l.blurb && <span className="level-blurb">{l.blurb}</span>}
-        <a id={`play-${l.id}`} href={`#/${module}/${l.number}`} className="play-button" aria-label={`Play ${name}`}>
+        <a id={`play-${l.id}`} href={href} className="play-button" aria-label={`Play ${name}`}>
           <PixelIcon name="play" />
         </a>
       </div>
@@ -69,7 +74,7 @@ export default function Levels({ module }) {
           {groups.length > 1 && <h2 id={`tier-${tier}`} className="tier-title">{TIER_NAME[tier] || tier}</h2>}
           <ul className={"level-grid" + (all.length > 3 ? " is-many" : "")}
             aria-label={groups.length > 1 ? undefined : mod ? `${mod.title} levels` : "Levels"}>
-            {levels.map((l) => <LevelCard key={l.id} level={l} module={module} />)}
+            {levels.map((l) => <LevelCard key={l.id} level={l} href={`#/${module}/${l.number}`} />)}
           </ul>
         </section>
       ))}

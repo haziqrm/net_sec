@@ -2900,6 +2900,9 @@ def run_study(page, out):
             page.shot(os.path.join(out, f"{w}x{h}-levels.png"))
             page.open("dark", w, h, at="#/modules")
             check(page.eval("!document.getElementById('module-tcp')"), f"{w}x{h}: no TCP tile")
+            page.open("dark", w, h, at="#/")
+            choices = page.eval("[...document.querySelectorAll('.menu-actions > *')].map(e => e.id)")
+            check(choices == ["menu-play", "menu-settings"], f"{w}x{h}: no Instructor Mode on the menu ({choices})")
         for n, to in zip(study, [*(f"#/arp/{m}" for m in study[1:]), "#/arp"]):
             page.open("dark", 1280, 720, briefing=False, at=f"#/arp/{n}")
             page.type(LEVELS[n].solution)
@@ -2910,6 +2913,10 @@ def run_study(page, out):
             page.open("dark", 1280, 720, at=f"#/arp/{n}")
             time.sleep(0.5)
             check(page.eval("location.hash") == "#/arp", f"#/arp/{n} leads back to the level list ({page.eval('location.hash')})")
+        for addr in ("#/instructor", "#/instructor/arp/1"):
+            page.open("dark", 1280, 720, at=addr)
+            time.sleep(0.5)
+            check(page.eval("location.hash") == "#/", f"{addr} leads to the menu ({page.eval('location.hash')})")
         for addr in ("#/tcp", "#/tcp/1", "#/tcp/2", "#/tcp/3"):
             page.open("dark", 1280, 720, at=addr)
             time.sleep(0.5)
@@ -2981,17 +2988,15 @@ def run_menu(page, out):
               const b = (id) => document.getElementById(id);
               const de = document.documentElement;
               const box = (e) => e.getBoundingClientRect();
-              const items = ['menu-play', 'menu-instructor', 'menu-settings'].map(b);
-              const tip = b(b('menu-instructor').getAttribute('aria-describedby'));
+              const items = ['menu-play', 'menu-settings'].map(b);
               return {
                 lines: document.body.innerText.split('\\n').map(l => l.trim().toLowerCase()).filter(Boolean),
                 doc: document.title,
                 svgs: document.querySelectorAll('main svg, main img').length,
                 play: b('menu-play').getAttribute('href'), settings: b('menu-settings').getAttribute('href'),
-                disabled: b('menu-instructor').getAttribute('aria-disabled') === 'true' && !b('menu-instructor').getAttribute('href'),
-                tip: tip && tip.textContent, tipShown: tip && getComputedStyle(tip).display !== 'none',
+                choices: [...document.querySelectorAll('.menu-actions > *')].map(e => e.id),
                 home: !!b('home-link'), back: !!b('back-link'),
-                centred: Math.abs(box(items[0]).left + box(items[2]).right - innerWidth) < 4
+                centred: Math.abs(box(items[0]).left + box(items[1]).right - innerWidth) < 4
                   && Math.abs(box(b('page-title')).left + box(b('page-title')).width / 2 - innerWidth / 2) < 2,
                 row: items.every((e, i) => i === 0 || (box(e).left > box(items[i - 1]).right
                   && Math.abs(box(e).top - box(items[0]).top) < 1)),
@@ -3000,45 +3005,28 @@ def run_menu(page, out):
                 fits: de.scrollWidth <= innerWidth && de.scrollHeight <= innerHeight,
               }; })()""")
             where = f"{w}x{h}"
-            check(same_text(r["lines"], ["Main menu", "Network Security Playground", "Play", "Instructor Mode", "Settings"]),
-                  f"{where}: only the window title, the heading (behind the logo) and the three choices ({r['lines']})")
+            check(same_text(r["lines"], ["Main menu", "Network Security Playground", "Play", "Settings"]),
+                  f"{where}: only the window title, the heading (behind the logo) and the two choices ({r['lines']})")
             check(r["svgs"] == 0, f"{where}: no pictures on the menu")
             check(r["doc"] == "Network Security Playground", f"{where}: page title")
             check(r["centred"] and r["row"] and r["logo"], f"{where}: the logo, and the choices centred below it in a row")
             check(r["play"] == "#/modules" and r["settings"] == "#/settings", f"{where}: Play and Settings lead on")
-            check(r["disabled"] and r["tip"] == "Coming soon" and not r["tipShown"],
-                  f"{where}: Instructor Mode disabled, Coming soon only as its (hidden) description")
+            check(r["choices"] == ["menu-play", "menu-settings"], f"{where}: no Instructor Mode, which this server does not offer")
             check(not r["home"] and not r["back"], f"{where}: no Home icon or Back on the menu")
             check(r["fits"], f"{where}: the menu fits the window, no scrolling")
 
-        # Keyboard: Tab goes Play, Instructor Mode, Settings, each with a visible ring;
-        # focus on Instructor Mode shows its tooltip, and pressing it does nothing.
+        # Keyboard: Tab goes Play, Settings, each with a visible ring.
         page.open(theme, 1280, 720, at="#/")
         page.eval("document.body.focus(); document.activeElement.blur(); 1")
         order, rings = [], []
-        for _ in range(3):
+        for _ in range(2):
             page.key("Tab", wait_s=0.15)
             r = page.eval("(() => { const a = document.activeElement; const s = getComputedStyle(a); "
                           "return {id: a.id, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2}; })()")
             order.append(r["id"])
             rings.append(r["ring"])
-        check(order == ["menu-play", "menu-instructor", "menu-settings"], f"Tab order ({order})")
+        check(order == ["menu-play", "menu-settings"], f"Tab order ({order})")
         check(all(rings), f"each has a visible focus ring ({rings})")
-        page.key("Tab", shift=True, wait_s=0.2)
-        shown = page.eval("getComputedStyle(document.getElementById('menu-instructor-tip')).display !== 'none'")
-        check(shown, "focus on Instructor Mode shows the Coming soon tooltip")
-        page.shot(os.path.join(out, f"{theme}-1280x720-menu-tooltip.png"))
-        before = page.eval("location.hash")
-        page.key("Enter", wait_s=0.4)
-        page.eval("document.getElementById('menu-instructor').click(); 1")
-        time.sleep(0.4)
-        check(page.eval("location.hash") == before, "Instructor Mode does nothing when pressed")
-        page.mouse(10, 10)
-        r = page.rect("#menu-instructor")
-        page.mouse(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-        time.sleep(0.2)
-        check(page.eval("getComputedStyle(document.getElementById('menu-instructor-tip')).display !== 'none'"),
-              "hover on Instructor Mode shows the tooltip")
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0
 

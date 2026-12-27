@@ -10,6 +10,9 @@ import { sessionToken } from "./session.js";
 /** @type {?number} the game this page is showing */
 let game = null;
 
+/** Whether this is a screen of Instructor Mode, which has no participant. */
+const lecturing = () => window.location.hash.startsWith("#/instructor");
+
 /**
  * @param {"GET"|"POST"} method
  * @param {string} path
@@ -18,7 +21,7 @@ let game = null;
 export async function api(method, path, body) {
   /** @type {RequestInit} */
   const opts = { method, headers: { "X-Session": sessionToken() } };
-  const code = participant();
+  const code = lecturing() ? null : participant();
   if (code) opts.headers = { ...opts.headers, "X-Participant": code };
   if (body !== undefined) {
     opts.headers = { ...opts.headers, "Content-Type": "application/json" };
@@ -58,7 +61,7 @@ export const resetGame = async (level = "arp-1", reason = "open") => {
   return r;
 };
 
-const REPLACED = "This game was restarted from another tab or window, so this page is out of date. "
+export const REPLACED = "This game was restarted from another tab or window, so this page is out of date. "
   + "Press Reset to start again here.";
 
 /**

@@ -1,14 +1,22 @@
 // Top bar: the Home icon and the breadcrumb "ARP › Level 1" on the left (the icon is
 // the way home, so the breadcrumb does not repeat it); the goal step to do now with a
 // mark for each step (and, once the level is won, its summary), Briefing, "?" (How this works: the interface tour, read-only) and FX
-// (the screen effects) on the right. The theme switch is kept but hidden.
+// (the screen effects) on the right. A ``banner`` goes above them. The theme switch is kept but hidden.
 import { useState } from "react";
 import { levelSubtitle } from "../format.js";
 import { fxOn, setFx } from "../prefs.js";
 import HomeLink from "./HomeLink.jsx";
 import Mark from "./Mark.jsx";
 
-export default function TopBar({ route, level, goal, onSummary, briefingOpen, onBriefing, theme, onTheme, onHelp, helpDisabled }) {
+/** Where a student's level selection and levels are. */
+export const studentLinks = {
+  /** @param {string} module */
+  list: (module) => `#/${module}`,
+  /** @param {string} module @param {number} n */
+  level: (module, n) => `#/${module}/${n}`,
+};
+
+export default function TopBar({ route, level, goal, onSummary, briefingOpen, onBriefing, theme, onTheme, onHelp, helpDisabled, links = studentLinks, banner }) {
   const module = route && route.module ? route.module : "arp";
   const n = route && route.n ? route.n : 1;
   const target = theme === "light" ? "dark" : "light";
@@ -20,14 +28,15 @@ export default function TopBar({ route, level, goal, onSummary, briefingOpen, on
         <HomeLink />
         <nav aria-label="Breadcrumb" className="breadcrumb">
           <h1 id="page-title" tabIndex={-1}>
-            <a href={`#/${module}`} className="crumb-link" id="crumb-module">{module.toUpperCase()}</a>
+            <a href={links.list(module)} className="crumb-link" id="crumb-module">{module.toUpperCase()}</a>
             <span className="crumb-sep" aria-hidden="true"> › </span>
             <span id="crumb" aria-current="page">Level {n}</span>{" "}
             <span id="level-sub" className="level-sub">{level ? levelSubtitle(level) : ""}</span>
           </h1>
         </nav>
       </div>
-      <div className="topbar-right">
+      <div className={"topbar-right" + (banner ? " has-banner" : "")}>
+        {banner}
         <div id="goal-line" className={"goal-line" + (goal && goal.met ? " met" : "")}>
           <p id="goal-now" aria-live="polite">
             {!goal ? "Goal: …" : goal.met ? "Goal reached" : `Goal: ${goal.steps.find((s) => !s.met)?.text || goal.text}`}

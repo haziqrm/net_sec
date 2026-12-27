@@ -6,16 +6,18 @@ import HomeLink from "./HomeLink.jsx";
 import { Hexagon } from "./PixelIcons.jsx";
 
 /**
- * @param {{id: string, windowTitle: string, title: any, back?: string, children: any, home?: boolean}} props
+ * @param {{id: string, windowTitle: string, title: any, back?: string, children: any, home?: boolean, note?: any}} props
  *   ``back`` is the address Back goes to; ``id`` names the screen for styling and checks;
- *   ``windowTitle`` is the title bar's text (decoration: the heading names the screen)
+ *   ``windowTitle`` is the title bar's text (decoration: the heading names the screen);
+ *   ``note`` stands between Home and Back
  */
-export default function ScreenFrame({ id, windowTitle, title, back, children, home = true }) {
+export default function ScreenFrame({ id, windowTitle, title, back, children, home = true, note }) {
   return (
     <div id={`screen-${id}`} className="screen">
       <div className="window-bar" aria-hidden="true"><Hexagon /><span>{windowTitle}</span></div>
       <header className="screen-bar">
         {home ? <HomeLink /> : <span />}
+        {note}
         {back && <a id="back-link" href={back} className="back-link">Back</a>}
       </header>
       <main className="screen-body">

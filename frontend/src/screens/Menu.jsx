@@ -1,9 +1,10 @@
-// The main menu (#/): the logo and three choices, Play, Instructor Mode (not built
-// yet, so dimmed with a "Coming soon" tooltip) and Settings. Nothing else.
+// The main menu (#/): the logo and the choices, Play and Settings, with Instructor Mode
+// between them only if the server offers it. Nothing else.
 import ScreenFrame from "../components/ScreenFrame.jsx";
-import Soon from "../components/Soon.jsx";
+import { useLevels } from "../hooks/useLevels.js";
 
 export default function Menu() {
+  const { instructor } = useLevels();
   return (
     <ScreenFrame id="menu" windowTitle="Main menu" home={false} title={(
       <>
@@ -16,7 +17,7 @@ export default function Menu() {
     )}>
       <nav className="menu-actions" aria-label="Main menu">
         <a id="menu-play" href="#/modules" className="menu-button">Play</a>
-        <Soon id="menu-instructor" className="menu-button">Instructor Mode</Soon>
+        {instructor && <a id="menu-instructor" href="#/instructor" className="menu-button">Instructor Mode</a>}
         <a id="menu-settings" href="#/settings" className="menu-button">Settings</a>
       </nav>
     </ScreenFrame>

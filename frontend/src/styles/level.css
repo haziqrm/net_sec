@@ -43,6 +43,12 @@
 .goal-ticks { display: flex; justify-content: flex-end; gap: 0.2rem; margin: 0.06rem 0 0; padding: 0; list-style: none; color: var(--chrome); font-size: 0.175rem; text-transform: uppercase; }
 .goal-ticks li { display: inline-flex; align-items: center; gap: 0.06rem; }
 .goal-ticks .met { color: var(--green); }
+/* Instructor Mode: its line above the buttons and the goal */
+.topbar-right.has-banner { grid-template-areas: "note note note note note" "brief help fx goal summary"; row-gap: 0.04rem; }
+.instructor-banner { grid-area: note; display: flex; align-items: center; gap: 0.2rem; color: var(--green); font-size: 0.17rem; line-height: 1.1; white-space: nowrap; }
+.instructor-banner a { margin-left: auto; color: var(--fg); text-transform: uppercase; }
+.instructor-banner a:hover { color: var(--green); }
+.has-banner button { padding: 0.05rem 0.11rem; }
 
 /* ----- stage: map, defence and commands | terminal, packets and event log ----- */
 .stage {
@@ -303,6 +309,7 @@
 
 .controls { flex: none; display: grid; grid-template-columns: 1.247rem minmax(0, 1fr) 1.247rem; gap: 0.125rem; height: 0.6rem; }
 .controls:not(:has(#example-btn)) { grid-template-columns: 1fr 1fr; }
+.controls:not(:has(#hint-btn)) { grid-template-columns: 1fr; }
 .key { font-size: 0.225rem; }
 .controls .key { padding: 0; }
 .controls .danger { font-size: 0.225rem; }

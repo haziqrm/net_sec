@@ -4,19 +4,26 @@
 //
 //   #/            main menu          #/arp      levels of a module
 //   #/modules     module select      #/arp/1    a level
-//   #/settings    settings           anything else: the main menu
+//   #/settings    settings           #/instructor        Instructor Mode's level selection
+//                                    #/instructor/arp/1  a level in Instructor Mode
+//   anything else: the main menu
 // @ts-check
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * @typedef {{name: "home"} | {name: "modules"} | {name: "settings"} |
- *           {name: "levels", module: string} | {name: "level", module: string, n: number}} Route
+ *           {name: "levels", module: string} | {name: "level", module: string, n: number} |
+ *           {name: "instructor"} | {name: "instructor-level", module: string, n: number}} Route
  */
 
 /** @param {string} hash @returns {Route} */
 export function parseHash(hash) {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts.length === 0) return { name: "home" };
+  if (parts[0] === "instructor") {
+    const at = parseHash(parts.slice(1).join("/"));
+    return at.name === "level" ? { ...at, name: "instructor-level" } : { name: "instructor" };
+  }
   if (parts.length === 1 && parts[0] === "modules") return { name: "modules" };
   if (parts.length === 1 && parts[0] === "settings") return { name: "settings" };
   if (parts.length === 1 && /^[a-z]+$/.test(parts[0])) return { name: "levels", module: parts[0] };
@@ -31,6 +38,8 @@ export function hashFor(r) {
   if (r.name === "modules" || r.name === "settings") return `#/${r.name}`;
   if (r.name === "levels") return `#/${r.module}`;
   if (r.name === "level") return `#/${r.module}/${r.n}`;
+  if (r.name === "instructor") return "#/instructor";
+  if (r.name === "instructor-level") return `#/instructor/${r.module}/${r.n}`;
   return "#/";
 }
 

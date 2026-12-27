@@ -141,6 +141,19 @@ a.tile:hover { border-color: var(--green); color: var(--green); }
 .play-button .pixel-icon { width: 0.34rem; height: 0.34rem; }
 a.play-button:hover { border-color: var(--green); }
 
+/* ----- Instructor Mode: every level on one screen, so the cards are lower ----- */
+#screen-instructor .screen-body { padding-top: 1.3rem; }
+#screen-instructor .screen-title { display: flex; align-items: center; gap: 0.27rem; }
+#screen-instructor .title-display { font-size: 0.6rem; }
+#screen-instructor .screen-title { font-size: 0.9rem; }
+#screen-instructor .instructor-banner { font-size: 0.24rem; }
+#screen-instructor .tier-title { margin-top: 0.24rem; }
+#screen-instructor .tier-title + .level-grid { margin-top: 0.1rem; }
+#screen-instructor .level-grid { gap: 0.2rem 0.3rem; }
+#screen-instructor .level-card { height: 1.62rem; padding: 0.18rem 0.2rem; }
+#screen-instructor .play-button { top: 0.13rem; right: 0.13rem; width: 0.44rem; height: 0.44rem; }
+.level-badge { position: absolute; top: 0.18rem; left: 0.2rem; }
+
 /* ----- not built yet: dimmed, with a "Coming soon" tooltip on hover or focus ----- */
 .soon-wrap { position: relative; display: flex; justify-content: center; }
 .is-soon { color: rgba(217, 217, 217, 0.45); border-color: rgba(217, 217, 217, 0.35); cursor: default; }
