@@ -4,9 +4,10 @@
 import { useState } from "react";
 import { joinStudy } from "../api.js";
 import ScreenFrame from "../components/ScreenFrame.jsx";
-import { CODE, setParticipant } from "../participant.js";
+import { CODE, isStudentNumber, setParticipant } from "../participant.js";
 
 const RULE = "A code is 4 to 10 letters and digits.";
+const STUDENT_NUMBER = "That looks like a student number. Please use the code you were given.";
 
 /** @param {{onDone: () => void}} props */
 export default function Start({ onDone }) {
@@ -17,8 +18,8 @@ export default function Start({ onDone }) {
   const submit = async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (!CODE.test(code)) {
-      setError(RULE);
+    if (isStudentNumber(code) || !CODE.test(code)) {
+      setError(isStudentNumber(code) ? STUDENT_NUMBER : RULE);
       document.getElementById("participant-code")?.focus();
       return;
     }

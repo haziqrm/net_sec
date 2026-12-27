@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 from playground.levels.arp_level1 import ARP_LEVEL_1
 from playground.levels.level import Level
 from playground.levels.registry import FULL, MODULES, Module, levels_json, offered, playable
-from playground.logging.store import EventLog, valid_participant
+from playground.logging.store import EventLog, is_student_number, valid_participant
 from playground.server.common import REPLACED, UNKNOWN_LEVEL, CommandIn, session_token
 from playground.server.instructor import instructor_routes, switched_on
 from playground.server.sessions import Sessions
@@ -41,6 +41,7 @@ from playground.shell.session import Session
 NO_EXAMPLE = "This level has no worked example."
 NO_HINT = "No more hints for that step."
 BAD_PARTICIPANT = "A participant code is 4 to 10 capital letters and digits."
+STUDENT_NUMBER = "That looks like a student number. Please use the code you were given."
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 # Shown at / when the frontend has not been built yet.
@@ -232,6 +233,8 @@ def create_app(level: Level = ARP_LEVEL_1, dist_dir: Path = FRONTEND_DIST,
     app.state.sessions = sessions
 
     def checked(participant: str) -> str:
+        if is_student_number(participant):
+            raise HTTPException(status_code=422, detail=STUDENT_NUMBER)
         if not valid_participant(participant):
             raise HTTPException(status_code=422, detail=BAD_PARTICIPANT)
         return participant

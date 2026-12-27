@@ -2933,6 +2933,9 @@ def run_study(page, out):
 
 # ----- start: the participant code ---------------------------------------------------
 
+STUDENT_NUMBER = "That looks like a student number. Please use the code you were given."
+
+
 def run_start(page, out):
     """The start screen. No valid code is ever sent, so the checks leave the log alone."""
     failures = []
@@ -2960,6 +2963,28 @@ def run_start(page, out):
         page.key("Enter")
         check(page.eval(shown) and "4 to 10" in page.eval(error), "other characters are refused")
         page.shot(os.path.join(out, f"dark-{w}x{h}-refused.png"))
+        sent = "window.__sent.map(([url, o]) => [url, o.body])"
+        page.eval("window.__sent = []; window.fetch = (url, o) => { window.__sent.push([url, o]); return new Promise(() => {}); }; 0")
+        for typed in ("S1234567", "s1234567"):
+            page.eval("document.getElementById('participant-code').select()")
+            page.text(typed)
+            page.key("Enter")
+            check(page.eval(shown) and page.eval(error) == STUDENT_NUMBER, f"{typed} is refused as a student number, and says so")
+            r = page.eval(f"[{sent}, location.href.toUpperCase().includes('S1234567'), JSON.stringify([{{...sessionStorage}}, {{...localStorage}}]).includes('1234567'), document.activeElement.id]")
+            check(r == [[], False, False, "participant-code"], f"it is not sent, kept or put in the address, and focus is in the field ({r})")
+        check(page.eval("(e => e.scrollWidth <= e.clientWidth && [...document.querySelectorAll('#screen-start *')].every(x => { const r = x.getBoundingClientRect();"
+                        " return r.right <= innerWidth && r.bottom <= innerHeight; }))(document.getElementById('start-error'))"), "the message fits")
+        page.shot(os.path.join(out, f"dark-{w}x{h}-student-number.png"))
+        page.text("8")
+        check(page.eval(error) == "", "one more digit clears the message")
+        page.key("Enter")  # caught above, so it does not reach the server
+        r = page.eval(sent)
+        check(page.eval(error) == "" and [json.loads(b) for _, b in r] == [{"participant": "S12345678"}], f"an S and eight digits is a code like any other ({r})")
+        page.eval("sessionStorage.setItem('participant', 'S1234567')")
+        page.reload()
+        check(page.eval(shown), "a tab that has kept a student number is asked again")
+        page.eval("sessionStorage.removeItem('participant')")
+        page.reload()
         page.click("start-practice", 0.8)
         r = page.eval("({levels: !!document.getElementById('screen-levels'), focus: document.activeElement.id,"
                       " kept: sessionStorage.getItem('participant')})")

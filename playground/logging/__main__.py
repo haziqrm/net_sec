@@ -7,7 +7,7 @@ import csv
 from pathlib import Path
 from typing import List, Optional
 
-from playground.logging.store import COLUMNS, DEFAULT_PATH, EventLog, valid_participant
+from playground.logging.store import COLUMNS, DEFAULT_PATH, PARTICIPANT, EventLog
 
 
 def export(log: EventLog, out: Path, participant: Optional[str] = None) -> int:
@@ -31,7 +31,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     ex.add_argument("--participant", metavar="CODE", help="only this participant's events")
     ex.add_argument("--db", type=Path, default=DEFAULT_PATH, help=f"the log to read (default {DEFAULT_PATH})")
     args = parser.parse_args(argv)
-    if args.participant is not None and not valid_participant(args.participant):
+    # A student number is refused as a new code, but an older log may have one.
+    if args.participant is not None and not PARTICIPANT.fullmatch(args.participant):
         parser.error("a participant code is 4 to 10 capital letters and digits")
     if not args.db.is_file():
         parser.error(f"there is no event log at {args.db}")

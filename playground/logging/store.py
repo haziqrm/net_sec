@@ -18,6 +18,7 @@ DATA_DIR = Path(os.environ.get("PLAYGROUND_DATA") or Path(__file__).resolve().pa
 DEFAULT_PATH = DATA_DIR / "events.db"
 
 PARTICIPANT = re.compile(r"[A-Z0-9]{4,10}")
+STUDENT_NUMBER = re.compile(r"[Ss][0-9]{7}")  # a University student number, which names a person
 COLUMNS = ("timestamp", "participant", "session", "level", "event", "payload")
 SCHEMA = """CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
@@ -30,8 +31,12 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS events (
 )"""
 
 
+def is_student_number(code: str) -> bool:
+    return STUDENT_NUMBER.fullmatch(code) is not None
+
+
 def valid_participant(code: str) -> bool:
-    return PARTICIPANT.fullmatch(code) is not None
+    return PARTICIPANT.fullmatch(code) is not None and not is_student_number(code)
 
 
 def utc_now() -> str:

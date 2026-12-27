@@ -5,6 +5,8 @@
 
 const KEY = "participant";
 export const CODE = /^[A-Z0-9]{4,10}$/;
+/** Whether it is written like a University student number, which is refused. @param {string} code */
+export const isStudentNumber = (code) => /^s[0-9]{7}$/i.test(code);
 /** @type {?string} */
 let fallback = null; // when storage is blocked: remembered for this page load only
 
@@ -12,7 +14,7 @@ let fallback = null; // when storage is blocked: remembered for this page load o
 export function participant() {
   try {
     const kept = window.sessionStorage.getItem(KEY);
-    return kept === null ? fallback : kept === "" || CODE.test(kept) ? kept : null;
+    return kept === null ? fallback : kept === "" || (CODE.test(kept) && !isStudentNumber(kept)) ? kept : null;
   } catch {
     return fallback;
   }

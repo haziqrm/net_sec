@@ -3,13 +3,14 @@
 import csv
 import json
 import re
+import sqlite3
 
 import pytest
 
 from playground.logging.__main__ import main
 from playground.levels.registry import playable
 from playground.logging.store import COLUMNS, EventLog
-from playground.server.app import Game, create_app
+from playground.server.app import STUDENT_NUMBER, Game, create_app
 from tests.classic import CLASSIC as LEVEL
 from tests.client import new_client
 
@@ -196,7 +197,26 @@ def test_an_invalid_code_in_the_header_is_refused_too(app, log):
     assert not log.path.exists()
 
 
-@pytest.mark.parametrize("code", ["P001", "ABCDEFGHIJ", "2026"])
+@pytest.mark.parametrize("code", ["S1234567", "s1234567", "S0000000"])
+def test_a_student_number_is_refused_and_not_repeated(app, log, code):
+    client = new_client(app, TOKEN)
+    typed = client.post("/api/session", json={"participant": code})
+    client.headers["X-Participant"] = code  # and from a page that sends it anyway
+    seen = [typed, client.get("/api/state"), client.post("/api/reset", json={"level": "arp-1"}),
+            client.post("/api/command", json={"line": "help"}), client.post("/api/event", json={"type": "tour_open"})]
+    for r in seen:
+        assert (r.status_code, r.json()) == (422, {"detail": STUDENT_NUMBER})
+        assert code[1:] not in r.text and code[1:] not in str(r.headers)
+    with pytest.raises(ValueError) as refused:
+        log.write(code, TOKEN, None, "session_start", {})
+    assert code[1:] not in str(refused.value)
+    assert not log.path.exists()
+    assert STUDENT_NUMBER == "That looks like a student number. Please use the code you were given."
+
+
+# The last seven are close to a student number: too short, too long, or not an S and digits.
+@pytest.mark.parametrize("code", ["P001", "ABCD", "ABCDEFGHIJ", "2026", "0123456789", "S123456", "S12345678",
+                                  "S123456789", "1234567", "SS123456", "S123456A", "P1234567"])
 def test_a_valid_code_starts_a_session_once(app, log, code):
     client = new_client(app, TOKEN)
     assert client.post("/api/session", json={"participant": code}).json() == {"participant": code}
@@ -238,6 +258,16 @@ def test_export_can_be_limited_to_one_participant(log, tmp_path):
     out = tmp_path / "one.csv"
     main(["export", "--out", str(out), "--participant", "P001", "--db", str(log.path)])
     assert [row[1] for row in read_csv(out)[1:]] == ["P001", "P001"]
+
+
+def test_what_an_older_log_has_under_a_student_number_can_still_be_exported(log, tmp_path):
+    log.write("P001", TOKEN, None, "session_start", {})
+    with sqlite3.connect(log.path) as db:
+        db.execute("UPDATE events SET participant = 'S1234567'")
+    db.close()
+    out = tmp_path / "one.csv"
+    main(["export", "--out", str(out), "--participant", "S1234567", "--db", str(log.path)])
+    assert [row[1] for row in read_csv(out)[1:]] == ["S1234567"]
 
 
 def test_export_without_a_log_says_so_and_makes_nothing(tmp_path, capsys):
