@@ -195,10 +195,13 @@ def test_the_event_log_names_the_workstation_in_level_6(turn, name):
 
 
 @pytest.mark.parametrize("ip, machines", [(VICTIM_IP, 1), (SERVER_IP, 2)])
-def test_the_last_hop_is_the_address_itself(ip, machines):
+def test_both_traceroute_lines_are_true_of_every_hop(ip, machines):
     r = last("arp-1", f"traceroute {ip}")
-    hops = whys(r, "hop") + whys(r, "hop_reply")
-    assert hops == ["That machine is on the way to the address, or is the address itself."] * 2 * machines
+    # An earlier hop is on the way, and the last one is the address itself.
+    assert [e["ip"] for e in r["events"] if e["kind"] == "hop_reply"] == ([VICTIM_IP] if machines == 1 else [GATEWAY_IP, SERVER_IP])
+    assert whys(r, "hop") == ["A probe lives for a set number of hops. The machine where it runs out, or the address "
+                              "itself if it gets that far, answers."] * machines
+    assert whys(r, "hop_reply") == ["That machine is on the way to the address, or is the address itself."] * machines
 
 
 # ----- the status line and the map: what was done with the captured traffic ---

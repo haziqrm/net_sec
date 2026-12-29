@@ -42,7 +42,8 @@ WHY: Dict[str, str] = {
     "answered": "The owner of the address answers, and the host that asked keeps the answer in its table.",
     "unanswered": "No host on this network owns that address.",
     "echo": "A ping asks a host to answer.",
-    "hop": "That machine is on the way to the address, or is the address itself.",
+    "hop": "A probe lives for a set number of hops. The machine where it runs out, or the address itself if it gets "
+           "that far, answers.",
     "hop_reply": "That machine is on the way to the address, or is the address itself.",
     "echo_reply": "The host is there: it answered.",
     "sent": "Anyone on the LAN can send an ARP reply; nothing checks who sent it.",
