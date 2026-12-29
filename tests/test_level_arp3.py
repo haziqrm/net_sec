@@ -29,7 +29,8 @@ def test_the_level_1_attack_is_rejected_and_says_why():
     assert {"check": "entry is static (locked)", "result": True} in rejected["trace"]
     assert r["changes"] == [] and [a["outcome"] for a in r["animations"]] == ["rejected"]
     # And the traffic still goes past you.
-    assert rs[1]["feedback"]["message"] == "You captured nothing: no traffic has been sent your way yet."
+    assert rs[1]["feedback"]["message"] == (
+        "You captured nothing: no traffic between the victim and the server has been sent your way yet.")
     assert met(rs[1]) == [False]
 
 

@@ -125,9 +125,28 @@ def test_explain_with_something_to_explain_is_as_before():
         "Teaching view: the checks behind the last event.")
 
 
-def test_level_3_does_not_tell_you_to_redirect_what_is_locked():
-    assert last("arp-3", FOOL_VICTIM, "wait")["feedback"]["message"] == (
-        "You captured nothing: no traffic has been sent your way yet.")
+@pytest.mark.parametrize("before, answered", [
+    ([], False), ([FOOL_VICTIM], False), ([f"ping {GATEWAY_IP}"], False),
+    # The victim or the server answers you, so something of theirs was sent your way.
+    ([f"ping {VICTIM_IP}"], True), ([f"ping {SERVER_IP}"], True), ([f"traceroute {SERVER_IP}"], True),
+])
+def test_level_3s_nothing_captured_is_about_their_traffic_to_each_other(before, answered):
+    r = last("arp-3", *before, "wait")
+    assert r["feedback"]["message"] == (
+        "You captured nothing: no traffic between the victim and the server has been sent your way yet.")
+    ends = {VICTIM_IP, SERVER_IP}
+    frames = r["snapshot"]["frames"]
+    assert any(f["src"] in ends for f in frames) is answered
+    assert not any({f["src"], f["dst"]} == ends for f in frames)
+
+
+def test_level_3_says_what_you_captured_as_soon_as_the_gateway_is_fooled():
+    fooled, waited = play(LEVELS["arp-3"], FOOL_GATEWAY, "wait")
+    assert "captured nothing" not in str(fooled["feedback"])  # nothing has used it yet
+    assert waited["feedback"]["message"] == "You captured the server's reply and passed it on. Goal complete!"
+
+
+def test_only_level_3_leaves_out_the_advice_to_redirect_it():
     for level_id in ("arp-1", "arp-2"):
         assert last(level_id, "wait")["feedback"]["message"] == (
             "The victim's traffic went to the real gateway. You captured nothing. Redirect it first.")

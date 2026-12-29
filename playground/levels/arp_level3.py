@@ -50,7 +50,8 @@ ARP_LEVEL_3 = office_level(
     ),
     scheduled=(SendTraffic("victim", SERVER_IP, DOWNLOAD, FILE),),
     traffic={"victim": "request", "server": "reply"},
-    nothing_poisoned="You captured nothing: no traffic has been sent your way yet.",
+    nothing_poisoned="You captured nothing: no traffic between the victim and the server has been sent your way "
+                     "yet.",
     tour_notes={  # these levels have no worked example
         "keys": "Hint gives a nudge when you are stuck, a little more each time. Reset starts the level again.",
     },
