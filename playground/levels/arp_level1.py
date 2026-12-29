@@ -42,8 +42,9 @@ ARP_LEVEL_1 = office_level(
     scheduled=(SendTraffic("victim", SERVER_IP, LOGIN, WELCOME),),
     traffic={"victim": "login", "server": "reply"},
     wrong_replies={
-        ("gateway", "victim"): "The gateway now sends replies for the victim to you, but the victim's own "
-                               "traffic still goes straight to the gateway. Whose traffic do you want to see?",
+        ("gateway", "victim"): "The gateway now sends replies meant for the victim to you. That command did "
+                               "not change where the victim sends its own traffic. Whose traffic do you want "
+                               "to see?",
     },
     tour_notes={
         "arp-card": "The victim's address book: which MAC it uses for each IP. Your attack changes it.",
