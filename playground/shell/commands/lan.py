@@ -99,7 +99,7 @@ def run_arp(session: Session, args: List[str]) -> Output:
         raise UsageError
     me = require_host(session.network, session.attacker)
     if not me.arp_table:
-        return session, ["Your ARP table is empty: you have not sent to any host yet."]
+        return session, ["Your ARP table is empty: nothing you have done has added an entry yet."]
     lines = [f"{'ADDRESS':<16}{'MAC':<19}TYPE"]
     for ip in sorted(me.arp_table, key=ip_key):
         kind = "static" if me.static_entries.get(ip) == me.arp_table[ip] else "dynamic"
@@ -129,8 +129,7 @@ def run_arp_reply(session: Session, args: List[str]) -> Output:
     if to_ip == me.ip:
         raise CommandError(f"{to_ip} is your own address. Send the reply to the host you want to fool.")
     if claim_ip == me.ip:
-        raise CommandError(f"{claim_ip} is your own address. To intercept the victim you have to claim "
-                           "someone else's, the machine it sends its traffic to.")
+        raise CommandError(f"{claim_ip} is your own address. Claim another host's address instead.")
     target, claimed = known_host(session, to_ip), known_host(session, claim_ip)
     if not target.on_lan:
         raise CommandError(f"{to_ip} is not on your network. ARP only reaches hosts on the same network.")

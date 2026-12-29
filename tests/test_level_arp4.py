@@ -65,8 +65,7 @@ def test_explain_shows_the_check_when_the_pairing_matches():
 @pytest.mark.parametrize("lines, message, count", [
     ([SWAPPED], ARP_LEVEL_1.wrong_replies["gateway", "victim"], 1),
     ([f"arp-reply --to {VICTIM_IP} --claim 10.0.0.9"],
-     "10.0.0.9 is your own address. To intercept the victim you have to claim someone else's, the machine "
-     "it sends its traffic to.", 0),
+     "10.0.0.9 is your own address. Claim another host's address instead.", 0),
     (["wait"], "The victim's traffic went to the real gateway. You captured nothing. Redirect it first.", 0),
     ([f"arp-reply --to 10.0.0.77 --claim {GATEWAY_IP}"],
      "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts.", 0),

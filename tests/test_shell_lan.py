@@ -79,7 +79,7 @@ def test_ping_needs_one_address(shell, line):
 # ----- arp -a ----------------------------------------------------------------
 
 def test_your_arp_table_starts_empty(shell):
-    assert ran(shell, "arp -a") == ["Your ARP table is empty: you have not sent to any host yet."]
+    assert ran(shell, "arp -a") == ["Your ARP table is empty: nothing you have done has added an entry yet."]
 
 
 def test_arp_a_lists_your_own_entries_with_their_type(shell):
@@ -148,8 +148,7 @@ UNKNOWN = "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts
 
 
 @pytest.mark.parametrize("to, claim, message", [
-    (VICTIM_IP, ATTACKER_IP, "10.0.0.9 is your own address. To intercept the victim you have to claim "
-                             "someone else's, the machine it sends its traffic to."),
+    (VICTIM_IP, ATTACKER_IP, "10.0.0.9 is your own address. Claim another host's address instead."),
     (ATTACKER_IP, GATEWAY_IP, "10.0.0.9 is your own address. Send the reply to the host you want to fool."),
     ("10.0.0.77", GATEWAY_IP, UNKNOWN),
     (VICTIM_IP, "10.0.0.77", UNKNOWN),

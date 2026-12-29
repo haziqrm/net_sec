@@ -39,8 +39,7 @@ def test_the_worked_example_is_the_solution_and_wins():
     ([SWAPPED], "The gateway now sends replies meant for the victim to you. That command did not change where "
                 "the victim sends its own traffic. Whose traffic do you want to see?"),
     ([f"arp-reply --to {VICTIM_IP} --claim 10.0.0.9"],
-     "10.0.0.9 is your own address. To intercept the victim you have to claim someone else's, the machine "
-     "it sends its traffic to."),
+     "10.0.0.9 is your own address. Claim another host's address instead."),
     (["wait"], "The victim's traffic went to the real gateway. You captured nothing. Redirect it first."),
     (["ping 10.0.0.77"], "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
     (["traceroute 10.0.0.77"], "No host answers at 10.0.0.77. `ping` and `traceroute` help find hosts."),
