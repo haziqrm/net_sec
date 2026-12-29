@@ -146,12 +146,21 @@ def _cables(level: Level, a: str, b: str) -> List[str]:
     return [link_id for link_id, x, y in level.links if {x, y} in steps]
 
 
+def _last_fate(net: Network, taker: str, src_ip: str, dst_ip: str) -> str:
+    """What ``taker`` did with the last frame between these addresses that it intercepted."""
+    return next((f.fate for f in reversed(net.frames)
+                 if f.fate and taker in f.seen_by and (f.src, f.dst) == (src_ip, dst_ip)), "")
+
+
 def flow_states(net: Network, level: Level) -> List[Json]:
     """Where each of the level's flows goes now.
 
     ``state`` is normal, poisoned (its next frame comes to you) or intercepted (one has).
+    ``fate`` is what became of the last frame of an intercepted flow: forwarded, dropped, or
+    empty if that is not recorded. It stays when you switch forwarding, until the next frame.
     ``lost`` says that it does not get to its destination: you keep it, or it is the
-    answer to a request that you keep.
+    answer to a request that you keep. For a flow you have not captured yet, it goes by
+    whether you forward now.
     A TCP connection is waiting (not tried yet), connected or refused, by its last try, and
     has the ``reason`` it was refused for.
     """
@@ -162,16 +171,17 @@ def flow_states(net: Network, level: Level) -> List[Json]:
             reason = net.tried.get((f.src, f.hop, f.port))
             state = "waiting" if reason is None else "refused" if reason else "connected"
             out.append({"src": f.src, "dst": f.dst, "via": f.via, "state": state, "answers": False,
-                        "lost": False, "reason": reason or None})
+                        "fate": "", "lost": False, "reason": reason or None})
             continue
         sender = net.host(f.via)
-        state = "normal"
+        state, fate = "normal", ""
         if sender.arp_table.get(f.hop) == me.mac:
             to = net.host(f.dst).ip
             taken = any(c.by == me.name and c.src == f.src and c.dest_ip == to for c in net.captured)
             state = "intercepted" if taken else "poisoned"
+            fate = _last_fate(net, me.name, net.host(f.src).ip, to) if taken else ""
         out.append({"src": f.src, "dst": f.dst, "via": f.via, "state": state, "answers": f.answers,
-                    "lost": state != "normal" and not me.forwarding})
+                    "fate": fate, "lost": state != "normal" and (fate == "dropped" if fate else not me.forwarding)})
     kept = {(f["src"], f["dst"]) for f in out if f["lost"] and not f["answers"]}
     for f in out:
         if f["answers"] and (f["dst"], f["src"]) in kept:
@@ -194,8 +204,9 @@ def link_states(net: Network, level: Level) -> List[Json]:
     bypassed one, and the last cable of a refused connection.
     """
     states: Dict[str, set] = {link_id: {"idle"} for link_id, _, _ in level.links}
-    kept, refusing = False, set()
-    for flow in flow_states(net, level):
+    flows, refusing = flow_states(net, level), set()
+    fates = {f["fate"] for f in flows if f["state"] == "intercepted"}
+    for flow in flows:
         usual = _cables(level, flow["src"], flow["dst"])
         used: List[str] = []
         if flow["state"] in ("normal", *TCP_STATES):
@@ -209,7 +220,6 @@ def link_states(net: Network, level: Level) -> List[Json]:
             for link_id in used:
                 states[link_id].add(flow["state"])
         if flow["lost"]:
-            kept = True
             for link_id in set(usual) - set(used):
                 states[link_id].add("bypassed")
         else:
@@ -222,7 +232,7 @@ def link_states(net: Network, level: Level) -> List[Json]:
         if state == "bypassed" or (state == "refused" and refusing & {a, b}) or (state == "poisoned" and level.attacker in (a, b)):
             label = state
         elif state == "intercepted" and level.attacker in (a, b):
-            label = INTERCEPT_LABEL if kept else state
+            label = INTERCEPT_LABEL if fates == {"dropped"} else state
         out.append({"id": link_id, "state": state, "label": label})
     return out
 
@@ -247,7 +257,9 @@ def _flow_status(net: Network, level: Level, goal_met: bool) -> Json:
         owners = {f["dst"] if f["answers"] else f["src"] for f in taken}
         whose = f"traffic of {len(owners)} hosts" if len(owners) > 1 \
             else f"{possessive(taken[0]['src'])} traffic" if len(taken) == 1 else "both directions"
-        text = f"{whose} captured, " + ("not forwarded" if taken[0]["lost"] else "passed on")
+        # What was done with it, if that is known and the same for all of it.
+        fates = {f["fate"] for f in taken}
+        text = f"{whose} captured" + (", passed on" if fates == {"forwarded"} else ", not forwarded" if fates == {"dropped"} else "")
         return {"state": "goal", "text": f"Goal reached, {text}" if goal_met else _cap(text)}
     if fooled:
         return {"state": "poisoned", "text": f"{_cap(fooled['via'])} poisoned, its {fooled['dst']} "
