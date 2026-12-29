@@ -14,7 +14,7 @@ ARP_LEVEL_2 = office_level(
     id="arp-2",
     title="ARP Level 2: In the Middle",
     intro=Intro(
-        text="You can see what the victim sends. The server's replies come back by another route. "
+        text="In Level 1 you went after what the victim sends. The server's replies come back by another route. "
              "Intercept both directions, then decide what to do with the position you hold.",
         scene=("victim", "gateway", "server", "attacker"),
     ),
@@ -24,7 +24,7 @@ ARP_LEVEL_2 = office_level(
             "Capture a server reply to the victim",
             {"type": "traffic_captured", "attacker": "attacker", "src": "server", "dest_ip": VICTIM_IP},
             hints=(
-                "The reply travels server, gateway, victim. Which machine decides where it goes next?",
+                "Normally the reply travels server, gateway, victim. Which machine decides where it goes next?",
                 "The gateway has its own ARP table. Whose address does it need to look up?",
                 "`arp-reply --to <gateway-ip> --claim <victim-ip>`",
             ),
@@ -33,7 +33,7 @@ ARP_LEVEL_2 = office_level(
             "Make the victim's connection fail",
             {"type": "connection_failed", "host": "victim"},
             hints=(
-                "So far you pass everything on. What if you didn't?",
+                "What if you didn't pass on what you intercept?",
                 "`forward` controls whether intercepted traffic is passed on.",
                 "`forward off`, then `wait`",
             ),
@@ -46,9 +46,10 @@ ARP_LEVEL_2 = office_level(
         "keys": "Hint gives a nudge when you are stuck, a little more each time. Reset starts the level again.",
     },
     summary=Summary(
-        attack="Man in the middle, both directions.",
+        attack="Man in the middle: you put yourself on the path and decided what reached the victim.",
         extra=(("Passive (forwarding on)", "The victim notices nothing."),
-               ("Active (forwarding off)", "Denial of service.")),
+               ("Active (forwarding off)", "Denial of service."),
+               ("Both directions", "Poison the victim and the gateway to sit on the path in both directions.")),
         practice="`arpspoof -r` poisons both directions.",
         next="Can the victim protect itself?",
     ),
