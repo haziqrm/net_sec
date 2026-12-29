@@ -24,3 +24,8 @@ def table_row(response, host):
 
 def victim_row(response):
     return table_row(response, "victim")
+
+
+def went_by(response, src):
+    """How the frame that ``src`` sent went, in the response to `wait`: the kind of its first event."""
+    return next(e["kind"] for e in response["events"] if e["src"] == src)

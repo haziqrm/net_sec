@@ -10,7 +10,7 @@ from playground.levels.arp_level4 import ARP_LEVEL_4 as LEVEL
 from playground.logging.store import COLUMNS, EventLog
 from playground.server.app import create_app
 from tests.client import new_client
-from tests.course import met, play, victim_row
+from tests.course import met, play, victim_row, went_by
 
 ATTACK = f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}"
 SWAPPED = f"arp-reply --to {GATEWAY_IP} --claim {VICTIM_IP}"
@@ -76,6 +76,20 @@ def test_a_wrong_try_says_what_is_wrong(lines, message, count):
     assert r["feedback"]["message"] == message
     assert len(alarms(r)) == count and met(r) == [False]
     assert any("Monitor: ALARM." in line for line in r["output"]) == bool(count)
+
+
+@pytest.mark.parametrize("before, went", [((), "delivered"), ((ATTACK,), "intercepted")])
+def test_the_swapped_direction_says_only_what_it_did(before, went):
+    # The victim's own traffic comes to you if its table was changed before, and not otherwise.
+    # The message is the same, so it must not say which.
+    rs = play(LEVEL, *before, SWAPPED, "wait")
+    message = rs[-2]["feedback"]["message"]
+    assert message == ("The gateway now sends replies meant for the victim to you. That command did not change "
+                       "where the victim sends its own traffic. Whose traffic do you want to see?")
+    assert "still" not in message and "straight" not in message
+    assert rs[-2]["feedback"]["hint"] is None
+    assert [c["host"] for c in rs[-2]["changes"]] == ["gateway"]
+    assert went_by(rs[-1], "victim") == went and went_by(rs[-1], "server") == "intercepted"
 
 
 def test_waiting_first_captures_nothing_and_raises_nothing():

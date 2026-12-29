@@ -5,7 +5,7 @@ import pytest
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, SERVER_IP, VICTIM_IP
 from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL, LOGIN
 from playground.server.view import build_example
-from tests.course import met, play, victim_row
+from tests.course import met, play, victim_row, went_by
 
 ATTACK = f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}"
 SWAPPED = f"arp-reply --to {GATEWAY_IP} --claim {VICTIM_IP}"
@@ -60,6 +60,20 @@ def test_the_swapped_direction_captures_the_reply_but_not_the_goal():
     assert r["feedback"]["message"] == "You captured the server's reply and passed it on."
     assert r["feedback"]["hint"] == "The victim's login went past you, straight to the server."
     assert met(r) == [False, False]
+
+
+@pytest.mark.parametrize("before, went", [((), "delivered"), ((ATTACK,), "intercepted")])
+def test_the_swapped_direction_says_only_what_it_did(before, went):
+    # The victim's own traffic comes to you if its table was changed before, and not otherwise.
+    # The message is the same, so it must not say which.
+    rs = play(LEVEL, *before, SWAPPED, "wait")
+    message = rs[-2]["feedback"]["message"]
+    assert message == ("The gateway now sends replies meant for the victim to you. That command did not change "
+                       "where the victim sends its own traffic. Whose traffic do you want to see?")
+    assert "still" not in message and "straight" not in message
+    assert rs[-2]["feedback"]["hint"] is None
+    assert [c["host"] for c in rs[-2]["changes"]] == ["gateway"]
+    assert went_by(rs[-1], "victim") == went and went_by(rs[-1], "server") == "intercepted"
 
 
 def test_claiming_the_server_is_ignored_and_says_why():
