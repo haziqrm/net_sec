@@ -42,17 +42,12 @@ WHY: Dict[str, str] = {
     "answered": "The owner of the address answers, and the host that asked keeps the answer in its table.",
     "unanswered": "No host on this network owns that address.",
     "echo": "A ping asks a host to answer.",
-    "hop": "A probe with a short life dies on the way, and the machine where it dies answers.",
-    "hop_reply": "That machine is on the way to the address.",
+    "hop": "That machine is on the way to the address, or is the address itself.",
+    "hop_reply": "That machine is on the way to the address, or is the address itself.",
     "echo_reply": "The host is there: it answered.",
     "sent": "Anyone on the LAN can send an ARP reply; nothing checks who sent it.",
-    "accepted": "ARP has no authentication, so the host believed the reply and updated its table.",
+    "accepted": "ARP has no authentication, so the host believed the reply.",
     "ignored": "A reply only updates an entry the host already has. It did not ask for this address.",
-    "delivered": "The sender's ARP table had the real owner's MAC, so the frame went to the right host.",
-    "intercepted": (
-        "The sender's ARP table pointed the IP at another host's MAC, so the frame went there "
-        "instead."
-    ),
     "forwarded": "Forwarding is on, so your machine passed the frame on. Both ends notice nothing.",
     "forwarding": "Your machine decides whether traffic it intercepts reaches the host it was meant for.",
     "timeout": "No answer came back, so the host gave up.",
@@ -526,8 +521,20 @@ def defence_behind(event: Event, level: Level) -> Optional[Defence]:
     return None
 
 
+def decided_by(event: Event, level: Level) -> str:
+    """Whose ARP table decided where a frame went: its sender's, or the gateway's on the way back.
+
+    The event's own host is where the frame ended up, so the level's flows say whose it was.
+    """
+    to = level.scenario().host_by_ip(event.ip)
+    via = next((f.via for f in level.flows() if (f.src, f.dst) == (event.src, to.name if to else None)), event.src)
+    if via == event.src:
+        return f"{_cap(level.say(via))} is the sender, and its ARP table decided where it went."
+    return f"{_cap(level.whose(via))} ARP table decided where it went."
+
+
 def event_json(event: Event, level: Level) -> Json:
-    why = WHY.get(event.kind, "")
+    why = decided_by(event, level) if event.kind in ("delivered", "intercepted") else WHY.get(event.kind, "")
     defence = defence_behind(event, level)
     if defence:
         why = f"{why} {defence.why}" if event.kind == "intercepted" else defence.why
