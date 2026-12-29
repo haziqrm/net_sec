@@ -27,7 +27,7 @@ export const INTERFACE_TOUR = [
     id: "map",
     target: ".map-wrap",
     title: "The network map",
-    body: "The machines on this network and the cables between them. Whatever your commands do shows up here.",
+    body: "The machines and the cables between them. Whatever your commands do shows up here.",
   },
   {
     id: "hosts",

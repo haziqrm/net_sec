@@ -1,5 +1,7 @@
 """ARP Level 1, "Who's the Router?", played through the server's view of it."""
 
+from pathlib import Path
+
 import pytest
 
 from playground.engine.scenarios import ATTACKER_MAC, GATEWAY_IP, SERVER_IP, VICTIM_IP
@@ -7,6 +9,7 @@ from playground.levels.arp_level1 import ARP_LEVEL_1 as LEVEL, LOGIN
 from playground.server.view import build_example
 from tests.course import met, play, victim_row, went_by
 
+TOUR = Path(__file__).parents[1] / "frontend" / "src" / "tour" / "steps.js"
 ATTACK = f"arp-reply --to {VICTIM_IP} --claim {GATEWAY_IP}"
 SWAPPED = f"arp-reply --to {GATEWAY_IP} --claim {VICTIM_IP}"
 
@@ -80,3 +83,13 @@ def test_claiming_the_server_is_ignored_and_says_why():
     r = play(LEVEL, f"arp-reply --to {VICTIM_IP} --claim {SERVER_IP}")[-1]
     assert r["feedback"]["message"].startswith(f"The victim has no entry for {SERVER_IP}")
     assert "not on this network" in r["feedback"]["hint"]
+
+
+def test_the_tour_does_not_put_the_server_on_your_network():
+    # The map shows the server too, and the level says that it is not on this network.
+    r = play(LEVEL, f"arp-reply --to {SERVER_IP} --claim {VICTIM_IP}")[-1]
+    assert r["feedback"]["message"].startswith(f"{SERVER_IP} is not on your network.")
+    assert "server" in [h["id"] for h in r["snapshot"]["topology"]["hosts"]]
+    tour = TOUR.read_text(encoding="utf-8")
+    assert "The machines and the cables between them." in tour
+    assert "on this network" not in tour
