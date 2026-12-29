@@ -81,7 +81,7 @@ ARP_LEVEL_1 = office_level(
                  spot=("victim", "arp:victim")),
         WalkStep("wait",
                  "The victim logs in. Its table points the gateway's IP at you, so the login comes to you, "
-                 "and your machine passes it on. The server's reply still goes straight to the victim.",
+                 "and your machine passes it on. The server's reply still reaches the victim without passing you.",
                  result="The login is in the packet list, password and all.",
                  title="The login comes to you", spot=("attacker", "counter")),
     ),

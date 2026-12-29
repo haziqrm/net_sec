@@ -696,6 +696,11 @@ def arp_feedback(new: Session, level: Level, verdict: Event, changes: List[Json]
     claimed_name = claimed_host.name if claimed_host else ""
     mine = next((f for f in flows if (f.via, f.hop) == (who, ip)), None)
     if (mine or not flows) and (who, claimed_name) not in level.wrong_replies:
+        if mine and mine.answers:
+            shared = len({f.dst for f in flows if f.answers}) > 1  # one host's turn on each wait
+            turn = "Each `wait` is the next workstation's turn." if shared else f"`wait` lets {level.say(mine.dst)} send something."
+            return _fb("success", f"{_cap(the_host)} now believes {claimed} is at your MAC.",
+                       f"Replies meant for {level.say(mine.dst)} will now come to you." + _tip(level, "wait", f" {turn}"), True)
         carries = _cap(level.whose(mine.src)) if mine else "Its"
         return _fb("success", f"{_cap(the_host)} now believes {claimed} is at your MAC.",
                    f"{carries} next {level.traffic.get(mine.src if mine else who, 'traffic')} will come to you."
@@ -736,8 +741,8 @@ def traffic_feedback(new: Session, level: Level, events: Tuple[Event, ...]) -> J
                 return _fb("success", f"You captured {taken} and passed {them} on.{unread}", pointer, True)
             missed = next((e for e in events if e.kind == "delivered"), None)
             return _fb("success", f"You captured {taken} and passed {them} on.{unread}",
-                       _cap(f"{what(missed)} went past you, straight to {level.say(missed.dst)}.") if missed
-                       else "Nobody noticed anything.", True)
+                       _cap(f"{what(missed)} went past you, to {level.say(missed.dst)}.") if missed
+                       else "Nobody noticed anything this time.", True)
         return _fb("success", f"You captured {taken} and did not pass {them} on.{unread}",
                    f"{_cap(level.whose(failed.src))} connection timed out." if failed
                    else f"It never reached {level.say(mine[0].hop)}.", True)
@@ -765,7 +770,7 @@ def echo_feedback(events: Tuple[Event, ...]) -> Json:
         hops = [e.ip for e in events if e.kind == "hop_reply"]
         if len(hops) == 1:
             return _fb("info", f"{event.ip} is one hop away: it is on your own network.")
-        return _fb("info", f"Traffic to {event.ip} goes through {hops[0]} first.",
+        return _fb("info", f"Your traffic to {event.ip} goes through {hops[0]} first.",
                    f"{hops[0]} is this network's router, also called its gateway.")
     return _fb("info", f"{event.ip} answered your ping.",
                "Your machine now knows the MAC it needs to reach it.")
@@ -1027,6 +1032,8 @@ def run_line(level: Level, session: Session, line: str) -> Tuple[Session, Json]:
         feedback = _fb("info", output[0], changed=True)
     elif name == "exit":
         feedback = _fb("info", "There is no exit here. Use Reset to start again.", NOTHING_CHANGED)
+    elif name == "explain" and not new.last_events:
+        feedback = _fb("info", "Teaching view: there is no event to explain yet.", NOTHING_CHANGED)
     else:
         feedback = _fb("info", READ_ONLY.get(name, f"Ran {name}."), NOTHING_CHANGED)
 

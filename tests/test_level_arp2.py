@@ -27,7 +27,7 @@ def test_forwarding_is_on_at_the_start_and_the_victim_notices_nothing():
     assert rs[0]["snapshot"]["forwarding"] is True
     assert rs[-1]["feedback"]["message"] == (
         "You captured the victim's request and the server's reply and passed them on.")
-    assert rs[-1]["feedback"]["hint"] == "Nobody noticed anything."
+    assert rs[-1]["feedback"]["hint"] == "Nobody noticed anything this time."
 
 
 def test_the_reply_alone_is_enough_for_both_steps():

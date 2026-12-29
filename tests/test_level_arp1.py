@@ -27,7 +27,7 @@ def test_the_victim_notices_nothing():
     r = play(LEVEL, *LEVEL.solution)[-1]
     assert [e["kind"] for e in r["events"]] == ["intercepted", "forwarded", "delivered"]
     assert r["feedback"]["message"] == "You captured the victim's login and passed it on. Goal complete!"
-    assert r["feedback"]["hint"] == "The server's reply went past you, straight to the victim."
+    assert r["feedback"]["hint"] == "The server's reply went past you, to the victim."
 
 
 def test_the_worked_example_is_the_solution_and_wins():
@@ -60,7 +60,7 @@ def test_a_wrong_try_says_what_is_wrong(lines, message):
 def test_the_swapped_direction_captures_the_reply_but_not_the_goal():
     r = play(LEVEL, SWAPPED, "wait")[-1]
     assert r["feedback"]["message"] == "You captured the server's reply and passed it on."
-    assert r["feedback"]["hint"] == "The victim's login went past you, straight to the server."
+    assert r["feedback"]["hint"] == "The victim's login went past you, to the server."
     assert met(r) == [False, False]
 
 
